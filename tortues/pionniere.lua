@@ -42,7 +42,9 @@
 -- ---------------------------------------------------------------------
 local FICHIER_ETAT = "etat_pionniere"
 local MARGE_CARBURANT = 50      -- reserve gardee en plus du trajet de retour
-local CIBLE_CARBURANT = 5000    -- niveau vise quand on fait le plein a la base
+local CIBLE_CARBURANT = 2000    -- niveau vise quand on fait le plein a la base
+                                -- (25 charbons : le reste va aux fours ; un
+                                -- trajet plus long prend toujours ce qu'il faut)
 -- Charbon laisse aux fours dans le coffre du haut : au-dela de ce qu'il lui
 -- faut vraiment pour son trajet, la tortue n'y touche pas (32 charbons =
 -- 256 items cuits, de quoi refaire du charbon de bois avec ses buches).

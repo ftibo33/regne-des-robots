@@ -155,12 +155,12 @@ Tape ces commandes dans le chat, de préférence avant de quitter le mode créat
 /give @s minecraft:diamond_pickaxe 1
 /give @s minecraft:crafting_table 2
 /give @s minecraft:chest 3
-/give @s minecraft:coal 128
+/give @s minecraft:coal 192
 /give @s minecraft:water_bucket 2
 /give @s minecraft:white_bed 1
 ```
 
-Pour obtenir la **Mining Turtle**, pose la tortue et la pioche en diamant côte à côte dans un établi : la tortue ressort avec la pioche montée. Les 3 coffres sont le dépôt, le coffre carburant et le coffre à cuire. Mets les 128 charbons dans le coffre carburant. Les 2 seaux d'eau servent à la source infinie, et le lit sert de point de réapparition.
+Pour obtenir la **Mining Turtle**, pose la tortue et la pioche en diamant côte à côte dans un établi : la tortue ressort avec la pioche montée. Les 3 coffres sont le dépôt, le coffre carburant et le coffre à cuire. Mets les 192 charbons dans le coffre carburant. Les 2 seaux d'eau servent à la source infinie, et le lit sert de point de réapparition.
 
 **Le kit, à mettre dans l'inventaire de la tortue :**
 
@@ -195,7 +195,7 @@ Le modem sans fil normal (*Wireless Modem*) accepte n'importe quelle perle de l'
 
 **Chunky Turtle** : le contrôleur de chunk d'Advanced Peripherals se fabrique avec 4 lingots de fer, 4 redstone et **1 œil de l'Ender**. Un œil demande une perle **et de la poudre de blaze**, impossible à obtenir sans mobs. Les tortues ne pourront donc pas en fabriquer : si tu veux des Chunky Turtles, il faut les yeux dans le kit (2 : la pionnière et une tortue de relève). Sans eux, la solution de repli est `/forceload` sur les chunks de la base.
 
-**Dans le coffre carburant (au-dessus) :** 128 charbons (2 piles). C'est sa seule source de carburant au départ : elle s'y sert toute seule, même avec un réservoir vide. La tortue **et** les fours s'y servent. Elle fait le plein jusqu'à 5000 unités (62 charbons), mais laisse toujours **32 charbons aux fours** quand elle n'en a pas un besoin immédiat. Avec une seule pile, elle démarre, mais les fours s'arrêtent vite. Ensuite, le charbon trouvé en creusant et le charbon de bois cuit avec les bûches reviennent dans ce coffre.
+**Dans le coffre carburant (au-dessus) :** 192 charbons (3 piles). C'est sa seule source de carburant au départ : elle s'y sert toute seule, même avec un réservoir vide. La tortue **et** les fours s'y servent. Elle fait le plein jusqu'à 2000 unités (25 charbons) et laisse toujours **32 charbons aux fours** quand son trajet n'en demande pas plus. Le départ consomme beaucoup : la récolte de sable seule prend 15 à 25 charbons, et cuire 256 sables en prend 32. Avec moins de 3 piles, les fours s'arrêtent avant la fin. Ensuite, le charbon trouvé en creusant et le charbon de bois cuit avec les bûches reviennent dans ce coffre.
 
 **Ce que tu poses toi-même (pour l'instant) :** coffre de dépôt derrière, coffre carburant au-dessus, coffre à cuire à droite. Plus tard, elle fabriquera ses coffres.
 
