@@ -31,10 +31,15 @@
 --                     (oublier : revisite aussi les colonnes deja vides)
 --      pionniere central                             fabrique et pose
 --                                                    l'ordinateur central
+--      pionniere tortue [role]                       fabrique une Mining
+--                                                    Turtle (role fermiere
+--                                                    par defaut) et la pose
+--                                                    derriere le lecteur
 --  Brique 3 : quand le stock de sable baisse, elle va en recolter a la
 --  surface autour de la base (voir « Sabliere »).
 --  Brique 4 : elle fabrique l'ordinateur central, le pose derriere le
 --  coffre de depot et lui donne ses programmes (voir « Central »).
+--  Brique 5 : usine a tortues (voir « Usine a tortues »).
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -430,7 +435,7 @@ end
 -- Cases de la base que la tortue ne doit jamais creuser en se deplacant :
 -- coffres, poubelle, emplacements des fours, ordinateur central et lecteur.
 local function estProtege(x, y, z)
-  if x == 0 and y == 0 and z <= -1 and z >= -3 then return true end  -- depot, central
+  if x == 0 and y == 0 and z <= -1 and z >= -4 then return true end  -- depot, central, berceau
   if x == -1 and y == 0 and z == -2 then return true end      -- modem du central
   if z ~= 0 then return false end
   if x == 0 and (y == 1 or y == -1) then return true end      -- carburant, poubelle
@@ -1526,21 +1531,53 @@ local GRILLE_ORDI = { [1] = PIERRE, [2] = PIERRE, [3] = PIERRE,
 -- Programme de demarrage ecrit sur la disquette. Une disquette passe avant
 -- le startup.lua de l'ordinateur : elle se lance a chaque demarrage.
 local STARTUP_DISQUETTE = [==[
--- Disquette de l'ordinateur central, ecrite par la tortue pionniere.
--- Copie les programmes manquants, puis lance le central.
--- Mise a jour plus tard : tape 'maj' sur l'ordinateur.
+-- Disquette de la base, ecrite par la tortue pionniere.
+-- Ordinateur central : copie les programmes manquants, puis lance le
+-- central. Tortue neuve (posee a cote du lecteur) : recoit son role
+-- (fichier role_tortue), son programme, son nom, brule le charbon donne
+-- par la pionniere, puis demarre. Une tortue qui a deja son role lance
+-- simplement son startup.lua (la pionniere qui redemarre au-dessus du
+-- lecteur reprend son chantier).
+-- Mise a jour plus tard : tape 'maj' sur l'ordinateur ou la tortue.
 local d = fs.getDir(shell.getRunningProgram())
 local function lire(c)
   if not fs.exists(c) then return nil end
   local f = fs.open(c, "r"); local t = f.readAll(); f.close(); return t
 end
 local function ecrire(c, t) local f = fs.open(c, "w"); f.write(t); f.close() end
-if not os.getComputerLabel() then os.setComputerLabel("central") end
-if not fs.exists("/role") then ecrire("/role", "central\n") end
-for _, n in ipairs({ "central.lua", "maj.lua" }) do
+local function copier(n)
   local t = lire(fs.combine(d, n))
   if t and not fs.exists("/" .. n) then ecrire("/" .. n, t) end
 end
+if turtle then
+  if not fs.exists("/role") then
+    local role = (lire(fs.combine(d, "role_tortue")) or ""):match("%S+")
+    if role and fs.exists(fs.combine(d, role .. ".lua")) then
+      copier(role .. ".lua")
+      copier("maj.lua")
+      ecrire("/role", role .. "\n")
+      if not fs.exists("/startup.lua") then
+        ecrire("/startup.lua", 'shell.run("/' .. role .. '.lua")\n')
+      end
+      if not os.getComputerLabel() then
+        os.setComputerLabel(role .. "-" .. os.getComputerID())
+      end
+      for s = 1, 16 do
+        local it = turtle.getItemDetail(s)
+        if it and it.name:find("coal") then turtle.select(s); turtle.refuel() end
+      end
+      turtle.select(1)
+      print(("Nouvelle tortue : %s, role %s, carburant %s")
+        :format(os.getComputerLabel(), role, tostring(turtle.getFuelLevel())))
+    end
+  end
+  if fs.exists("/startup.lua") then shell.run("/startup.lua") end
+  return
+end
+if not os.getComputerLabel() then os.setComputerLabel("central") end
+if not fs.exists("/role") then ecrire("/role", "central\n") end
+copier("central.lua")
+copier("maj.lua")
 if not fs.exists("/startup.lua") then ecrire("/startup.lua", 'shell.run("/central.lua")\n') end
 shell.run("/central.lua")
 ]==]
@@ -1632,7 +1669,9 @@ local function poserDessous(nom)
 end
 
 -- Au-dessus du lecteur : met la disquette et y ecrit les programmes.
-local function ecrireDisquette()
+-- role : role des tortues neuves a installer (son programme <role>.lua,
+-- porte par la pionniere, est copie sur la disquette).
+local function ecrireDisquette(role)
   local ok, present = pcall(peripheral.call, "bottom", "isDiskPresent")
   if not (ok and present) then
     local slot = trouverItem(DISQUETTE)
@@ -1664,6 +1703,14 @@ local function ecrireDisquette()
   end
   if not copier("central.lua") then return false, "ecriture de central.lua impossible" end
   copier("maj.lua")
+  if role then
+    if not copier(role .. ".lua") then
+      return false, "il me manque le programme " .. role .. ".lua : tape 'maj'"
+    end
+    if not ecrire("role_tortue", role .. "\n") then
+      return false, "ecriture du role sur la disquette impossible"
+    end
+  end
   if not ecrire("startup.lua", STARTUP_DISQUETTE) then
     return false, "ecriture du startup de la disquette impossible"
   end
@@ -1878,6 +1925,290 @@ local function installerCentral()
   if not ok then return false, err, false end
   if CENTRAL_MODEM then return installerModem(c) end
   return true
+end
+
+-- ---------------------------------------------------------------------
+-- Usine a tortues (brique 5) : `pionniere tortue [role]`
+--
+-- Fabrique une Mining Turtle (tortue + pioche en diamant) et la pose dans
+-- le « berceau », en (0, 0, -4), juste derriere le lecteur de disquette du
+-- central. Elle lui donne CHARBON_TORTUE charbons et l'allume : la
+-- disquette du lecteur voisin lui installe son programme (<role>.lua),
+-- son role et son nom (ex. fermiere-12).
+--
+--   vue de dessus (y = 0) :   z = 0   [TORTUE]   la base
+--                             z = -1  [depot]
+--                             z = -2  [central] [modem a gauche]
+--                             z = -3  [lecteur]
+--                             z = -4  [berceau]  la tortue neuve
+--
+-- Recettes (tout vient du depot, ou de l'inventaire) :
+--   tortue    = 7 lingots de fer + 1 ordinateur + 1 coffre
+--   ordinateur = 7 stone + 1 redstone + 1 vitre (comme le central)
+--   coffre    = 8 planches (2 buches)
+--   pioche    = 3 diamants + 2 batons (1 buche)
+-- Un coffre, une pioche en diamant, un ordinateur ou des planches deja
+-- au depot sont utilises tels quels.
+-- ---------------------------------------------------------------------
+local ROLE_TORTUE = "fermiere"     -- role par defaut des tortues fabriquees
+local CHARBON_TORTUE = 16          -- charbons donnes a la tortue neuve
+local Z_BERCEAU = -4
+local TORTUE = "computercraft:turtle_normal"
+local FER = "minecraft:iron_ingot"
+local COFFRE = "minecraft:chest"
+local PIOCHE = "minecraft:diamond_pickaxe"
+local DIAMANT = "minecraft:diamond"
+local BATON = "minecraft:stick"
+local FICHIER_USINE = "usine"      -- progression de l'usine
+
+local GRILLE_PIOCHE = { [1] = DIAMANT, [2] = DIAMANT, [3] = DIAMANT,
+                        [6] = BATON, [10] = BATON }
+local GRILLE_TORTUE = { [1] = FER, [2] = FER, [3] = FER,
+                        [5] = FER, [6] = ORDI, [7] = FER,
+                        [9] = FER, [10] = COFFRE, [11] = FER }
+-- tortue a gauche, pioche a droite : la pioche est montee sur la tortue
+local GRILLE_MINEUSE = { [1] = TORTUE, [2] = PIOCHE }
+
+local function lireUsine()
+  if not fs.exists(FICHIER_USINE) then return {} end
+  local f = fs.open(FICHIER_USINE, "r")
+  local t = textutils.unserialize(f.readAll())
+  f.close()
+  return type(t) == "table" and t or {}
+end
+
+local function ecrireUsine(u)
+  local f = fs.open(FICHIER_USINE, "w")
+  f.write(textutils.serialize(u))
+  f.close()
+end
+
+-- Planches d'une buche : minecraft:<bois>_log -> minecraft:<bois>_planks
+local function planchesDe(buche)
+  local bois = buche:match("^minecraft:stripped_(.+)_log$") or buche:match("^minecraft:(.+)_log$")
+  return bois and ("minecraft:" .. bois .. "_planks") or nil
+end
+
+-- Contenu du depot (derriere) : { nom = nombre }
+local function contenuDepot()
+  orienter(2)
+  local r = {}
+  local ok, contenu = pcall(peripheral.call, "front", "list")
+  if ok and type(contenu) == "table" then
+    for _, it in pairs(contenu) do r[it.name] = (r[it.name] or 0) + it.count end
+  end
+  for slot = 1, 16 do
+    local d = turtle.getItemDetail(slot)
+    if d then r[d.name] = (r[d.name] or 0) + d.count end
+  end
+  return r
+end
+
+-- Choisit le bois pour n planches : des planches deja la, sinon une sorte
+-- de buche dont il y a assez. Renvoie planches, buche (ou nil), nb buches.
+local function choisirBois(stock, n)
+  for nom, k in pairs(stock) do
+    if nom:match("^minecraft:.+_planks$") and k >= n then return nom, nil, 0 end
+  end
+  local buches = math.ceil(n / 4)
+  for nom, k in pairs(stock) do
+    local p = planchesDe(nom)
+    if p and k >= buches then return p, nom, buches end
+  end
+  return nil
+end
+
+-- Prend n charbons dans le coffre du haut (pour la tortue neuve).
+local function prendreCharbon(n)
+  for _ = 1, 8 do
+    local a = compterInventaire(estCombustible)
+    if a >= n then break end
+    local slot
+    for s = 1, 16 do if turtle.getItemCount(s) == 0 then slot = s; break end end
+    if not slot then break end
+    turtle.select(slot)
+    if not turtle.suckUp(n - a) then break end
+    local d = turtle.getItemDetail(slot)
+    if d and not estCombustible(d.name) then turtle.dropUp(); break end
+  end
+  turtle.select(1)
+  return math.min(compterInventaire(estCombustible), n)
+end
+
+-- Fabrique la Mining Turtle, etape par etape (chaque produit deja la est
+-- garde). Renvoie true, ou false, la raison et attendre (cuisson).
+local function fabriquerMineuse()
+  local u = lireUsine()
+  local stock = contenuDepot()
+  local function a(nom) return stock[nom] or 0 end
+  local tortue = a(TORTUE) > 0
+  if tortue and u.equipee then return true end
+
+  local ordi = not tortue and a(ORDI) == 0
+  local coffre = not tortue and a(COFFRE) == 0
+  local pioche = a(PIOCHE) == 0
+  local batons = pioche and a(BATON) < 2
+  local planches = (coffre and 8 or 0) + (batons and 2 or 0)
+  local bois, buche, nbBuches
+  if planches > 0 then bois, buche, nbBuches = choisirBois(stock, planches) end
+
+  local manque = {}
+  if not tortue and a(FER) < 7 then
+    manque[#manque + 1] = ("%d lingots de fer"):format(7 - a(FER))
+  end
+  if ordi and a(REDSTONE) < 1 then manque[#manque + 1] = "1 redstone" end
+  if pioche and a(DIAMANT) < 3 then
+    manque[#manque + 1] = ("%d diamants (ou une pioche en diamant)"):format(3 - a(DIAMANT))
+  end
+  if planches > 0 and not bois then
+    manque[#manque + 1] = ("%d buches d'une meme sorte"):format(math.ceil(planches / 4))
+  end
+  if #manque > 0 then
+    return false, "il me manque " .. table.concat(manque, ", ") .. " (coffre de depot)", false
+  end
+  local vitres = ordi and a(VITRE) == 0
+  if vitres and a(VERRE) < 6 then
+    return false, ("pas assez de verre : %d / 6"):format(a(VERRE)), etat.cuisson == true
+  end
+  if ordi then
+    local okP, raisonP, attendreP = assurerPierre(7, a(PIERRE))
+    if not okP then return false, raisonP, attendreP end
+  end
+
+  -- tout est la : on prend d'un coup ce qui manque sur la tortue (apres
+  -- une fabrication, elle reprend tout le coffre a cuire), puis on
+  -- fabrique une recette apres l'autre
+  local liste = {}
+  if vitres then liste[#liste + 1] = { VERRE, 6 }
+  elseif ordi then liste[#liste + 1] = { VITRE, 1 } end
+  if ordi then
+    liste[#liste + 1] = { PIERRE, 7 }
+    liste[#liste + 1] = { REDSTONE, 1 }
+  end
+  if buche then liste[#liste + 1] = { buche, nbBuches }
+  elseif planches > 0 then liste[#liste + 1] = { bois, planches } end
+  if pioche then
+    liste[#liste + 1] = { DIAMANT, 3 }
+    if not batons then liste[#liste + 1] = { BATON, 2 } end
+  else liste[#liste + 1] = { PIOCHE, 1 } end
+  if tortue then liste[#liste + 1] = { TORTUE, 1 }
+  else
+    liste[#liste + 1] = { FER, 7 }
+    if not ordi then liste[#liste + 1] = { ORDI, 1 } end
+    if not coffre then liste[#liste + 1] = { COFFRE, 1 } end
+  end
+  for _, l in ipairs(liste) do
+    if not avoir(l[1], l[2]) then
+      return false, ("je n'arrive pas a prendre %d %s au depot"):format(l[2], l[1]), false
+    end
+  end
+  local ok, err = true, nil
+  if ordi then
+    if vitres then ok, err = fabriquer(GRILLE_VITRE, 1, "vitres") end
+    if ok then ok, err = fabriquer(GRILLE_ORDI, 1, "ordinateur") end
+  end
+  if ok and buche then
+    ok, err = fabriquer({ [1] = buche }, nbBuches, "planches")
+  end
+  if ok and coffre then
+    local g = {}
+    for _, c in ipairs(GRILLE_FOUR) do g[c] = bois end
+    ok, err = fabriquer(g, 1, "coffre")
+  end
+  if ok and batons then
+    ok, err = fabriquer({ [1] = bois, [5] = bois }, 1, "batons")
+  end
+  if ok and pioche then
+    ok, err = fabriquer(GRILLE_PIOCHE, 1, "pioche en diamant")
+  end
+  if ok and not tortue then
+    ok, err = fabriquer(GRILLE_TORTUE, 1, "tortue")
+    if ok then u.equipee = false; ecrireUsine(u) end
+  end
+  if ok then
+    ok, err = fabriquer(GRILLE_MINEUSE, 1, "Mining Turtle")
+    if ok then u.equipee = true; ecrireUsine(u) end
+  end
+  if not ok then return false, err, false end
+  return true
+end
+
+-- Fabrique une tortue et la pose dans le berceau. La tortue doit etre a
+-- la base, atelier et central en place. Renvoie true et l'id de la
+-- tortue, ou false, la raison et attendre.
+local function fabriquerTortue(role)
+  local c = lireCentral()
+  if not (c.ordi and c.lecteur and c.disquette) then
+    return false, "il faut d'abord l'ordinateur central et son lecteur (pionniere central)", false
+  end
+  if not fs.exists("/" .. role .. ".lua") then
+    return false, "il me manque le programme " .. role .. ".lua : tape 'maj'", false
+  end
+  local u = lireUsine()
+  if not u.enPose then
+    local ok, raison, attendre = fabriquerMineuse()
+    if not ok then return false, raison, attendre end
+    if not avoir(TORTUE, 1) then
+      return false, "je n'arrive pas a prendre la tortue au depot", false
+    end
+  end
+  prendreCharbon(CHARBON_TORTUE)
+
+  -- par le couloir des fours, au-dessus du lecteur, puis du berceau
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok then ok, err = allerAxe("z", Z_LECTEUR) end
+  if ok then ok, err = allerAxe("x", 0) end
+  if ok then
+    local okD, present = pcall(peripheral.call, "bottom", "isDiskPresent")
+    if not (okD and present) then
+      ok, err = false, "pas de disquette dans le lecteur du central"
+    else
+      ok, err = ecrireDisquette(role)
+    end
+  end
+  if ok then ok, err = allerAxe("z", Z_BERCEAU) end
+  local id
+  if ok then
+    local vu, bloc = turtle.inspectDown()
+    local occupe = vu and bloc.name:find("turtle") ~= nil
+    if occupe and not u.enPose then
+      ok, err = false, "berceau occupe : une tortue y est deja (0, 0, -4)"
+    elseif not occupe then
+      if not trouverItem(TORTUE) then
+        ok, err = false, "plus de tortue sur moi"
+      else
+        u.enPose = true
+        ecrireUsine(u)
+        ok, err = poserDessous(TORTUE)
+      end
+    end
+  end
+  if ok then
+    local slot = trouverItem("minecraft:charcoal") or trouverItem("minecraft:coal")
+    for s = 1, 16 do
+      if slot then break end
+      local d = turtle.getItemDetail(s)
+      if d and estCombustible(d.name) then slot = s end
+    end
+    if slot then
+      turtle.select(slot)
+      turtle.dropDown(math.min(CHARBON_TORTUE, turtle.getItemCount(slot)))
+      turtle.select(1)
+    end
+    pcall(peripheral.call, "bottom", "turnOn")
+    local okId, n = pcall(peripheral.call, "bottom", "getID")
+    id = okId and n or nil
+    u.enPose = nil
+    u.equipee = nil
+    u.nees = (u.nees or 0) + 1
+    u.derniere = id
+    ecrireUsine(u)
+    journal(("Tortue %s #%s posee dans le berceau et allumee"):format(role, tostring(id)))
+  end
+  if not finSortie(ok, err) then return false, "retour du berceau impossible", false end
+  if not ok then return false, err, false end
+  return true, id
 end
 
 -- Passage a la base : depot, sable si le stock est bas, puis atelier
@@ -2140,6 +2471,49 @@ local function bouclerCentral()
   fs.delete(FICHIER_ETAT)
 end
 
+-- pionniere tortue [role] : fabrique une Mining Turtle et la pose dans le
+-- berceau, en attendant la cuisson de la stone et du verre si besoin.
+local function bouclerTortue()
+  if etat.mode == "sable" then finSable(true) end
+  if etat.mode == "atelier" then
+    local ok, err = rentrerAtelier()
+    if not ok then print("Bloquee dans l'atelier : " .. err) return end
+    etat.mode = "base"
+    sauver()
+  end
+  local derniere
+  for _ = 1, 240 do
+    passageBase()
+    if (etat.fours or 0) == 0 then
+      print("Pas de four : il me faut un etabli et 32 cobblestone.")
+      break
+    end
+    local ok, raison, attendre = fabriquerTortue(etat.role or ROLE_TORTUE)
+    if ok then
+      deposer()
+      print(("Tortue %s #%s posee derriere le lecteur (0, 0, -4) et allumee.")
+        :format(etat.role or ROLE_TORTUE, tostring(raison)))
+      print("La disquette lui installe son programme au demarrage.")
+      break
+    end
+    if raison ~= derniere then journal("Usine : " .. tostring(raison)); derniere = raison end
+    if not attendre then
+      deposer()
+      print("Arret. Raison ci-dessus.")
+      break
+    end
+    if etat.sansCombustible then
+      print("Les fours manquent de charbon : mets-en dans le")
+      print("coffre du haut, puis relance 'pionniere tortue'.")
+      break
+    end
+    journal(("Prochain passage dans %d s"):format(ATTENTE_ATELIER))
+    sleep(ATTENTE_ATELIER)
+  end
+  orienter(0)
+  fs.delete(FICHIER_ETAT)
+end
+
 if args[1] == "reprendre" then
   etat = charger()
   if not etat then print("Aucun chantier en cours.") return end
@@ -2153,6 +2527,11 @@ if args[1] == "reprendre" then
   if etat.type == "central" then
     journal("Reprise de l'ordinateur central")
     bouclerCentral()
+    return
+  end
+  if etat.type == "tortue" then
+    journal("Reprise de l'usine a tortues")
+    bouclerTortue()
     return
   end
   if etat.type == "sable" then
@@ -2214,6 +2593,28 @@ if args[1] == "central" then
   return
 end
 
+if args[1] == "tortue" then
+  if charger() then
+    print("Un chantier est deja en cours : finis-le ou")
+    print("tape 'pionniere annuler'.")
+    return
+  end
+  local role = args[2] or ROLE_TORTUE
+  if not role:match("^[%w_]+$") then print("Role invalide : " .. role) return end
+  etat = { x = 0, y = 0, z = 0, dir = 0, type = "tortue", mode = "base", role = role }
+  calibrer()
+  orienter(1)
+  if not inventaire("front") then
+    print("Pose un coffre a DROITE de la tortue (le coffre a cuire).")
+    return
+  end
+  sauver()
+  installerStartup()
+  installerPoubelle()
+  bouclerTortue()
+  return
+end
+
 -- pionniere sable : recolte le sable autour de la base jusqu'au plafond,
 -- sans attendre que le stock baisse.
 if args[1] == "sable" then
@@ -2251,6 +2652,7 @@ local largeur, longueur, profondeur = tonumber(args[1]), tonumber(args[2]), tonu
 if not (largeur and longueur and profondeur) or largeur < 1 or longueur < 1 or profondeur < 1 then
   print("Usage : pionniere <largeur> <longueur> <profondeur>")
   print("        pionniere reprendre | annuler | atelier | sable | central")
+  print("        pionniere tortue [role]")
   return
 end
 if not aUnePioche() then

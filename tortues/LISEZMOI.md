@@ -1,4 +1,4 @@
-# Tortue pionnière : carrière (brique 1), atelier de fours (brique 2), récolte de sable (brique 3), ordinateur central (brique 4)
+# Tortue pionnière : carrière (brique 1), atelier de fours (brique 2), récolte de sable (brique 3), ordinateur central (brique 4), usine à tortues (brique 5)
 
 Programme de la tortue : `pionniere.lua` (il crée lui-même `startup.lua`).
 
@@ -42,7 +42,7 @@ Si elle commence par une carrière, elle garde la cobblestone qu'elle creuse (un
 - un coffre carburant **au-dessus**, avec 32 charbons ou plus (tortue **et** fours s'y servent) ;
 - un coffre à cuire **à droite** (c'est lui qui active l'atelier) ;
 - **6 cases libres à gauche** pour les fours ;
-- **2 cases libres derrière le coffre de dépôt** (au sol) pour l'ordinateur central et son lecteur.
+- **3 cases libres derrière le coffre de dépôt** (au sol) pour l'ordinateur central, son lecteur et le berceau des tortues neuves.
 
 **Le site** : sur ta plage, c'est bon. Rien n'est jamais creusé sous les coffres, la poubelle ou les fours, donc le sable ne tombe pas. Oriente la tortue pour que la carrière (devant elle et vers sa droite) s'éloigne de la rivière, sinon l'eau coule dedans.
 
@@ -78,7 +78,7 @@ Vue de dessus, sur la couche de la tortue (la carrière part vers le haut du sch
 ```
 pionniere 5 5 9
 ```
-= 5 blocs de large (vers la droite), 5 de long (devant), 9 de profondeur (sa propre couche comprise). Commence petit pour le test. Autres commandes : `pionniere reprendre`, `pionniere annuler`, `pionniere atelier` (section 5), `pionniere sable` (section 6) et `pionniere central` (section 7).
+= 5 blocs de large (vers la droite), 5 de long (devant), 9 de profondeur (sa propre couche comprise). Commence petit pour le test. Autres commandes : `pionniere reprendre`, `pionniere annuler`, `pionniere atelier` (section 5), `pionniere sable` (section 6), `pionniere central` (section 7) et `pionniere tortue` (section 8).
 
 ## 4. Ce qu'il faut tester
 
@@ -196,6 +196,57 @@ L'ordinateur central se pose **au sol, juste derrière le coffre de dépôt**, e
 4. À vérifier : le modem est collé au côté de l'ordinateur (pas posé par terre) ; l'écran du central passe à « Modem : … (rednet ouvert) » sans redémarrer ; aucun coffre cassé ; la tortue revenue face à la carrière.
 5. Sur l'ordinateur, `peripheral.getNames()` dans `lua` doit lister le côté du modem.
 
+## 8. Usine à tortues (brique 5)
+
+**Commande `pionniere tortue`** (ou `pionniere tortue <rôle>`, `fermiere` par défaut) : elle fabrique une **Mining Turtle** et la pose dans le **berceau**, au sol juste derrière le lecteur de disquette du central :
+
+```
+ z =  0   [TORTUE]               la base
+ z = -1   [coffre de dépôt]
+ z = -2   [ordinateur central] [modem à gauche]
+ z = -3   [lecteur de disquette]
+ z = -4   [berceau]              la tortue neuve
+```
+
+Il faut d'abord le central et son lecteur (`pionniere central`). Ce qu'elle utilise, pris au dépôt ou sur elle :
+
+| Pièce | Recette | Ce qu'il faut |
+|---|---|---|
+| Ordinateur | comme le central | 7 stone (cobblestone cuite), 1 redstone, 1 vitre (il en reste 15 du central) |
+| Coffre | 8 planches | 2 bûches d'une même sorte |
+| Pioche en diamant | 3 diamants + 2 bâtons | 3 diamants, 1 bûche |
+| Tortue | 7 lingots de fer + ordinateur + coffre | 7 lingots de fer (minerai de fer cuit par l'atelier) |
+| Mining Turtle | tortue + pioche côte à côte | |
+| Carburant | | 16 charbons pris dans le coffre du haut, donnés à la tortue neuve |
+
+Un coffre, une pioche en diamant, un ordinateur, des planches ou des bâtons déjà au dépôt servent tels quels. S'il manque du fer, des diamants, de la redstone ou des bûches, elle le dit et s'arrête ; s'il ne manque que de la stone ou du verre, elle attend la cuisson (passage toutes les 30 s), comme pour le central.
+
+**Ce qui se passe ensuite :**
+
+1. elle fabrique les pièces une à une, puis la Mining Turtle ;
+2. elle part par le couloir des fours, passe au-dessus du lecteur et **réécrit la disquette** : en plus du central, elle y met `fermiere.lua` (elle le porte, `maj` le lui installe) et le rôle à donner (`role_tortue`) ;
+3. elle avance au-dessus du berceau, pose la tortue en dessous, lui donne 16 charbons et l'allume ;
+4. au démarrage, la tortue neuve lit la disquette : elle retient son rôle (`fermiere`), copie `fermiere.lua` et `maj.lua`, écrit son `startup.lua`, se nomme `fermiere-<numéro>`, brûle son charbon, puis lance `fermiere` ;
+5. la pionnière revient à la base et note la tortue dans son fichier `usine`.
+
+Si le berceau est déjà occupé (la tortue précédente n'est pas partie), elle range la Mining Turtle au dépôt et le dit ; elle la reprendra au lancement suivant sans en refabriquer une.
+
+**Le programme `fermiere` pour l'instant** : il se présente (numéro, nom, carburant) et, si la tortue a un modem sans fil, se signale au central. Le cycle de culture des perles (graines d'Ender Tendril) viendra dans une prochaine PR ; la tortue le recevra avec `maj`.
+
+La même disquette sert à tout le monde : l'ordinateur central démarre toujours en central, une tortue neuve reçoit son rôle, et une tortue qui a déjà un rôle (la pionnière qui redémarrerait au-dessus du lecteur, par exemple) lance simplement son propre `startup.lua`.
+
+### Tester l'usine en jeu
+
+1. Fusionne la PR, puis tape `maj` dans la pionnière (elle reçoit `fermiere.lua` en plus).
+2. Central et lecteur déjà posés. Mets dans le coffre de dépôt : **7 lingots de fer** et **3 diamants** (`/give @s minecraft:iron_ingot 7` et `/give @s minecraft:diamond 3`). Vérifie qu'il reste au moins **1 redstone** et **3 bûches d'une même sorte** au dépôt (sinon `/give @s minecraft:redstone 1`, `/give @s minecraft:oak_log 3`), et du charbon dans le coffre du haut.
+3. Tape `pionniere tortue`. Elle cuit la stone si besoin, fabrique, part par la gauche, passe derrière le lecteur et revient.
+4. À vérifier :
+   - une Mining Turtle (avec sa pioche) au sol derrière le lecteur, allumée ;
+   - en l'ouvrant : « Nouvelle tortue : fermiere-<numéro> », puis le message de la fermière ; `label get` donne `fermiere-<numéro>` ; `ls` montre `fermiere.lua`, `maj.lua`, `startup.lua`, `role` ; elle a du carburant (`refuel 0`, ou la ligne « Carburant ») ;
+   - l'ordinateur central toujours en central après un Ctrl+R ;
+   - aucun coffre cassé, la pionnière revenue face à la carrière.
+5. Ctrl+R sur la tortue neuve : elle relance `fermiere` sans se réinstaller.
+
 ## Réglages
 
 En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods entiers jetés, `mekanism` pour l'instant), `GARDER` (ce qu'elle garde sur elle), `JETER_EN_CHANTIER` (`false` par défaut : avec une poubelle, elle garde ses déchets jusqu'au retour ; `true` : elle les jette au sol en chantier, pour moins d'allers-retours), `CIBLE_CARBURANT`, `MARGE_CARBURANT`.
@@ -203,6 +254,8 @@ En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods e
 Récolte de sable : `RECOLTE_SABLE` (`false` = jamais de récolte automatique), `SABLE_MIN` (192 : seuil de départ), `RAYON_SABLE` (24 blocs), `PROFONDEUR_SABLE` (3 blocs par colonne), `DESCENTE_MAX` (3 blocs pour trouver le sol), `SABLE_SOUS_EAU` (`false` : la rivière n'est jamais creusée), `CARBURANT_SABLE` (1000). Le plafond est `LIMITE_SABLE` ci-dessous.
 
 Central : `CENTRAL` (`false` = ne le fabrique jamais), `CENTRAL_MODEM` (`false` = pas de modem), `PIERRE_VOULUE` (32 stone gardées au dépôt), `PUITS_MAX` (48 : profondeur maximale du puits à cobblestone).
+
+Usine : `ROLE_TORTUE` (`fermiere` : rôle par défaut des tortues fabriquées), `CHARBON_TORTUE` (16 charbons donnés à chaque tortue neuve).
 
 Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A_GARDER` (16), `LIMITE_SABLE` (256 : au-delà, le sable va à la poubelle), `LIMITE_VERRE` (128 : au-delà, le sable n'est plus cuit), `COMBUSTIBLE` (charbon, charbon de bois, bloc de charbon ; en plus, tout item dont le nom contient « coal », comme les blocs de charbon de bois de Mekanism, compte comme combustible et n'est jamais jeté), `ATTENTE_ATELIER` (30 s).
 
@@ -216,4 +269,5 @@ Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A
 - Quand elle s'arrête, le message donne la vraie raison (par exemple `creusage refuse : No tool to dig with`).
 - Le coffre de dépôt plein la fait attendre (message toutes les 30 s).
 - **Sable** : sur la couche y = 1, elle creuse ce qui gêne. Ne construis rien à moins de 24 blocs de la base à cette hauteur (un bloc au-dessus des coffres), ou elle le traversera. Un arbre traversé reste suspendu en l'air. Le sable sous l'eau n'est pas récolté (`SABLE_SOUS_EAU`).
+- **Usine** : une seule tortue par commande, et seulement quand tu tapes `pionniere tortue` (pas encore pendant une carrière). La tortue neuve reste dans le berceau tant que son programme ne la fait pas partir. Les diamants et la redstone viennent de la carrière : il faut creuser profond (diamants sous y = 16).
 - **Atelier** : le cuivre n'est pas cuit (inutile pour l'instant, ajoute `minecraft:raw_copper` dans `CUIRE` si besoin). La tortue fait le plein jusqu'à 2000 (`CIBLE_CARBURANT`) dans le coffre du haut, mais laisse toujours 32 charbons aux fours (`RESERVE_FOURS`) quand son trajet n'en demande pas plus. Les fours en cours de cuisson continuent sans elle et elle récupère les produits au passage suivant.

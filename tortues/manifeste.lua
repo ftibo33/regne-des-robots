@@ -13,6 +13,11 @@
       -- la pionniere porte le programme du central et le lui transmet
       -- par disquette quand elle le pose
       { source = "tortues/central.lua", dest = "central.lua" },
+      -- et ceux des tortues qu'elle fabrique (usine a tortues)
+      { source = "tortues/fermiere.lua", dest = "fermiere.lua" },
+    },
+    fermiere = {
+      { source = "tortues/fermiere.lua", dest = "fermiere.lua" },
     },
     central = {
       { source = "tortues/central.lua", dest = "central.lua" },

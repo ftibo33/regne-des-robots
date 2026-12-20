@@ -106,6 +106,7 @@ La tortue est au centre. Coordonnées relatives à la tortue : x vers sa droite,
                         [coffre de dépôt]                z = -1
                         [ordinateur central]             z = -2
                         [lecteur de disquette]           z = -3
+                        [berceau : tortues neuves]       z = -4
 ```
 
 | Élément | Position | Qui le pose |
@@ -118,6 +119,7 @@ La tortue est au centre. Coordonnées relatives à la tortue : x vers sa droite,
 | Passage | à gauche, x = -1 | **laisser vide** |
 | Ordinateur central | derrière le coffre de dépôt (0, 0, -2) | la tortue (programme en cours d'écriture) |
 | Lecteur de disquette | derrière l'ordinateur (0, 0, -3) | la tortue (programme en cours d'écriture) |
+| Berceau | derrière le lecteur (0, 0, -4) | la tortue y pose les tortues qu'elle fabrique |
 | Carrière | devant (z ≥ 1) et vers la droite (x ≥ 0) | la tortue |
 
 Laisse **libres** : les 6 cases à gauche de la tortue, la couche juste au-dessus des fours (elle y passe pour remplir les fours) et la couche juste en dessous (elle y creuse un tunnel pour vider les fours), ainsi que les cases derrière le coffre de dépôt.
@@ -139,13 +141,15 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Bucket (seau vide) | 1 | Récolte la lave comme carburant |
 | Sand | 1 à 2 piles (64 à 128) | Verre pour les premiers ordinateurs |
 | Logs (bûches, n'importe quel bois) | 16 à 32 | Charbon de bois ; elle en garde 16 au dépôt pour les planches et coffres |
-| Redstone Dust | 4 | Ordinateur central et lecteur de disquette |
-| Floppy Disk | 1 | Transmettre les programmes aux nouvelles tortues |
+| Redstone Dust | 4 | Ordinateur central et lecteur de disquette (3), ordinateur de la première tortue fabriquée (1) |
+| Floppy Disk | 1 | Transmettre les programmes au central et aux nouvelles tortues |
 | Ender Pearl | 16 (une pile) | Une perle par modem sans fil (8 pierres + 1 perle) : ordinateur central, pionnière, 4 hôtes GPS, les premières tortues, plus une réserve. Voir plus bas |
 | Graines d'Ender Tendril | 4 | Culture de perles de l'Ender pour la suite : la tortue les plantera (programme à venir) |
 | Eye of Ender | 2 *(facultatif)* | Chunky Turtle : il faut un œil de l'Ender par contrôleur de chunk, et en Paisible on ne peut pas en fabriquer (pas de poudre de blaze). Voir plus bas |
 
 Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pour les 4 fours).
+
+Pas de fer ni de diamants dans le kit : la première tortue fabriquée (7 lingots de fer, 3 diamants) attend que la carrière en trouve, les diamants sous y = 16. Pour tester l'usine plus tôt, mets-les dans le coffre de dépôt (`/give @s minecraft:iron_ingot 7`, `/give @s minecraft:diamond 3`).
 
 ### Tout obtenir avec /give (monde en survie, triches activées)
 
@@ -246,6 +250,8 @@ Toutes les commandes se tapent dans la tortue.
 | `pionniere atelier` | Sans carrière : fabrique et pose les 4 fours, puis cuit (verre, charbon de bois, lingots) jusqu'à ce que tout soit cuit |
 | `pionniere sable` | Récolte du sable autour de la base jusqu'à 256, tout de suite |
 | `pionniere sable oublier` | Pareil, mais revisite aussi les colonnes déjà notées sans sable |
+| `pionniere central` | Fabrique et pose l'ordinateur central, son lecteur et son modem |
+| `pionniere tortue` | Fabrique une Mining Turtle (rôle `fermiere`) et la pose derrière le lecteur ; il faut 7 lingots de fer et 3 diamants au dépôt |
 | `maj` | Met les programmes à jour depuis GitHub |
 | `maj disquette` | Prépare une disquette d'installation pour une tortue neuve (lecteur de disquette à côté) |
 
