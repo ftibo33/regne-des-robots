@@ -55,7 +55,7 @@ En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods e
 - **Pas de GPS** : la position est comptée pas à pas depuis la base. Un pas interrompu par un arrêt est détecté grâce au carburant, mais si l'arrêt tombe pile pendant un **demi-tour**, l'orientation peut être fausse. Le GPS réglera ça.
 - **Chunk** : si tu t'éloignes, le chunk se décharge et la tortue s'arrête ; elle reprend quand tu reviens. La Chunky Turtle d'Advanced Peripherals réglera ça.
 - Si le carburant est illimité dans la config du serveur, la détection du pas interrompu ne marche pas.
-- Les blocs jetés restent au sol 5 minutes avant de disparaître (un peu de lag sur une grosse carrière).
+- Les blocs jetés restent au sol 5 minutes avant de disparaître (délai fixe en vanilla). Pour limiter le lag, la tortue garde ses déchets et ne les jette que quand son inventaire est presque plein, par piles entières : environ 10 fois moins d'items au sol.
 - Elle s'arrête proprement si elle rencontre la roche-mère (bedrock), puis rentre à la base.
 - Quand elle s'arrête, le message donne la vraie raison (par exemple `creusage refuse : No tool to dig with`).
 - Le coffre de dépôt plein la fait attendre (message toutes les 30 s).

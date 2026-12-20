@@ -27,7 +27,9 @@ local FICHIER_ETAT = "etat_pionniere"
 local MARGE_CARBURANT = 50      -- reserve gardee en plus du trajet de retour
 local CIBLE_CARBURANT = 5000    -- niveau vise quand on fait le plein a la base
 local ESSAIS_MAX = 30           -- essais avant de declarer un bloc infranchissable
-local SLOTS_LIBRES_MIN = 1      -- rentre quand il reste moins de cases libres
+local SLOTS_LIBRES_MIN = 3      -- rentre quand il reste moins de cases libres
+                                -- (une case creuse jusqu'a 3 blocs)
+local SEUIL_JETER = 4           -- jette les inutiles sous ce nombre de cases libres
 
 -- Items jetes pendant le minage (nom exact)
 local JETER = {
@@ -133,7 +135,10 @@ local function slotsLibres()
 end
 
 -- Jette les items inutiles, en gardant la reserve definie dans GARDER.
-local function jeterInutiles()
+-- `jeter` : turtle.dropUp (par defaut, dans le vide creuse au-dessus)
+-- ou turtle.drop (a la base, vers la carriere, pas dans le coffre du haut).
+local function jeterInutiles(jeter)
+  jeter = jeter or turtle.dropUp
   local garde = {}
   for slot = 1, 16 do
     local d = turtle.getItemDetail(slot)
@@ -144,7 +149,7 @@ local function jeterInutiles()
       garde[d.name] = deja + (d.count - aJeter)
       if aJeter > 0 then
         turtle.select(slot)
-        turtle.dropUp(aJeter)   -- les items jetes disparaissent apres 5 min
+        jeter(aJeter)   -- les items jetes disparaissent apres 5 min
       end
     end
   end
@@ -370,7 +375,8 @@ end
 -- Base : depot, plein, attente si besoin
 -- ---------------------------------------------------------------------
 local function deposer()
-  jeterInutiles()
+  orienter(0)     -- face a la carriere : surtout pas dans le coffre du haut
+  jeterInutiles(turtle.drop)
   orienter(2)     -- coffre derriere
   local garde = {}
   for slot = 1, 16 do
@@ -442,11 +448,13 @@ end
 -- Boucle principale
 -- ---------------------------------------------------------------------
 local function doitRentrer(x, y, z)
-  jeterInutiles()
-  if slotsLibres() < SLOTS_LIBRES_MIN then
+  -- On ne jette que quand la place manque : les inutiles partent alors en
+  -- piles pleines, ce qui cree beaucoup moins d'items au sol (moins de lag).
+  if slotsLibres() < SEUIL_JETER then
     compacter()
-    if slotsLibres() < SLOTS_LIBRES_MIN then return true end
+    jeterInutiles()
   end
+  if slotsLibres() < SLOTS_LIBRES_MIN then return true end
   if carburantIllimite() then return false end
   local besoin = math.abs(etat.x - x) + math.abs(etat.y - y) + math.abs(etat.z - z)
     + math.abs(x) + math.abs(y) + math.abs(z) + MARGE_CARBURANT
