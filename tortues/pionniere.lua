@@ -27,7 +27,8 @@
 --      pionniere reprendre                           reprend le chantier
 --      pionniere annuler                             oublie le chantier
 --      pionniere atelier                             fours + cuisson seule
---      pionniere sable                               recolte de sable seule
+--      pionniere sable [oublier]                     recolte de sable seule
+--                     (oublier : revisite aussi les colonnes deja vides)
 --  Brique 3 : quand le stock de sable baisse, elle va en recolter a la
 --  surface autour de la base (voir « Sabliere »).
 -- =====================================================================
@@ -578,6 +579,14 @@ local function deposer()
   local aTampon = inventaire("front")
   if aTampon then
     local enAttente = compterDans("front", estSable) or 0
+    if enAttente > 0 and verre + enAttente > LIMITE_VERRE then
+      -- trop de sable attend la cuisson (plafond de verre atteint) : on
+      -- reprend tout le coffre a cuire ; le sable en trop ira au depot
+      -- plus bas, le reste retournera dans le coffre a cuire.
+      turtle.select(1)
+      while slotsLibres() > 1 and turtle.suck() do end
+      enAttente = compterDans("front", estSable) or 0
+    end
     sable = sable + enAttente
     verre = verre + enAttente     -- deviendra du verre
   end
@@ -1540,7 +1549,9 @@ if args[1] == "sable" then
   installerStartup()
   installerPoubelle()
   deposer()
-  local sorti, raison = recolterSable(true, true)
+  local oublier = args[2] == "oublier"
+  if oublier then print("Colonnes sans sable oubliees : je revisite tout.") end
+  local sorti, raison = recolterSable(true, oublier)
   if not sorti then
     print("Pas de recolte : " .. tostring(raison) .. ".")
   else

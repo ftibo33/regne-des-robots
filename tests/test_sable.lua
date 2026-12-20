@@ -140,7 +140,7 @@ do
   local ok = sim.lancer(S, PROG, "sable")
   verifier(ok and S.t.fuel == avant, "aucun pas fait")
   local m = S.sortie[#S.sortie]
-  verifier(m:find("plafond") ~= nil and m:find("depot 64 sable") ~= nil, "le dit, avec le detail : " .. m)
+  verifier(m:find("plafond") ~= nil and m:find("depot 128 sable") ~= nil and m:find("a cuire 128 sable") ~= nil, "le dit, avec le detail : " .. m)
 end
 
 print("2b. 2 piles de sable + 3 piles de verre (cas de Frank)")
@@ -182,8 +182,12 @@ do
   local avant = S.t.fuel
   local ok2 = sim.lancer(S, PROG, "1", "1", "1")
   verifier(ok2 and avant - S.t.fuel < 20, ("chantier suivant sans tournee inutile (%d de carburant)"):format(avant - S.t.fuel))
+  avant = S.t.fuel
   sim.lancer(S, PROG, "sable")
-  verifier(avant - S.t.fuel > 1000, "pionniere sable revisite toutes les colonnes")
+  verifier(avant - S.t.fuel < 20, ("pionniere sable se souvient des colonnes vides (%d de carburant)"):format(avant - S.t.fuel))
+  verifier(S.sortie[#S.sortie]:find("plus de sable connu") ~= nil, "et le dit : " .. S.sortie[#S.sortie])
+  sim.lancer(S, PROG, "sable", "oublier")
+  verifier(avant - S.t.fuel > 1000, "pionniere sable oublier revisite toutes les colonnes")
 end
 
 print("3b. plage a 16-20 blocs, peu de carburant : plusieurs sorties")

@@ -124,11 +124,11 @@ Comment elle s'y prend :
 7. **Retour sans GPS** : elle compte ses pas, revient par la couche y = 1, redescend devant la base et **vérifie que le coffre de dépôt est bien derrière elle**. S'il n'y est pas, elle s'arrête et affiche « je suis perdue » plutôt que de creuser au hasard. Ramène-la alors à la base, face à la carrière, et tape `pionniere reprendre`.
 8. Les colonnes **sans sable** sont notées dans le fichier `sabliere` de la tortue et sautées ensuite : quand la plage est épuisée, elle ne fait plus de tournée inutile.
 
-**Commande `pionniere sable`** : récolte tout de suite jusqu'à **256 sables** (ici, le verre ne compte pas), sans attendre que le stock baisse, et revisite **toutes** les colonnes (elle oublie celles notées sans sable). Utile après avoir ajouté du sable autour, ou pour tester. Si elle ne sort pas, elle dit pourquoi, avec les chiffres : sable et verre trouvés dans chaque coffre, ou carburant actuel et carburant nécessaire.
+**Commande `pionniere sable`** : récolte tout de suite jusqu'à **256 sables** (ici, le verre ne compte pas), sans attendre que le stock baisse. Elle saute les colonnes déjà notées sans sable (fichier `sabliere`, conservé par `maj`). **`pionniere sable oublier`** efface cette liste et revisite tout : utile si tu as ajouté du sable autour ou déplacé la base. Si elle ne sort pas, elle dit pourquoi, avec les chiffres : sable et verre trouvés dans chaque coffre, ou carburant actuel et carburant nécessaire.
 
 Elle laisse des trous de 3 blocs dans la plage, jamais collés à l'eau. Les fleurs et herbes ramassées en descendant vont à la poubelle ; les pousses d'arbre, graines et pommes sont gardées (replantation et fermes plus tard).
 
-**Plafond de verre** : elle ne cuit le sable que tant que le dépôt a moins de **128 verres** (`LIMITE_VERRE`, sable en cuisson compris). Au-delà, le sable reste en sable au dépôt.
+**Plafond de verre** : elle ne cuit le sable que tant que le dépôt a moins de **128 verres** (`LIMITE_VERRE`, sable en cuisson compris). Au-delà, le sable reste en sable au dépôt. Si du sable attend déjà dans le coffre à cuire alors que le plafond est atteint, elle le reprend au passage suivant et le range au dépôt (le reste du coffre à cuire y retourne).
 
 ### Tester la récolte de sable en jeu
 
