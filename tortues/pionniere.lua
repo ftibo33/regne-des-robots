@@ -1400,8 +1400,12 @@ local function recolterSable(force, oublier)
   local sab = lireSabliere()
   if oublier then sab.vides = {}; ecrireSabliere(sab) end
   local cols = {}
+  -- la fosse de la carriere (en cours ou passee) : rien a y chercher
+  local cl, cL = (sab.carriere or {})[1] or 0, (sab.carriere or {})[2] or 0
+  if etat.largeur then cl, cL = math.max(cl, etat.largeur), math.max(cL, etat.longueur) end
   for _, c in ipairs(colonnesSable()) do
-    if not sab.vides[c[1] .. "," .. c[2]] then cols[#cols + 1] = c end
+    local fosse = c[1] >= 0 and c[1] < cl and c[2] >= 1 and c[2] <= cL
+    if not fosse and not sab.vides[c[1] .. "," .. c[2]] then cols[#cols + 1] = c end
   end
   if #cols == 0 then
     return false, ("plus de sable connu dans un rayon de %d"):format(RAYON_SABLE)
@@ -2139,6 +2143,12 @@ etat = {
 calibrer()
 orienter(0)
 sauver()
+do  -- la recolte de sable evitera la fosse, meme apres ce chantier
+  local sab = lireSabliere()
+  local c = sab.carriere or { 0, 0 }
+  sab.carriere = { math.max(c[1], etat.largeur), math.max(c[2], etat.longueur) }
+  ecrireSabliere(sab)
+end
 installerStartup()
 if installerPoubelle() then
   print("Poubelle sous la base : les dechets iront dedans.")

@@ -333,5 +333,20 @@ do
     "chantier lance de travers : la carriere part quand meme devant la base " .. tostring(err))
 end
 
+print("10. la recolte ne descend pas dans la fosse de la carriere")
+do
+  local S = base({ carriere = true, monde = prairie, fuel = 20000 })
+  S.reglages = { RAYON_SABLE = 8 }
+  local dansFosse = 0
+  local ok = sim.lancer(S, PROG, "4", "4", "3")
+  S.surveiller = function(T)
+    if T.x >= 0 and T.x <= 3 and T.z >= 1 and T.z <= 4 and T.y < 1 and not (T.x == 0 and T.z == 1) then
+      dansFosse = dansFosse + 1
+    end
+  end
+  local ok2 = sim.lancer(S, PROG, "sable", "oublier")
+  verifier(ok and ok2 and dansFosse == 0, ("aucune descente dans la fosse (%d pas)"):format(dansFosse))
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
