@@ -13,6 +13,7 @@ local M = {}
 local CUISSON = {
   ["minecraft:raw_iron"] = "minecraft:iron_ingot",
   ["minecraft:raw_gold"] = "minecraft:gold_ingot",
+  ["minecraft:raw_copper"] = "minecraft:copper_ingot",
   ["minecraft:sand"] = "minecraft:glass",
   ["minecraft:red_sand"] = "minecraft:glass",
   ["minecraft:oak_log"] = "minecraft:charcoal",
@@ -29,7 +30,7 @@ local VALEUR_TORTUE = { ["minecraft:coal"] = 80, ["minecraft:charcoal"] = 80,
 local DROP = {
   ["minecraft:stone"] = "minecraft:cobblestone", ["minecraft:grass_block"] = "minecraft:dirt",
   ["minecraft:iron_ore"] = "minecraft:raw_iron", ["minecraft:coal_ore"] = "minecraft:coal",
-  ["minecraft:gold_ore"] = "minecraft:raw_gold",
+  ["minecraft:gold_ore"] = "minecraft:raw_gold", ["minecraft:copper_ore"] = "minecraft:raw_copper",
 }
 local PILE = { ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1,
   ["computercraft:disk"] = 1 }

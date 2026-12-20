@@ -95,6 +95,7 @@ local ATTENTE_ATELIER = 30      -- secondes entre deux passages (pionniere ateli
 -- Ce qui est cuit (nom exact -> true). Les buches sont gerees a part.
 local CUIRE = {
   ["minecraft:raw_iron"] = true, ["minecraft:raw_gold"] = true,
+  ["minecraft:raw_copper"] = true,
   ["minecraft:sand"] = true, ["minecraft:red_sand"] = true,
 }
 -- Plafond de sable stocke (coffre de depot + coffre a cuire). Au-dela,
@@ -1597,6 +1598,33 @@ local function prendreDuDepot(nom, n)
   return pris
 end
 
+-- Minerais bruts poses au depot (par une autre tortue, ou a la main) :
+-- la tortue les reprend pour que deposer() les mette au coffre a cuire.
+-- Elle garde MINERAI_CASES_LIBRES cases libres pour la suite.
+local MINERAI_CASES_LIBRES = 4
+local function minerauxDuDepot()
+  if not atelierActif() then return end
+  orienter(2)
+  local ok, contenu = pcall(peripheral.call, "front", "list")
+  if not ok or type(contenu) ~= "table" then return end
+  local compte = {}
+  for _, it in pairs(contenu) do
+    if CUIRE[it.name] and it.name:find(":raw_") then
+      compte[it.name] = (compte[it.name] or 0) + it.count
+    end
+  end
+  local total = 0
+  for nom, n in pairs(compte) do
+    while n > 0 and slotsLibres() > MINERAI_CASES_LIBRES do
+      local pris = prendreDuDepot(nom, math.min(n, 64))
+      if pris == 0 then break end
+      n = n - pris
+      total = total + pris
+    end
+  end
+  if total > 0 then journal(("%d minerai(s) brut(s) repris au depot pour cuisson"):format(total)) end
+end
+
 -- A au moins n `nom` sur elle, en completant depuis le depot.
 local function avoir(nom, n)
   local manque = n - compterInventaire(estNom(nom))
@@ -1801,6 +1829,7 @@ end
 -- s'il existe.
 local function passageBase()
   calibrer()
+  minerauxDuDepot()
   deposer()
   -- fours d'abord (ils cuisent pendant qu'elle est partie), sable ensuite
   if not atelierActif() then recolterSable() return end
