@@ -2285,6 +2285,14 @@ local function passageBase()
     sauver()
     if ok then deposer() end    -- vitres en trop, etc.
   end
+  -- sans modem equipe (central deja equipe du sien) : en prend un au depot
+  if radioPermise and not radio.actif() then
+    orienter(2)
+    if (compterDans("front", estNom(K.MODEM)) or 0) > 0 and avoir(K.MODEM, 1)
+        and radio.equiper() then
+      signaler("modem pris au depot", true)
+    end
+  end
   recolterSable()
 end
 

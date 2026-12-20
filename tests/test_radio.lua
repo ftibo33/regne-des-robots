@@ -106,5 +106,31 @@ do
   verifier((S.fabrique or {})[MODEM] == 1, "un seul modem fabrique (le sien vient du kit)")
 end
 
+print("5. modem range au fond du coffre de depot : elle le prend et l'equipe")
+do
+  local kit = {}
+  for _, it in ipairs(KIT) do if it[1] ~= MODEM then kit[#kit + 1] = it end end
+  local S = base({ kit = kit, centralFini = true })
+  S.depot.inv[1] = { name = "minecraft:iron_ingot", count = 5 }
+  S.depot.inv[12] = { name = MODEM, count = 1 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(S.t.gauche == MODEM or S.t.droite == MODEM, "modem equipe")
+  verifier(compte(S.depot.inv, MODEM) == 0, "plus de modem au depot")
+  verifier(compte(S.depot.inv, "minecraft:iron_ingot") == 5, "le fer est reste au depot")
+  verifier(#(S.radio or {}) >= 1, "etat envoye au central")
+end
+
+print("6. central sans modem : celui du depot n'est pas pris pour elle")
+do
+  local kit = {}
+  for _, it in ipairs(KIT) do if it[1] ~= MODEM then kit[#kit + 1] = it end end
+  local S = base({ kit = kit })
+  S.depot.inv[12] = { name = MODEM, count = 1 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(S.t.gauche ~= MODEM and S.t.droite ~= MODEM, "modem pas equipe")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
