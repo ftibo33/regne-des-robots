@@ -27,7 +27,8 @@
 --      pionniere reprendre                           reprend le chantier
 --      pionniere annuler                             oublie le chantier
 --      pionniere atelier                             fours + cuisson seule
---      pionniere sable                               recolte de sable seule
+--      pionniere sable [oublier]                     recolte de sable seule
+--                     (oublier : revisite aussi les colonnes deja vides)
 --  Brique 3 : quand le stock de sable baisse, elle va en recolter a la
 --  surface autour de la base (voir « Sabliere »).
 -- =====================================================================
@@ -1540,7 +1541,9 @@ if args[1] == "sable" then
   installerStartup()
   installerPoubelle()
   deposer()
-  local sorti, raison = recolterSable(true, true)
+  local oublier = args[2] == "oublier"
+  if oublier then print("Colonnes sans sable oubliees : je revisite tout.") end
+  local sorti, raison = recolterSable(true, oublier)
   if not sorti then
     print("Pas de recolte : " .. tostring(raison) .. ".")
   else

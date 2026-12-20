@@ -182,8 +182,12 @@ do
   local avant = S.t.fuel
   local ok2 = sim.lancer(S, PROG, "1", "1", "1")
   verifier(ok2 and avant - S.t.fuel < 20, ("chantier suivant sans tournee inutile (%d de carburant)"):format(avant - S.t.fuel))
+  avant = S.t.fuel
   sim.lancer(S, PROG, "sable")
-  verifier(avant - S.t.fuel > 1000, "pionniere sable revisite toutes les colonnes")
+  verifier(avant - S.t.fuel < 20, ("pionniere sable se souvient des colonnes vides (%d de carburant)"):format(avant - S.t.fuel))
+  verifier(S.sortie[#S.sortie]:find("plus de sable connu") ~= nil, "et le dit : " .. S.sortie[#S.sortie])
+  sim.lancer(S, PROG, "sable", "oublier")
+  verifier(avant - S.t.fuel > 1000, "pionniere sable oublier revisite toutes les colonnes")
 end
 
 print("3b. plage a 16-20 blocs, peu de carburant : plusieurs sorties")
