@@ -331,7 +331,13 @@ local function creuserTout(sens)
   return false
 end
 
+-- Motifs jetes meme s'ils sont dans UTILES (cuivre : inutile aux tortues)
+local INUTILES = { "copper" }
+
 local function estUtile(nom)
+  for _, m in ipairs(INUTILES) do
+    if nom:find(m, 1, true) then return false end
+  end
   for _, m in ipairs(UTILES) do
     if nom:find(m, 1, true) then return true end
   end

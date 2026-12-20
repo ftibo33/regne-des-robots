@@ -98,7 +98,7 @@ L'atelier s'active tout seul quand il y a un **coffre à cuire à droite** de la
 
 1. vide ses déchets dans la poubelle, comme avant ;
 2. range le **charbon** trouvé dans le **coffre du haut** (elle et les fours s'y servent) ;
-3. met ce qui se cuit dans le **coffre à cuire** : fer, or et cuivre bruts (y compris ceux posés dans le coffre de dépôt par toi ou une autre tortue : elle les y reprend), sable (jusqu'à un plafond), bûches (au-delà des 16 gardées au dépôt) ;
+3. met ce qui se cuit dans le **coffre à cuire** : fer et or bruts (y compris ceux posés dans le coffre de dépôt par toi ou une autre tortue : elle les y reprend), sable (jusqu'à un plafond), bûches (au-delà des 16 gardées au dépôt) ;
 4. s'il manque des fours et qu'elle a au moins 8 cobblestone : équipe l'établi, fabrique les fours, puis les pose à sa gauche (cases 2 à 5). Pendant la fabrication, ses autres objets attendent dans le coffre à cuire ;
 5. fait le tour des fours : par **le dessus**, elle remplit l'entrée ; par **un petit tunnel en dessous**, elle récupère les produits et ajoute juste le charbon qu'il faut ;
 6. dépose les produits : lingots et verre au dépôt, charbon de bois dans le coffre du haut.
@@ -286,7 +286,7 @@ La liane d'Ender Tendril se plante **sous** un bloc et pousse vers le bas, lente
 ```
 
 1. Au premier démarrage, dans le berceau, elle se tourne vers le lecteur de disquette pour connaître son orientation.
-2. Elle sort par la droite (x = 1, en surface elle ne coupe que l'herbe et les fleurs), creuse un puits en (1, y, -5) jusqu'à y = -14, puis la salle : une allée et 8 colonnes de 9 blocs. Elle bouche le plafond avec de la cobblestone s'il est creux. Elle garde les minerais (fer, or, cuivre bruts, diamants, redstone, lapis, émeraudes...) et le charbon, et dépose les minerais au coffre de dépôt avec les perles ; le reste des gravats est jeté par piles dans la salle (il disparaît en 5 minutes).
+2. Elle sort par la droite (x = 1, en surface elle ne coupe que l'herbe et les fleurs), creuse un puits en (1, y, -5) jusqu'à y = -14, puis la salle : une allée et 8 colonnes de 9 blocs. Elle bouche le plafond avec de la cobblestone s'il est creux. Elle garde les minerais (fer et or bruts, diamants, redstone, lapis, émeraudes...) et le charbon, et dépose les minerais au coffre de dépôt avec les perles ; le reste des gravats est jeté par piles dans la salle (il disparaît en 5 minutes).
 3. Elle plante une graine sous le plafond de chaque colonne (4 avec les 4 graines du kit), en se mettant juste dessous puis en s'écartant.
 4. Toutes les **30 minutes**, elle passe dans l'allée et regarde le bas de chaque colonne. Quand une liane touche le sol, elle note l'heure ; **2 heures après**, elle la casse, ramasse ce qui tombe (perles, graines) et replante.
 5. Après une récolte, elle monte déposer les perles dans le **coffre de dépôt**, par son côté droit (depuis (1, 0, -1)). Elle garde une graine par colonne ; les graines en trop vont au dépôt.
@@ -333,4 +333,4 @@ Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A
 - Le coffre de dépôt plein la fait attendre (message toutes les 30 s).
 - **Sable** : sur la couche y = 1, elle creuse ce qui gêne. Ne construis rien à moins de 24 blocs de la base à cette hauteur (un bloc au-dessus des coffres), ou elle le traversera. Un arbre traversé reste suspendu en l'air. Le sable sous l'eau n'est pas récolté (`SABLE_SOUS_EAU`).
 - **Usine** : une seule tortue par commande, et seulement quand tu tapes `pionniere tortue` (pas encore pendant une carrière). La tortue neuve reste dans le berceau tant que son programme ne la fait pas partir. Les diamants et la redstone viennent de la carrière : il faut creuser profond (diamants sous y = 16).
-- **Atelier** : le cuivre n'est pas cuit (inutile pour l'instant, ajoute `minecraft:raw_copper` dans `CUIRE` si besoin). La tortue fait le plein jusqu'à 2000 (`CIBLE_CARBURANT`) dans le coffre du haut, mais laisse toujours 32 charbons aux fours (`RESERVE_FOURS`) quand son trajet n'en demande pas plus. Les fours en cours de cuisson continuent sans elle et elle récupère les produits au passage suivant.
+- **Atelier** : le cuivre est jeté (inutile aux tortues) par la pionnière comme par la fermière. Pour le garder un jour : retire-le de `JETER` (pionnière) et de `INUTILES` (fermière). La tortue fait le plein jusqu'à 2000 (`CIBLE_CARBURANT`) dans le coffre du haut, mais laisse toujours 32 charbons aux fours (`RESERVE_FOURS`) quand son trajet n'en demande pas plus. Les fours en cours de cuisson continuent sans elle et elle récupère les produits au passage suivant.

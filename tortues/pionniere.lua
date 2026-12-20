@@ -77,6 +77,9 @@ local JETER = {
   ["minecraft:andesite"] = true, ["minecraft:calcite"] = true,
   ["minecraft:netherrack"] = true, ["minecraft:dripstone_block"] = true,
   ["minecraft:pointed_dripstone"] = true,
+  -- cuivre : inutile aux tortues (decision de Frank, 20 dec.)
+  ["minecraft:raw_copper"] = true, ["minecraft:copper_ore"] = true,
+  ["minecraft:deepslate_copper_ore"] = true,
   -- vegetation ramassee en surface (recolte de sable). Les pousses
   -- d'arbre (saplings), graines et pommes sont gardees : replantation
   -- et fermes plus tard.
@@ -105,7 +108,6 @@ local ATTENTE_ATELIER = 30      -- secondes entre deux passages (pionniere ateli
 -- Ce qui est cuit (nom exact -> true). Les buches sont gerees a part.
 local CUIRE = {
   ["minecraft:raw_iron"] = true, ["minecraft:raw_gold"] = true,
-  ["minecraft:raw_copper"] = true,
   ["minecraft:sand"] = true, ["minecraft:red_sand"] = true,
 }
 -- Plafond de sable stocke (coffre de depot + coffre a cuire). Au-dela,
@@ -1968,7 +1970,9 @@ local function installerCentral()
   if stock(K.REDSTONE) < redstone then
     manque[#manque + 1] = ("%d redstone"):format(redstone - stock(K.REDSTONE))
   end
-  if not c.disquette and stock(K.DISQUETTE) == 0 then
+  -- lecteur deja pose : la disquette peut y etre deja (coupure juste
+  -- apres l'avoir inseree) ; ecrireDisquette le verifie sur place
+  if not c.disquette and not c.lecteur and stock(K.DISQUETTE) == 0 then
     manque[#manque + 1] = "1 disquette (Floppy Disk)"
   end
   if #manque > 0 then
@@ -1986,7 +1990,7 @@ local function installerCentral()
   local liste = {}
   if ordis == 0 then liste[#liste + 1] = { K.ORDI, 1 } end
   if lecteurs == 0 and not c.lecteur then liste[#liste + 1] = { K.LECTEUR, 1 } end
-  if not c.disquette then liste[#liste + 1] = { K.DISQUETTE, 1 } end
+  if not c.disquette and stock(K.DISQUETTE) > 0 then liste[#liste + 1] = { K.DISQUETTE, 1 } end
   if pierre > 0 then liste[#liste + 1] = { K.PIERRE, pierre } end
   if redstone > 0 then liste[#liste + 1] = { K.REDSTONE, redstone } end
   if vitres then liste[#liste + 1] = { K.VERRE, 6 }

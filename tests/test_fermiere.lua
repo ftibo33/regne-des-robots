@@ -30,6 +30,7 @@ local function prairie(x, y, z)
   if y <= -41 then return { name = "minecraft:bedrock" } end
   if x == 2 and z == -8 and y == -10 then return { name = "minecraft:iron_ore" } end
   if x == 0 and z == -10 and y == -12 then return { name = "minecraft:coal_ore" } end
+  if x == 2 and z == -10 and y == -10 then return { name = "minecraft:copper_ore" } end
   return { name = "minecraft:stone" }
 end
 
@@ -124,6 +125,7 @@ do
   verifier(S.t.fuel > 0, "carburant restant : " .. S.t.fuel)
   verifier(compte(S.depot.inv, nom("minecraft:dirt")) == 0, "pas de terre au depot")
   verifier(compte(S.depot.inv, nom("minecraft:raw_iron")) == 1, "fer brut de la salle depose au depot")
+  verifier(compte(S.depot.inv, nom("minecraft:raw_copper")) == 0, "cuivre brut jete, pas au depot")
   local tout = table.concat(S.sortie, "\n")
   verifier(tout:find("Recolte en") ~= nil, "annonce ses recoltes")
   if echecs > 0 then for i = math.max(1, #S.sortie - 25), #S.sortie do print("     > " .. S.sortie[i]) end end
