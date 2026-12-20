@@ -1,0 +1,56 @@
+# Tortue pionnière, brique 1 : la carrière
+
+Fichier à mettre dans la tortue : `pionniere.lua` (un seul fichier, il crée lui-même `startup.lua`).
+
+## 1. Copier le programme dans la tortue
+
+**Depuis GitHub (si le dépôt est public)** : dans la tortue, tape
+`wget https://raw.githubusercontent.com/ftibo33/regne-des-robots/main/tortues/pionniere.lua pionniere.lua`
+(voir le README à la racine pour les détails et la mise à jour).
+
+**Le plus simple : glisser-déposer.** Télécharge `pionniere.lua`, ouvre la tortue (clic droit) dans Minecraft, puis fais glisser le fichier depuis l'explorateur Windows sur la fenêtre de la tortue. CC:Tweaked le copie tout seul. Tape `ls` pour vérifier qu'il est là.
+
+**Sinon, par les dossiers du monde.** Dans la tortue, tape `id` pour connaître son numéro, puis `label set pionniere` (et crée un fichier bidon avec `edit test` puis Ctrl, Save, pour que le dossier existe). Copie ensuite `pionniere.lua` dans :
+`curseforge\minecraft\Instances\<ton profil>\saves\<ton monde>\computercraft\computer\<id>\`
+
+Pense à donner un nom à la tortue (`label set pionniere`) : une tortue nommée garde ses fichiers et son carburant quand on la casse et qu'on la ramasse.
+
+## 2. Installer la base (monde créatif de test)
+
+```
+        [coffre carburant]          <- au-dessus de la tortue (charbon)
+[coffre de dépôt] [TORTUE] → → →    la carrière commence devant elle
+```
+
+- Un **coffre derrière** la tortue : elle y dépose ses ressources.
+- Un **coffre au-dessus** (facultatif) avec du charbon : elle y fait le plein à chaque retour.
+- Donne-lui **un seau vide** (elle récoltera la lave comme carburant) et quelques charbons, puis `refuel all`.
+- La carrière s'étend devant la tortue et **vers sa droite**.
+
+## 3. Lancer
+
+```
+pionniere 5 5 9
+```
+= 5 blocs de large (vers la droite), 5 de long (devant), 9 de profondeur (sa propre couche comprise). Commence petit pour le test. Autres commandes : `pionniere reprendre` et `pionniere annuler`.
+
+## 4. Ce qu'il faut tester
+
+1. **Minage et tri** : elle creuse 3 couches à la fois, jette terre, gravier, pierre, andésite, etc. et **tout ce qui vient de Mekanism**, garde une pile de cobblestone sur elle, dépose le reste (charbon, fer, sable, diamants…).
+2. **Retour** : mets une petite carrière avec peu de charbon, ou laisse-la remplir son inventaire. Elle doit rentrer, vider, faire le plein et repartir où elle en était.
+3. **Gravier et sable** : creuse dans une zone avec du gravier, elle attend qu'il tombe et recreuse.
+4. **Lave** : avec un seau vide, elle ramasse les sources de lave et s'en sert comme carburant (1000 unités par seau).
+5. **Redémarrage** : pendant qu'elle creuse, ouvre-la et maintiens **Ctrl+R** (redémarrage), ou quitte le monde et reviens. Elle doit afficher « Reprise du chantier » et continuer sans se perdre. **Ctrl+T** pendant les 3 secondes annule la reprise.
+
+## Réglages
+
+En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods entiers jetés, `mekanism` pour l'instant), `GARDER` (ce qu'elle garde sur elle), `CIBLE_CARBURANT`, `MARGE_CARBURANT`.
+
+## Limites connues (à régler dans les prochaines briques)
+
+- **Pas de GPS** : la position est comptée pas à pas depuis la base. Un pas interrompu par un arrêt est détecté grâce au carburant, mais si l'arrêt tombe pile pendant un **demi-tour**, l'orientation peut être fausse. Le GPS réglera ça.
+- **Chunk** : si tu t'éloignes, le chunk se décharge et la tortue s'arrête ; elle reprend quand tu reviens. La Chunky Turtle d'Advanced Peripherals réglera ça.
+- Si le carburant est illimité dans la config du serveur, la détection du pas interrompu ne marche pas.
+- Les blocs jetés restent au sol 5 minutes avant de disparaître (un peu de lag sur une grosse carrière).
+- Elle s'arrête proprement si elle rencontre la roche-mère (bedrock), puis rentre à la base.
+- Le coffre de dépôt plein la fait attendre (message toutes les 30 s).
