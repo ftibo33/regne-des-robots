@@ -88,6 +88,7 @@ function M.nouveau(opts)
   -- Fours : un item toutes les 10 s s'il y a du combustible
   function S.avancerTemps(dt)
     S.temps = S.temps + dt
+    if S.surTemps then S.surTemps(dt) end
     for _, b in pairs(S.blocs) do
       if b and b.name == "minecraft:furnace" then
         b.prog = (b.prog or 0) + dt
@@ -343,6 +344,14 @@ function M.nouveau(opts)
       tic(0.05)
       n = n or 64
       local b = S.bloc(devant(sens))
+      local sol = S.sol and S.sol[cle(devant(sens))]
+      if (not b or liquide(b)) and sol and #sol > 0 then
+        -- items au sol devant la tortue (entites)
+        local it = table.remove(sol, 1)
+        local reste = ajouter(it.name, it.count)
+        if reste > 0 then table.insert(sol, 1, { name = it.name, count = reste }) end
+        return reste < it.count
+      end
       if not b or not (b.inv) then return false, "No items to take" end
       local face = ({ avant = "cote", haut = "bas", bas = "haut" })[sens]
       -- verifie la place avant d'extraire
@@ -635,7 +644,10 @@ function M.lancer(S, fichier, ...)
       if os.getenv("VERBEUX") then io.write(table.concat(p, " "), "\n") end
     end,
     shell = { run = function() end },
-    os = setmetatable({ clock = function() return S.temps end }, { __index = os }),
+    os = setmetatable({ clock = function() return S.temps end,
+      epoch = function() return math.floor(S.temps * 1000) end,
+      getComputerID = function() return S.id or 1 end,
+      getComputerLabel = function() return S.etiquette end }, { __index = os }),
   }, { __index = _G })
   -- S.reglages = { NOM = valeur } remplace « local NOM = ... » dans le
   -- programme (pour accelerer certains tests)

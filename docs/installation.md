@@ -122,7 +122,7 @@ La tortue est au centre. Coordonnées relatives à la tortue : x vers sa droite,
 | Berceau | derrière le lecteur (0, 0, -4) | la tortue y pose les tortues qu'elle fabrique |
 | Carrière | devant (z ≥ 1) et vers la droite (x ≥ 0) | la tortue |
 
-Laisse **libres** : les 6 cases à gauche de la tortue, la couche juste au-dessus des fours (elle y passe pour remplir les fours) et la couche juste en dessous (elle y creuse un tunnel pour vider les fours), ainsi que les cases derrière le coffre de dépôt.
+Laisse **libres** : les 6 cases à gauche de la tortue, la couche juste au-dessus des fours (elle y passe pour remplir les fours) et la couche juste en dessous (elle y creuse un tunnel pour vider les fours), ainsi que les cases derrière le coffre de dépôt et la colonne à droite derrière la base (x = +1, z = -1 à -5) : la fermière y passe pour descendre à sa ferme, sous la base.
 
 Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en place : à la base, elle fait un tour sur elle-même et retrouve son orientation grâce aux coffres.
 
@@ -144,7 +144,7 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Redstone Dust | 4 | Ordinateur central et lecteur de disquette (3), ordinateur de la première tortue fabriquée (1) |
 | Floppy Disk | 1 | Transmettre les programmes au central et aux nouvelles tortues |
 | Ender Pearl | 16 (une pile) | Une perle par modem sans fil (8 pierres + 1 perle) : ordinateur central, pionnière, 4 hôtes GPS, les premières tortues, plus une réserve. Voir plus bas |
-| Graines d'Ender Tendril | 4 | Culture de perles de l'Ender pour la suite : la tortue les plantera (programme à venir) |
+| Graines d'Ender Tendril | 4 | Culture de perles : la pionnière les donne à la première tortue fermière, qui les plante sous la base |
 | Eye of Ender | 2 *(facultatif)* | Chunky Turtle : il faut un œil de l'Ender par contrôleur de chunk, et en Paisible on ne peut pas en fabriquer (pas de poudre de blaze). Voir plus bas |
 
 Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pour les 4 fours).

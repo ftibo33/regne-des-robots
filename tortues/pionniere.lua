@@ -412,6 +412,9 @@ local CREUSER = { avant = turtle.dig, haut = turtle.digUp, bas = turtle.digDown 
 local DETECTER = { avant = turtle.detect, haut = turtle.detectUp, bas = turtle.detectDown }
 
 local function creuser(sens)
+  -- jamais une autre tortue (ni une machine CC:Tweaked) : elle passera
+  local vu, bloc = INSPECTER[sens]()
+  if vu and bloc.name:find("^computercraft:") then sleep(1) return true end
   recolterLave(sens)
   local n = 0
   while DETECTER[sens]() do
@@ -1237,7 +1240,7 @@ end
 -- tortue, coffres, ordinateur central et son lecteur (z = -2, -3), avec
 -- une case de marge tout autour.
 local function dansBase(x, z)
-  return x >= -2 - NB_FOURS and x <= 2 and z >= -4 and z <= 1
+  return x >= -2 - NB_FOURS and x <= 2 and z >= -6 and z <= 1   -- avec l'entree de la ferme
 end
 
 -- Colonnes a visiter : anneaux carres de rayon 1, 2, ... RAYON_SABLE,
@@ -1824,9 +1827,34 @@ end
 -- qui le detecte tout seul (registre des tortues actif).
 local MODEM = "computercraft:wireless_modem_normal"
 local PERLE = "minecraft:ender_pearl"
-local GRILLE_MODEM = { [1] = PIERRE, [2] = PIERRE, [3] = PIERRE,
-                       [5] = PIERRE, [6] = PERLE, [7] = PIERRE,
-                       [9] = PIERRE, [10] = PIERRE, [11] = PIERRE }
+-- Perle a utiliser : une vraie perle de l'Ender d'abord, sinon une perle
+-- de liane (Ender Tendril, recoltee par la fermiere ; la recette du modem
+-- accepte toute perle du tag ender_pearls).
+local chercherPerle, grilleModem
+do
+local function estPerleTendril(nom) return nom:find("tendril") and nom:find("pearl") end
+function chercherPerle()
+  if compterInventaire(estNom(PERLE)) + (compterDans("front", estNom(PERLE)) or 0) > 0 then
+    return PERLE
+  end
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d and estPerleTendril(d.name) then return d.name end
+  end
+  local ok, contenu = pcall(peripheral.call, "front", "list")
+  if ok and type(contenu) == "table" then
+    for _, it in pairs(contenu) do
+      if estPerleTendril(it.name) then return it.name end
+    end
+  end
+  return PERLE
+end
+function grilleModem(perle)
+  return { [1] = PIERRE, [2] = PIERRE, [3] = PIERRE,
+           [5] = PIERRE, [6] = perle, [7] = PIERRE,
+           [9] = PIERRE, [10] = PIERRE, [11] = PIERRE }
+end
+end
 
 local function installerModem(c)
   orienter(2)
@@ -1835,17 +1863,18 @@ local function installerModem(c)
   end
   -- avec une perle, elle en fabrique un neuf : un modem deja porte peut
   -- etre le sien (liaison avec le central)
-  local aModem = stock(MODEM) > 0 and stock(PERLE) == 0
+  local perle = chercherPerle()
+  local aModem = stock(MODEM) > 0 and stock(perle) == 0
   if not aModem then
-    if stock(PERLE) == 0 then
+    if stock(perle) == 0 then
       return false, "il me manque 1 perle de l'Ender (Ender Pearl) pour le modem", false
     end
     local okP, raisonP, attendreP = assurerPierre(8, stock(PIERRE))
     if not okP then return false, raisonP, attendreP end
-    if not (avoir(PERLE, 1) and avoir(PIERRE, 8)) then
+    if not (avoir(perle, 1) and avoir(PIERRE, 8)) then
       return false, "je n'arrive pas a prendre la perle et la stone au depot", false
     end
-    local ok, err = fabriquer(GRILLE_MODEM, 1, "modem sans fil")
+    local ok, err = fabriquer(grilleModem(perle), 1, "modem sans fil")
     if not ok then return false, err, false end
   elseif not avoir(MODEM, 1) then
     return false, "je n'arrive pas a prendre le modem au depot", false
@@ -1997,7 +2026,13 @@ end
 -- au depot sont utilises tels quels.
 -- ---------------------------------------------------------------------
 local ROLE_TORTUE = "fermiere"     -- role par defaut des tortues fabriquees
+local fabriquerTortue              -- definie dans le bloc ci-dessous
+do   -- (bloc : Lua limite le nombre de variables locales du programme)
 local CHARBON_TORTUE = 16          -- charbons donnes a la tortue neuve
+-- Dotation par role : items du depot donnes a la tortue neuve (motif du nom)
+local DOTATION = {
+  fermiere = { "tendril_seed" },   -- graines d'Ender Tendril, toutes
+}
 local Z_BERCEAU = -4
 local TORTUE = "computercraft:turtle_normal"
 local FER = "minecraft:iron_ingot"
@@ -2062,6 +2097,24 @@ local function choisirBois(stock, n)
     if p and k >= buches then return p, nom, buches end
   end
   return nil
+end
+
+local function estDotation(role, nom)
+  for _, motif in ipairs(DOTATION[role] or {}) do
+    if nom:find(motif, 1, true) then return true end
+  end
+  return false
+end
+
+-- Prend la dotation du role au depot (toutes les piles).
+local function prendreDotation(role)
+  if not DOTATION[role] then return end
+  for nom, n in pairs(contenuDepot()) do
+    if estDotation(role, nom) then
+      local manque = n - compterInventaire(estNom(nom))
+      if manque > 0 then prendreDuDepot(nom, manque) end
+    end
+  end
 end
 
 -- Prend n charbons dans le coffre du haut (pour la tortue neuve).
@@ -2182,7 +2235,7 @@ end
 -- Fabrique une tortue et la pose dans le berceau. La tortue doit etre a
 -- la base, atelier et central en place. Renvoie true et l'id de la
 -- tortue, ou false, la raison et attendre.
-local function fabriquerTortue(role)
+function fabriquerTortue(role)
   local c = lireCentral()
   if not (c.ordi and c.lecteur and c.disquette) then
     return false, "il faut d'abord l'ordinateur central et son lecteur (pionniere central)", false
@@ -2199,6 +2252,7 @@ local function fabriquerTortue(role)
     end
   end
   prendreCharbon(CHARBON_TORTUE)
+  prendreDotation(role)
 
   -- par le couloir des fours, au-dessus du lecteur, puis du berceau
   sortieAtelier()
@@ -2231,20 +2285,28 @@ local function fabriquerTortue(role)
     end
   end
   if ok then
-    local slot = trouverItem("minecraft:charcoal") or trouverItem("minecraft:coal")
+    -- charbon (sur plusieurs cases s'il le faut), puis la dotation du role
+    local reste = CHARBON_TORTUE
     for s = 1, 16 do
-      if slot then break end
       local d = turtle.getItemDetail(s)
-      if d and estCombustible(d.name) then slot = s end
+      if reste > 0 and d and estCombustible(d.name) then
+        turtle.select(s)
+        local k = math.min(reste, d.count)
+        if turtle.dropDown(k) then reste = reste - k end
+      end
     end
-    if slot then
-      turtle.select(slot)
-      turtle.dropDown(math.min(CHARBON_TORTUE, turtle.getItemCount(slot)))
-      turtle.select(1)
+    for s = 1, 16 do
+      local d = turtle.getItemDetail(s)
+      if d and estDotation(role, d.name) then turtle.select(s); turtle.dropDown() end
     end
+    turtle.select(1)
     pcall(peripheral.call, "bottom", "turnOn")
-    local okId, n = pcall(peripheral.call, "bottom", "getID")
-    id = okId and n or nil
+    -- une tortue neuve n'a son numero qu'une fois demarree
+    for _ = 1, 20 do
+      local okId, n = pcall(peripheral.call, "bottom", "getID")
+      if okId and type(n) == "number" and n >= 0 then id = n; break end
+      sleep(0.25)
+    end
     u.enPose = nil
     u.equipee = nil
     u.nees = (u.nees or 0) + 1
@@ -2256,6 +2318,8 @@ local function fabriquerTortue(role)
   if not ok then return false, err, false end
   return true, id
 end
+
+end  -- usine a tortues
 
 -- Passage a la base : depot, sable si le stock est bas, puis atelier
 -- s'il existe.

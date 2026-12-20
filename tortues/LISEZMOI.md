@@ -226,13 +226,13 @@ Un coffre, une pioche en diamant, un ordinateur, des planches ou des bâtons dé
 
 1. elle fabrique les pièces une à une, puis la Mining Turtle ;
 2. elle part par le couloir des fours, passe au-dessus du lecteur et **réécrit la disquette** : en plus du central, elle y met `fermiere.lua` (elle le porte, `maj` le lui installe) et le rôle à donner (`role_tortue`) ;
-3. elle avance au-dessus du berceau, pose la tortue en dessous, lui donne 16 charbons et l'allume ;
+3. elle avance au-dessus du berceau, pose la tortue en dessous, lui donne 16 charbons et sa **dotation** (pour une fermière : toutes les graines d'Ender Tendril du dépôt), puis l'allume ;
 4. au démarrage, la tortue neuve lit la disquette : elle retient son rôle (`fermiere`), copie `fermiere.lua` et `maj.lua`, écrit son `startup.lua`, se nomme `fermiere-<numéro>`, brûle son charbon, puis lance `fermiere` ;
 5. la pionnière revient à la base et note la tortue dans son fichier `usine`.
 
 Si le berceau est déjà occupé (la tortue précédente n'est pas partie), elle range la Mining Turtle au dépôt et le dit ; elle la reprendra au lancement suivant sans en refabriquer une.
 
-**Le programme `fermiere` pour l'instant** : il se présente (numéro, nom, carburant) et, si la tortue a un modem sans fil, se signale au central. Le cycle de culture des perles (graines d'Ender Tendril) viendra dans une prochaine PR ; la tortue le recevra avec `maj`.
+Ensuite, la fermière part toute seule cultiver ses perles (section 10).
 
 La même disquette sert à tout le monde : l'ordinateur central démarre toujours en central, une tortue neuve reçoit son rôle, et une tortue qui a déjà un rôle (la pionnière qui redémarrerait au-dessus du lecteur, par exemple) lance simplement son propre `startup.lua`.
 
@@ -268,6 +268,46 @@ Chaque tortue qui porte un **modem sans fil** envoie son état au central : au d
 6. Casse le modem du central (ou éteins le central) pendant qu'elle travaille : elle doit continuer sans broncher.
 7. Laisse-la arrêtée plus de 5 minutes : le central la marque `MUETTE`.
 
+## 10. Fermière : culture des perles (Ender Tendril)
+
+La liane d'Ender Tendril se plante **sous** un bloc et pousse vers le bas, lentement (quelques heures). Elle porte une fleur tous les 4 blocs ; chaque fleur mûre donne une perle. En cassant un seul bloc, toute la liane tombe, et le bloc du bas rend toujours sa graine.
+
+**La ferme est sous terre, derrière la base** : rien n'y passe (la carrière est devant, la récolte de sable reste en surface).
+
+```
+ vue de dessus                         vue de côté (une liane)
+ z = -4  [berceau] [passage x=1]        plafond (roche)   y = -5
+ z = -5            [puits]              graine            y = -6
+ z = -6  [liane]   [allée]  [liane]     liane ...
+ z = -8  [liane]   [allée]  [liane]     liane au sol      y = -14
+ z = -10 [liane]   [allée]  [liane]     plancher (roche)  y = -15
+ z = -12 [liane]   [allée]  [liane]
+          x = 0     x = 1    x = 2
+```
+
+1. Au premier démarrage, dans le berceau, elle se tourne vers le lecteur de disquette pour connaître son orientation.
+2. Elle sort par la droite (x = 1, en surface elle ne coupe que l'herbe et les fleurs), creuse un puits en (1, y, -5) jusqu'à y = -14, puis la salle : une allée et 8 colonnes de 9 blocs. Elle bouche le plafond avec de la cobblestone s'il est creux. Les gravats sont jetés par piles dans la salle (ils disparaissent en 5 minutes).
+3. Elle plante une graine sous le plafond de chaque colonne (4 avec les 4 graines du kit), en se mettant juste dessous puis en s'écartant.
+4. Toutes les **30 minutes**, elle passe dans l'allée et regarde le bas de chaque colonne. Quand une liane touche le sol, elle note l'heure ; **2 heures après**, elle la casse, ramasse ce qui tombe (perles, graines) et replante.
+5. Après une récolte, elle monte déposer les perles dans le **coffre de dépôt**, par son côté droit (depuis (1, 0, -1)). Elle garde une graine par colonne ; les graines en trop vont au dépôt.
+6. Sous 400 de carburant, elle va au **coffre carburant** par le côté (depuis (1, 1, 0), au-dessus du coffre à cuire) et se remplit jusqu'à 1500.
+
+Elle reprend seule après un redémarrage ou un déchargement de chunk (fichiers `etat_fermiere` et `ferme`). Les tortues ne se creusent jamais entre elles : si l'une gêne, l'autre attend.
+
+**Commandes** (Ctrl+T d'abord pour arrêter la boucle) : `fermiere` relance, `fermiere etat` résume les lianes (plantée depuis, au sol depuis, état du bloc vu), `fermiere recolter` fait une tournée en récoltant tout de suite les lianes au sol.
+
+**Les perles et la pionnière** : pour un modem sans fil, la pionnière prend une vraie perle de l'Ender si elle en a, sinon une perle de liane (nom contenant `tendril` et `pearl`).
+
+**À confirmer en jeu** : la durée réelle de pousse et de maturité (le réglage `MATURITE` de 2 h est une estimation), et le nom exact des perles récoltées. `fermiere etat` affiche l'état du bloc du bas : envoie une capture quand une liane est au sol, on ajustera.
+
+### Tester la fermière en jeu
+
+1. Fusionne la PR. Dans la pionnière : `maj`. Dans la fermière déjà posée (`fermiere-2`) : Ctrl+T, puis `maj`.
+2. La fermière-2 est née sans graines (ancienne version) : mets-lui les **4 graines d'Ender Tendril** dans son inventaire, et du charbon dans le coffre carburant.
+3. Dans la fermière : `reboot`. Elle se tourne vers le lecteur, sort par la droite et creuse (quelques minutes).
+4. À vérifier : le puits derrière la base en x = 1, la salle à y = -14 (allée et colonnes), 4 graines plantées sous le plafond, puis la fermière garée au pied du puits ; aucun coffre ni bloc de la base cassé.
+5. Plus tard (quelques heures de jeu chargé) : `fermiere etat`, puis les perles au coffre de dépôt après une récolte.
+
 ## Réglages
 
 En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods entiers jetés, `mekanism` pour l'instant), `GARDER` (ce qu'elle garde sur elle), `JETER_EN_CHANTIER` (`false` par défaut : avec une poubelle, elle garde ses déchets jusqu'au retour ; `true` : elle les jette au sol en chantier, pour moins d'allers-retours), `CIBLE_CARBURANT`, `MARGE_CARBURANT`.
@@ -276,7 +316,9 @@ Récolte de sable : `RECOLTE_SABLE` (`false` = jamais de récolte automatique), 
 
 Central : `CENTRAL` (`false` = ne le fabrique jamais), `CENTRAL_MODEM` (`false` = pas de modem), `PIERRE_VOULUE` (32 stone gardées au dépôt), `PUITS_MAX` (48 : profondeur maximale du puits à cobblestone).
 
-Usine : `ROLE_TORTUE` (`fermiere` : rôle par défaut des tortues fabriquées), `CHARBON_TORTUE` (16 charbons donnés à chaque tortue neuve).
+Usine : `ROLE_TORTUE` (`fermiere` : rôle par défaut des tortues fabriquées), `CHARBON_TORTUE` (16 charbons donnés à chaque tortue neuve), `DOTATION` (items du dépôt donnés selon le rôle : graines d'Ender Tendril pour la fermière).
+
+Fermière (en haut de `fermiere.lua`) : `PLANCHER` (-14), `HAUTEUR` (9 : longueur des lianes), `NB_RANGS` (4 rangs de 2 lianes), `MATURITE` (7200 s après l'arrivée au sol), `ATTENTE` (1800 s entre deux tournées), `CARBURANT_MIN` (400) et `CARBURANT_VISE` (1500).
 
 Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A_GARDER` (16), `LIMITE_SABLE` (256 : au-delà, le sable va à la poubelle), `LIMITE_VERRE` (128 : au-delà, le sable n'est plus cuit), `COMBUSTIBLE` (charbon, charbon de bois, bloc de charbon ; en plus, tout item dont le nom contient « coal », comme les blocs de charbon de bois de Mekanism, compte comme combustible et n'est jamais jeté), `ATTENTE_ATELIER` (30 s).
 

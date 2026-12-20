@@ -88,6 +88,7 @@ print("1. pionniere tortue : fer et diamants au depot, le reste du kit")
 local S1
 do
   local S = base()
+  S.depot.inv[25] = { name = "endertendril:ender_tendril_seed", count = 4 }
   local ok, err = sim.lancer(S, PROG, "tortue")
   verifier(ok, "termine sans erreur " .. tostring(err))
   verifierTortue(S, "")
@@ -100,6 +101,9 @@ do
   verifier(f["mining_turtle"] == 1, "1 Mining Turtle fabriquee")
   verifier(compte(S.depot.inv, "minecraft:iron_ingot") == 0, "fer utilise")
   verifier(compte(S.depot.inv, "minecraft:diamond") == 0, "diamants utilises")
+  local t = S.bloc(0, 0, -4)
+  verifier(t and compte(t.inv, "endertendril:ender_tendril_seed") == 4, "4 graines donnees a la fermiere")
+  verifier(compte(S.depot.inv, "endertendril:ender_tendril_seed") == 0, "plus de graines au depot")
   local fin = S.sortie[#S.sortie - 1] or ""
   verifier(fin:find("posee derriere le lecteur") ~= nil, "message de fin : " .. fin)
   local u = S.textutils.unserialize(lireFichier(S.dossier .. "/usine") or "nil")
