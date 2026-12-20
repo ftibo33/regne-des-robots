@@ -139,11 +139,10 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Redstone Dust | 4 | Ordinateur central et lecteur de disquette |
 | Floppy Disk | 1 | Transmettre les programmes aux nouvelles tortues |
 | Graines d'Ender Tendril | quelques-unes | Future culture de perles de l'Ender (modem sans fil) |
-| Coal | 8 à 16 | Premier plein avant de lancer |
 
 Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pour les 4 fours).
 
-**Dans le coffre carburant (au-dessus) :** 32 charbons ou plus. La tortue **et** les fours s'y servent. Elle fait le plein jusqu'à 5000 unités, donc garde ce coffre bien rempli au début.
+**Dans le coffre carburant (au-dessus) :** 32 charbons ou plus. C'est sa seule source de carburant au départ : elle s'y sert toute seule, même avec un réservoir vide. La tortue **et** les fours s'y servent. Elle fait le plein jusqu'à 5000 unités, donc garde ce coffre bien rempli au début.
 
 **Ce que tu poses toi-même (pour l'instant) :** coffre de dépôt derrière, coffre carburant au-dessus, coffre à cuire à droite. Plus tard, elle fabriquera ses coffres.
 
@@ -156,10 +155,8 @@ Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pou
    ```
    label set pionniere
    ```
-3. Mets un peu de charbon dans son inventaire, puis :
-   ```
-   refuel all
-   ```
+
+Pas besoin de lui donner du charbon ni de taper `refuel all` : avant de partir de la base, elle fait le plein elle-même dans le coffre du haut, même avec un réservoir vide.
 
 ### Téléchargement
 
