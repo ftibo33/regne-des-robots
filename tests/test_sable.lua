@@ -127,15 +127,40 @@ do
     S.temps, S.t.fuel, S.chutes or 0, S.poubelle or 0))
 end
 
-print("2. stock deja plein : ne sort pas")
+print("2. stock deja plein : ne sort pas et dit pourquoi")
 do
   local S = base()
-  S.depot.inv[1] = { name = "minecraft:glass", count = 64 }
+  S.depot.inv[1] = { name = "minecraft:sand", count = 64 }
   for i = 1, 3 do S.tampon.inv[i] = { name = "minecraft:sand", count = 64 } end
   local avant = S.t.fuel
   local ok = sim.lancer(S, PROG, "sable")
-  verifier(ok and S.t.fuel == avant, "aucun pas fait (verre compte dans le stock)")
-  verifier(S.sortie[#S.sortie]:find("plafond") ~= nil, "le dit : " .. S.sortie[#S.sortie])
+  verifier(ok and S.t.fuel == avant, "aucun pas fait")
+  local m = S.sortie[#S.sortie]
+  verifier(m:find("plafond") ~= nil and m:find("depot 64 sable") ~= nil, "le dit, avec le detail : " .. m)
+end
+
+print("2b. 2 piles de sable + 3 piles de verre (cas de Frank)")
+do
+  local S = base()
+  S.depot.inv[1] = { name = "minecraft:sand", count = 64 }
+  S.depot.inv[2] = { name = "minecraft:sand", count = 64 }
+  for i = 3, 5 do S.depot.inv[i] = { name = "minecraft:glass", count = 64 } end
+  local ok = sim.lancer(S, PROG, "sable")
+  verifier(ok, "pionniere sable : le verre ne compte pas")
+  local sable = compte(S.depot.inv, "minecraft:sand") + compte(S.tampon.inv, "minecraft:sand")
+  verifier(sable == 256, ("sable remonte a %d"):format(sable))
+  -- en automatique, sable + verre suffit : pas de sortie
+  local avant = S.t.fuel
+  sim.lancer(S, PROG, "1", "1", "1")
+  verifier(avant - S.t.fuel < 20, "en chantier, sable + verre au-dessus du seuil : pas de sortie")
+end
+
+print("2c. pas de carburant : le dit avec les chiffres")
+do
+  local S = base({ fuel = 50, charbon = 0 })
+  sim.lancer(S, PROG, "sable")
+  local m = S.sortie[#S.sortie]
+  verifier(m:find("carburant trop bas : 50") ~= nil, "message : " .. m)
 end
 
 print("3. pas de sable autour : un tour complet, puis plus aucune sortie")
