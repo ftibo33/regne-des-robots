@@ -161,7 +161,7 @@ Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pou
    refuel all
    ```
 
-### Téléchargement (dépôt public)
+### Téléchargement
 
 Une seule commande installe `maj` et les programmes de la pionnière :
 
@@ -177,14 +177,9 @@ maj
 
 `maj` ne touche jamais à `startup.lua` ni aux fichiers d'état : un chantier en cours reprend normalement. Pour tester une branche avant la fusion : `maj pionniere <nom-de-la-branche>`.
 
-### Si le dépôt est privé
+### En dépannage : glisser-déposer
 
-Tant que le dépôt est **privé**, GitHub répond « 404 » à la tortue et `wget` comme `maj` échouent. Deux solutions :
-
-1. **Recommandé : rendre le dépôt public.** Sur GitHub : *Settings*, tout en bas *Danger Zone*, *Change repository visibility*, *Make public*. Le dépôt ne contient que du code Lua et de la documentation, aucun mot de passe. C'est la seule solution qui permette `maj`, et plus tard les mises à jour automatiques des tortues et de l'ordinateur central.
-2. **En attendant : glisser-déposer.** Télécharge `tortues/pionniere.lua` et `tortues/maj.lua` depuis GitHub (bouton *Download raw file*), ouvre la tortue dans Minecraft et fais glisser les fichiers depuis l'explorateur Windows sur sa fenêtre. CC:Tweaked les copie tout seul. Tape `ls` pour vérifier. À refaire à chaque mise à jour (efface d'abord l'ancien fichier avec `rm pionniere.lua`).
-
-Mettre un jeton GitHub dans la tortue pour lire un dépôt privé est possible, mais déconseillé : le jeton serait lisible en clair dans les fichiers du monde.
+Si la tortue n'a pas accès à Internet (HTTP désactivé), télécharge `tortues/pionniere.lua` et `tortues/maj.lua` depuis GitHub (bouton *Download raw file*), ouvre la tortue dans Minecraft et fais glisser les fichiers depuis l'explorateur Windows sur sa fenêtre. CC:Tweaked les copie tout seul. Tape `ls` pour vérifier.
 
 ## 8. Lancer la pionnière
 
