@@ -42,6 +42,11 @@
 --  Brique 5 : usine a tortues (voir « Usine a tortues »).
 -- =====================================================================
 
+-- Constantes internes (noms d'items, recettes, fichiers...) regroupees dans
+-- une table : CC:Tweaked refuse un programme de plus de 200 variables
+-- locales au niveau principal. Les reglages restent des locales ci-dessous.
+local K = {}
+
 -- ---------------------------------------------------------------------
 -- Reglages (modifiables)
 -- ---------------------------------------------------------------------
@@ -375,18 +380,18 @@ end
 -- Lave : avec un seau vide, la tortue recolte les sources de lave
 -- comme carburant (1000 unites par seau).
 -- ---------------------------------------------------------------------
-local INSPECTER = { avant = turtle.inspect, haut = turtle.inspectUp, bas = turtle.inspectDown }
-local PLACER = { avant = turtle.place, haut = turtle.placeUp, bas = turtle.placeDown }
+K.INSPECTER = { avant = turtle.inspect, haut = turtle.inspectUp, bas = turtle.inspectDown }
+K.PLACER = { avant = turtle.place, haut = turtle.placeUp, bas = turtle.placeDown }
 
 local function recolterLave(sens)
-  local ok, bloc = INSPECTER[sens]()
+  local ok, bloc = K.INSPECTER[sens]()
   if not (ok and bloc.name == "minecraft:lava" and bloc.state and bloc.state.level == 0) then
     return
   end
   local seau = trouverItem("minecraft:bucket")
   if not seau then return end
   turtle.select(seau)
-  if PLACER[sens]() then
+  if K.PLACER[sens]() then
     journal("Lave recoltee")
     local plein = trouverItem("minecraft:lava_bucket")
     if plein and not carburantIllimite()
@@ -402,31 +407,31 @@ end
 -- Creuser (gere le gravier et le sable qui retombent)
 -- ---------------------------------------------------------------------
 local function estIndestructible(sens)
-  local ok, bloc = INSPECTER[sens]()
+  local ok, bloc = K.INSPECTER[sens]()
   return ok and (bloc.name == "minecraft:bedrock" or bloc.name == "minecraft:barrier")
 end
 
 -- Creuse dans un sens jusqu'a ce que la place soit libre.
 -- Renvoie false et la raison (en clair) si c'est impossible.
-local CREUSER = { avant = turtle.dig, haut = turtle.digUp, bas = turtle.digDown }
-local DETECTER = { avant = turtle.detect, haut = turtle.detectUp, bas = turtle.detectDown }
+K.CREUSER = { avant = turtle.dig, haut = turtle.digUp, bas = turtle.digDown }
+K.DETECTER = { avant = turtle.detect, haut = turtle.detectUp, bas = turtle.detectDown }
 
 local function creuser(sens)
   -- jamais une autre tortue (ni une machine CC:Tweaked) : elle passera
-  local vu, bloc = INSPECTER[sens]()
+  local vu, bloc = K.INSPECTER[sens]()
   if vu and bloc.name:find("^computercraft:") then sleep(1) return true end
   recolterLave(sens)
   local n = 0
-  while DETECTER[sens]() do
+  while K.DETECTER[sens]() do
     if estIndestructible(sens) then return false, "roche-mere" end
-    local ok, raison = CREUSER[sens]()
-    if not ok and DETECTER[sens]() then
+    local ok, raison = K.CREUSER[sens]()
+    if not ok and K.DETECTER[sens]() then
       -- vraie impossibilite (pas d'outil, zone protegee...) : inutile d'insister
       return false, "creusage refuse : " .. tostring(raison)
     end
     n = n + 1
     if n > ESSAIS_MAX then return false, "le bloc revient sans cesse" end
-    if sens ~= "bas" and DETECTER[sens]() then sleep(0.4) end  -- gravier / sable
+    if sens ~= "bas" and K.DETECTER[sens]() then sleep(0.4) end  -- gravier / sable
   end
   return true
 end
@@ -440,8 +445,8 @@ local function creuserBas() return creuser("bas") end
 -- Avant chaque pas, on note le niveau de carburant : apres un redemarrage,
 -- si le carburant a baisse de 1, le pas a bien eu lieu.
 -- ---------------------------------------------------------------------
-local DX = { [0] = 0, 1, 0, -1 }
-local DZ = { [0] = 1, 0, -1, 0 }
+K.DX = { [0] = 0, 1, 0, -1 }
+K.DZ = { [0] = 1, 0, -1, 0 }
 
 local function tournerDroite()
   turtle.turnRight()
@@ -510,7 +515,7 @@ local function pas(sens, dx, dy, dz)
   return false, derniere
 end
 
-local function avancer() return pas("avant", DX[etat.dir], 0, DZ[etat.dir]) end
+local function avancer() return pas("avant", K.DX[etat.dir], 0, K.DZ[etat.dir]) end
 local function monter() return pas("haut", 0, 1, 0) end
 local function descendre() return pas("bas", 0, -1, 0) end
 
@@ -597,7 +602,7 @@ end
 -- coffre a cuire (dir 1) a le depot pour voisin. La tortue fait un tour
 -- complet sur elle-meme, revient face a son sens de depart et corrige
 -- etat.dir. Renvoie false si la base n'est pas reconnue.
-local FICHIER_BASE = "base"
+K.FICHIER_BASE = "base"
 local function calibrer()
   if etat.x ~= 0 or etat.y ~= 0 or etat.z ~= 0 then return true end
   local vu = {}
@@ -617,12 +622,12 @@ local function calibrer()
   -- Une base qui a eu un coffre a cuire doit en montrer deux : avec un seul
   -- coffre visible, impossible de savoir lequel manque (fichier « base »).
   local avecCuire = vu[(trouve + 3) % 4]
-  if avecCuire and not fs.exists(FICHIER_BASE) then
-    local f = fs.open(FICHIER_BASE, "w")
+  if avecCuire and not fs.exists(K.FICHIER_BASE) then
+    local f = fs.open(K.FICHIER_BASE, "w")
     f.write("coffre a cuire")
     f.close()
   end
-  if n == 1 and fs.exists(FICHIER_BASE) then return false end
+  if n == 1 and fs.exists(K.FICHIER_BASE) then return false end
   local dir = (2 - trouve) % 4
   if dir ~= etat.dir then
     journal(("Orientation corrigee (%d -> %d)"):format(etat.dir, dir))
@@ -812,9 +817,9 @@ end
 --   La tortue passe donc en y = 1 au-dessus des fours, puis dans un
 --   petit tunnel en y = -1 sous les fours. x = -1 sert de passage.
 -- ---------------------------------------------------------------------
-local FOUR = "minecraft:furnace"
-local COBBLE = "minecraft:cobblestone"
-local GRILLE_FOUR = { 1, 2, 3, 5, 7, 9, 10, 11 }   -- tout sauf le centre (6)
+K.FOUR = "minecraft:furnace"
+K.COBBLE = "minecraft:cobblestone"
+K.GRILLE_FOUR = { 1, 2, 3, 5, 7, 9, 10, 11 }   -- tout sauf le centre (6)
 
 local function compterInventaire(test)
   local n = 0
@@ -929,7 +934,7 @@ end
 -- Pour fabriquer, l'inventaire ne doit contenir QUE la recette : tout le
 -- reste attend dans le coffre a cuire (a droite), puis revient.
 -- nb x (cases d'un meme ingredient) doit tenir en une pile (64).
-local RANGEMENT = { 16, 15, 14, 13 }   -- hors grille : un ingredient par case
+K.RANGEMENT = { 16, 15, 14, 13 }   -- hors grille : un ingredient par case
 local function fabriquer(grille, nb, quoi)
   local besoin, ordre = {}, {}
   for _, nom in pairs(grille) do
@@ -963,8 +968,8 @@ local function fabriquer(grille, nb, quoi)
   end
   -- un ingredient par case de rangement, puis nb dans chaque case de la grille
   local case = {}
-  for i, nom in ipairs(ordre) do case[nom] = RANGEMENT[i] end
-  for _, r in ipairs(RANGEMENT) do
+  for i, nom in ipairs(ordre) do case[nom] = K.RANGEMENT[i] end
+  for _, r in ipairs(K.RANGEMENT) do
     local d = turtle.getItemDetail(r)
     if d and case[d.name] ~= r then
       for libre = 1, 12 do
@@ -993,7 +998,7 @@ end
 -- Fabrique m fours (8 cobblestone autour du centre).
 local function fabriquerFours(m)
   local grille = {}
-  for _, g in ipairs(GRILLE_FOUR) do grille[g] = COBBLE end
+  for _, g in ipairs(K.GRILLE_FOUR) do grille[g] = K.COBBLE end
   local ok, err = fabriquer(grille, m, "four(s)")
   if not ok then journal("Atelier : " .. err) end
   return ok
@@ -1010,8 +1015,8 @@ local function placerFours()
       ok, err = allerAxe("x", -1 - i)
       if not ok then break end
       local vu, bloc = turtle.inspectDown()
-      if not (vu and bloc.name == FOUR) then
-        local slot = trouverItem(FOUR)
+      if not (vu and bloc.name == K.FOUR) then
+        local slot = trouverItem(K.FOUR)
         if not slot then break end
         if turtle.detectDown() then turtle.digDown() end
         turtle.select(slot)
@@ -1031,10 +1036,10 @@ end
 local function construireAtelier()
   if etat.fours == nil then placerFours() end   -- recensement
   if etat.fours >= NB_FOURS then return end
-  local manque = NB_FOURS - etat.fours - compterInventaire(estNom(FOUR))
-  local m = math.min(manque, math.floor(compterInventaire(estNom(COBBLE)) / 8), 8)
+  local manque = NB_FOURS - etat.fours - compterInventaire(estNom(K.FOUR))
+  local m = math.min(manque, math.floor(compterInventaire(estNom(K.COBBLE)) / 8), 8)
   if m > 0 then fabriquerFours(m) end
-  if compterInventaire(estNom(FOUR)) > 0 then placerFours() end
+  if compterInventaire(estNom(K.FOUR)) > 0 then placerFours() end
 end
 
 -- Pose dans le four du dessous ce qui se cuit, en suivant ce qu'il cuit deja.
@@ -1087,20 +1092,20 @@ end
 -- Stone : la cobblestone portee par la tortue est cuite tant que le depot
 -- a moins de PIERRE_VOULUE stone. Elle ne va que dans un four libre (ou
 -- qui cuit deja de la cobblestone), apres le reste.
-local PIERRE = "minecraft:stone"
+K.PIERRE = "minecraft:stone"
 
 -- Cobblestone a garder pour les fours qui restent a fabriquer.
 local function reserveCobble()
-  local manque = NB_FOURS - (etat.fours or 0) - compterInventaire(estNom(FOUR))
+  local manque = NB_FOURS - (etat.fours or 0) - compterInventaire(estNom(K.FOUR))
   return 8 * math.max(0, manque)
 end
 
 -- Stone qui manque au depot (la tortue doit etre a la base).
 local function pierreManquante()
   orienter(2)
-  local d = compterDans("front", estNom(PIERRE))
+  local d = compterDans("front", estNom(K.PIERRE))
   if d == nil then return 0 end
-  return math.max(0, PIERRE_VOULUE - d - compterInventaire(estNom(PIERRE)))
+  return math.max(0, PIERRE_VOULUE - d - compterInventaire(estNom(K.PIERRE)))
 end
 
 -- Au-dessus d'un four : compte la stone deja en route et ajoute de la
@@ -1109,15 +1114,15 @@ local function cuirePierre(manque, reserve)
   local ok, contenu = pcall(peripheral.call, "bottom", "list")
   if not ok or type(contenu) ~= "table" then return manque end
   local entree, sortie = contenu[1], contenu[3]
-  if entree and entree.name == COBBLE then manque = manque - entree.count end
-  if sortie and sortie.name == PIERRE then manque = manque - sortie.count end
-  if manque <= 0 or (entree and entree.name ~= COBBLE) then return manque end
+  if entree and entree.name == K.COBBLE then manque = manque - entree.count end
+  if sortie and sortie.name == K.PIERRE then manque = manque - sortie.count end
+  if manque <= 0 or (entree and entree.name ~= K.COBBLE) then return manque end
   local place = 64 - (entree and entree.count or 0)
   for slot = 1, 16 do
-    local n = math.min(manque, place, compterInventaire(estNom(COBBLE)) - reserve)
+    local n = math.min(manque, place, compterInventaire(estNom(K.COBBLE)) - reserve)
     if n <= 0 then break end
     local d = turtle.getItemDetail(slot)
-    if d and d.name == COBBLE then
+    if d and d.name == K.COBBLE then
       turtle.select(slot)
       turtle.dropDown(math.min(n, d.count))
       local pose = d.count - turtle.getItemCount(slot)
@@ -1139,7 +1144,7 @@ local function tournee()
   local reserve = reserveCobble()
   local pierre = pierreManquante()
   local pierrePrevue = math.min(pierre,
-    math.max(0, compterInventaire(estNom(COBBLE)) - reserve))
+    math.max(0, compterInventaire(estNom(K.COBBLE)) - reserve))
   if aCuire == 0 and pierrePrevue == 0 and not etat.cuisson then return false end
 
   -- combustible pour ce qu'on apporte (plus un par four, pour ce qui est
@@ -1168,7 +1173,7 @@ local function tournee()
       ok, err = allerAxe("x", -1 - i)
       if not ok then break end
       local vu, bloc = turtle.inspectDown()
-      if not (vu and bloc.name == FOUR) then
+      if not (vu and bloc.name == K.FOUR) then
         journal(("Four %d disparu, il sera refait"):format(i))
         etat.fours = i - 1; n = i - 1
         break
@@ -1215,13 +1220,13 @@ end
 -- Elle compte ses pas depuis la base (pas de GPS) et, en rentrant, verifie
 -- que le coffre de depot est bien la ; sinon elle s'arrete.
 -- ---------------------------------------------------------------------
-local HAUT = 1                  -- couche de voyage (y = 1)
-local FICHIER_SABLIERE = "sabliere"
+K.HAUT = 1                  -- couche de voyage (y = 1)
+K.FICHIER_SABLIERE = "sabliere"
 
 local function lireSabliere()
   local s
-  if fs.exists(FICHIER_SABLIERE) then
-    local f = fs.open(FICHIER_SABLIERE, "r")
+  if fs.exists(K.FICHIER_SABLIERE) then
+    local f = fs.open(K.FICHIER_SABLIERE, "r")
     s = textutils.unserialize(f.readAll())
     f.close()
   end
@@ -1231,7 +1236,7 @@ local function lireSabliere()
 end
 
 local function ecrireSabliere(s)
-  local f = fs.open(FICHIER_SABLIERE, "w")
+  local f = fs.open(K.FICHIER_SABLIERE, "w")
   f.write(textutils.serialize(s))
   f.close()
 end
@@ -1281,14 +1286,14 @@ local function estLiquide(nom)
 end
 
 -- Ce que la tortue traverse en descendant vers le sol d'une colonne.
-local PLANTES = {
+K.PLANTES = {
   ["minecraft:short_grass"] = true, ["minecraft:grass"] = true,
   ["minecraft:tall_grass"] = true, ["minecraft:fern"] = true,
   ["minecraft:large_fern"] = true, ["minecraft:dead_bush"] = true,
   ["minecraft:snow"] = true, ["minecraft:sugar_cane"] = true,
 }
 local function estPlante(bloc)
-  if PLANTES[bloc.name] then return true end
+  if K.PLANTES[bloc.name] then return true end
   local t = bloc.tags or {}
   return t["minecraft:flowers"] == true or t["minecraft:small_flowers"] == true
     or t["minecraft:replaceable"] == true
@@ -1336,7 +1341,7 @@ local function sableDoitRentrer(cx, cz)
   -- aller a la colonne, y descendre et remonter, puis rentrer
   local besoin = math.abs(etat.x - cx) + math.abs(etat.z - cz)
     + 2 * (DESCENTE_MAX + PROFONDEUR_SABLE)
-    + math.abs(cx) + math.abs(cz - 1) + HAUT + 2 + MARGE_CARBURANT
+    + math.abs(cx) + math.abs(cz - 1) + K.HAUT + 2 + MARGE_CARBURANT
   if turtle.getFuelLevel() < besoin then refaireLePleinInventaire(besoin + 200) end
   return turtle.getFuelLevel() < besoin
 end
@@ -1355,7 +1360,7 @@ end
 
 -- Rebouche le trou sous la tortue (sable repris, sinon cobblestone, terre)
 local function reboucherDessous()
-  for _, test in ipairs({ estSable, estNom(COBBLE), estNom("minecraft:dirt") }) do
+  for _, test in ipairs({ estSable, estNom(K.COBBLE), estNom("minecraft:dirt") }) do
     for slot = 1, 16 do
       local d = turtle.getItemDetail(slot)
       if d and test(d.name) then
@@ -1379,7 +1384,7 @@ local function creuserColonne()
   local avant = compterInventaire(estSable)
   local ok, err = true, nil
   local sec, voisine = true, false
-  while etat.y > HAUT - DESCENTE_MAX do
+  while etat.y > K.HAUT - DESCENTE_MAX do
     local vu, bloc = turtle.inspectDown()
     if vu and estLiquide(bloc.name) then
       sec = false
@@ -1415,9 +1420,9 @@ local function creuserColonne()
   local finie = voisine
   if ok and not finie then
     local vu, bloc = turtle.inspectDown()
-    finie = not (vu and estSable(bloc.name)) or etat.y - 1 < HAUT - DESCENTE_MAX - 1
+    finie = not (vu and estSable(bloc.name)) or etat.y - 1 < K.HAUT - DESCENTE_MAX - 1
   end
-  local ok2, err2 = allerAxe("y", HAUT)
+  local ok2, err2 = allerAxe("y", K.HAUT)
   if not ok2 then ok, err = false, err2 end
   return compterInventaire(estSable) - avant, ok, err, finie
 end
@@ -1428,7 +1433,7 @@ local function rentrerSable()
   if not (etat.x == 0 and etat.y == 0 and etat.z == 0) then
     local ok, err = true, nil
     if not (etat.x == 0 and etat.y == 0 and etat.z == 1) then
-      ok, err = allerAxe("y", HAUT)
+      ok, err = allerAxe("y", K.HAUT)
       if ok then ok, err = voyager(0, 1) end
       if ok then ok, err = allerAxe("y", 0) end
     end
@@ -1506,7 +1511,7 @@ local function recolterSable(force, oublier)
   sauver()
   journal(("Recolte de sable : stock %d / %d (%s)"):format(stock, LIMITE_SABLE, s.texte))
   local ok, err = allerAxe("z", 1)       -- sortie par l'avant
-  if ok then ok, err = allerAxe("y", HAUT) end
+  if ok then ok, err = allerAxe("y", K.HAUT) end
   -- les colonnes les plus proches d'abord, en spirale
   local trouve, i = 0, 1
   while ok and i <= #cols
@@ -1552,27 +1557,27 @@ end
 -- central.lua (porte par la tortue, voir manifeste.lua), se nomme
 -- « central » et le lance a chaque demarrage.
 -- ---------------------------------------------------------------------
-local ORDI = "computercraft:computer_normal"
-local LECTEUR = "computercraft:disk_drive"
-local DISQUETTE = "computercraft:disk"
-local VITRE = "minecraft:glass_pane"
-local VERRE = "minecraft:glass"
-local REDSTONE = "minecraft:redstone"
-local FICHIER_CENTRAL = "base_central"   -- ce qui est deja pose
-local Z_ORDI, Z_LECTEUR = -2, -3
+K.ORDI = "computercraft:computer_normal"
+K.LECTEUR = "computercraft:disk_drive"
+K.DISQUETTE = "computercraft:disk"
+K.VITRE = "minecraft:glass_pane"
+K.VERRE = "minecraft:glass"
+K.REDSTONE = "minecraft:redstone"
+K.FICHIER_CENTRAL = "base_central"   -- ce qui est deja pose
+K.Z_ORDI = -2; K.Z_LECTEUR = -3
 
-local GRILLE_VITRE = { [1] = VERRE, [2] = VERRE, [3] = VERRE,
-                       [5] = VERRE, [6] = VERRE, [7] = VERRE }
-local GRILLE_LECTEUR = { [1] = PIERRE, [2] = PIERRE, [3] = PIERRE,
-                         [5] = PIERRE, [6] = REDSTONE, [7] = PIERRE,
-                         [9] = PIERRE, [10] = REDSTONE, [11] = PIERRE }
-local GRILLE_ORDI = { [1] = PIERRE, [2] = PIERRE, [3] = PIERRE,
-                      [5] = PIERRE, [6] = REDSTONE, [7] = PIERRE,
-                      [9] = PIERRE, [10] = VITRE, [11] = PIERRE }
+K.GRILLE_VITRE = { [1] = K.VERRE, [2] = K.VERRE, [3] = K.VERRE,
+                       [5] = K.VERRE, [6] = K.VERRE, [7] = K.VERRE }
+K.GRILLE_LECTEUR = { [1] = K.PIERRE, [2] = K.PIERRE, [3] = K.PIERRE,
+                         [5] = K.PIERRE, [6] = K.REDSTONE, [7] = K.PIERRE,
+                         [9] = K.PIERRE, [10] = K.REDSTONE, [11] = K.PIERRE }
+K.GRILLE_ORDI = { [1] = K.PIERRE, [2] = K.PIERRE, [3] = K.PIERRE,
+                      [5] = K.PIERRE, [6] = K.REDSTONE, [7] = K.PIERRE,
+                      [9] = K.PIERRE, [10] = K.VITRE, [11] = K.PIERRE }
 
 -- Programme de demarrage ecrit sur la disquette. Une disquette passe avant
 -- le startup.lua de l'ordinateur : elle se lance a chaque demarrage.
-local STARTUP_DISQUETTE = [==[
+K.STARTUP_DISQUETTE = [==[
 -- Disquette de la base, ecrite par la tortue pionniere.
 -- Ordinateur central : copie les programmes manquants, puis lance le
 -- central. Tortue neuve (posee a cote du lecteur) : recoit son role
@@ -1627,15 +1632,15 @@ shell.run("/central.lua")
 ]==]
 
 local function lireCentral()
-  if not fs.exists(FICHIER_CENTRAL) then return {} end
-  local f = fs.open(FICHIER_CENTRAL, "r")
+  if not fs.exists(K.FICHIER_CENTRAL) then return {} end
+  local f = fs.open(K.FICHIER_CENTRAL, "r")
   local t = textutils.unserialize(f.readAll())
   f.close()
   return type(t) == "table" and t or {}
 end
 
 local function ecrireCentral(c)
-  local f = fs.open(FICHIER_CENTRAL, "w")
+  local f = fs.open(K.FICHIER_CENTRAL, "w")
   f.write(textutils.serialize(c))
   f.close()
 end
@@ -1718,7 +1723,7 @@ end
 local function ecrireDisquette(role)
   local ok, present = pcall(peripheral.call, "bottom", "isDiskPresent")
   if not (ok and present) then
-    local slot = trouverItem(DISQUETTE)
+    local slot = trouverItem(K.DISQUETTE)
     if not slot then return false, "plus de disquette sur moi" end
     turtle.select(slot)
     turtle.dropDown(1)
@@ -1756,7 +1761,7 @@ local function ecrireDisquette(role)
       return false, "ecriture du role sur la disquette impossible"
     end
   end
-  if not ecrire("startup.lua", STARTUP_DISQUETTE) then
+  if not ecrire("startup.lua", K.STARTUP_DISQUETTE) then
     return false, "ecriture du startup de la disquette impossible"
   end
   pcall(peripheral.call, "bottom", "setDiskLabel", "central")
@@ -1782,20 +1787,20 @@ local function minerCobble()
   while ok and not fini do
     if etat.y <= -2 then
       for _ = 1, 4 do
-        local x, z = etat.x + DX[etat.dir], etat.z + DZ[etat.dir]
+        local x, z = etat.x + K.DX[etat.dir], etat.z + K.DZ[etat.dir]
         local vu, bloc = turtle.inspect()
-        if vu and bloc.name == PIERRE and not estProtege(x, etat.y, z) then turtle.dig() end
+        if vu and bloc.name == K.PIERRE and not estProtege(x, etat.y, z) then turtle.dig() end
         tournerDroite()
       end
     end
-    fini = compterInventaire(estNom(COBBLE)) >= 64 or slotsLibres() < 2
+    fini = compterInventaire(estNom(K.COBBLE)) >= 64 or slotsLibres() < 2
       or etat.y <= -PUITS_MAX
     if not fini then
       ok, err = allerAxe("y", etat.y - 1)
       if not ok and err == "roche-mere" then ok, err, fini = true, nil, true end
     end
   end
-  local n = compterInventaire(estNom(COBBLE))
+  local n = compterInventaire(estNom(K.COBBLE))
   journal(("Cobblestone : %d, retour a la base"):format(n))
   if not finSortie(ok, err) then return false, "retour du puits impossible" end
   if n == 0 then return false, "pas de stone dans le puits (" .. tostring(err or "rien") .. ")" end
@@ -1809,7 +1814,7 @@ local function assurerPierre(pierre, p)
   if p >= pierre then return true end
   -- en attente si les fours tournent ou si elle a de la cobblestone a
   -- cuire (elle passe apres le reste, dans un four libre)
-  if etat.cuisson or compterInventaire(estNom(COBBLE)) > reserveCobble() then
+  if etat.cuisson or compterInventaire(estNom(K.COBBLE)) > reserveCobble() then
     return false, ("stone en cuisson : %d / %d"):format(p, pierre), true
   end
   local okM, errM = minerCobble()
@@ -1825,36 +1830,31 @@ end
 -- y = 1 sert de passage. La tortue se met en (-2, 0, -2), tournee vers
 -- l'ordinateur, et pose le modem devant elle : il s'accroche a l'ordinateur,
 -- qui le detecte tout seul (registre des tortues actif).
-local MODEM = "computercraft:wireless_modem_normal"
-local PERLE = "minecraft:ender_pearl"
+K.MODEM = "computercraft:wireless_modem_normal"
+K.PERLE = "minecraft:ender_pearl"
 -- Perle a utiliser : une vraie perle de l'Ender d'abord, sinon une perle
 -- de liane (Ender Tendril, recoltee par la fermiere ; la recette du modem
--- accepte toute perle du tag ender_pearls).
-local chercherPerle, grilleModem
-do
-local function estPerleTendril(nom) return nom:find("tendril") and nom:find("pearl") end
-function chercherPerle()
-  if compterInventaire(estNom(PERLE)) + (compterDans("front", estNom(PERLE)) or 0) > 0 then
-    return PERLE
+-- accepte toute perle du tag ender_pearls). Devant : le coffre de depot.
+function K.chercherPerle()
+  local function tendril(nom) return nom:find("tendril") and nom:find("pearl") end
+  if compterInventaire(estNom(K.PERLE)) + (compterDans("front", estNom(K.PERLE)) or 0) > 0 then
+    return K.PERLE
   end
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
-    if d and estPerleTendril(d.name) then return d.name end
+    if d and tendril(d.name) then return d.name end
   end
   local ok, contenu = pcall(peripheral.call, "front", "list")
   if ok and type(contenu) == "table" then
     for _, it in pairs(contenu) do
-      if estPerleTendril(it.name) then return it.name end
+      if tendril(it.name) then return it.name end
     end
   end
-  return PERLE
+  return K.PERLE
 end
-function grilleModem(perle)
-  return { [1] = PIERRE, [2] = PIERRE, [3] = PIERRE,
-           [5] = PIERRE, [6] = perle, [7] = PIERRE,
-           [9] = PIERRE, [10] = PIERRE, [11] = PIERRE }
-end
-end
+K.GRILLE_MODEM = { [1] = K.PIERRE, [2] = K.PIERRE, [3] = K.PIERRE,
+                       [5] = K.PIERRE, [6] = K.PERLE, [7] = K.PIERRE,
+                       [9] = K.PIERRE, [10] = K.PIERRE, [11] = K.PIERRE }
 
 local function installerModem(c)
   orienter(2)
@@ -1863,34 +1863,36 @@ local function installerModem(c)
   end
   -- avec une perle, elle en fabrique un neuf : un modem deja porte peut
   -- etre le sien (liaison avec le central)
-  local perle = chercherPerle()
-  local aModem = stock(MODEM) > 0 and stock(perle) == 0
+  local perle = K.chercherPerle()
+  local aModem = stock(K.MODEM) > 0 and stock(perle) == 0
   if not aModem then
     if stock(perle) == 0 then
       return false, "il me manque 1 perle de l'Ender (Ender Pearl) pour le modem", false
     end
-    local okP, raisonP, attendreP = assurerPierre(8, stock(PIERRE))
+    local okP, raisonP, attendreP = assurerPierre(8, stock(K.PIERRE))
     if not okP then return false, raisonP, attendreP end
-    if not (avoir(perle, 1) and avoir(PIERRE, 8)) then
+    if not (avoir(perle, 1) and avoir(K.PIERRE, 8)) then
       return false, "je n'arrive pas a prendre la perle et la stone au depot", false
     end
-    local ok, err = fabriquer(grilleModem(perle), 1, "modem sans fil")
+    local grille = {}
+    for c, n in pairs(K.GRILLE_MODEM) do grille[c] = (n == K.PERLE) and perle or n end
+    local ok, err = fabriquer(grille, 1, "modem sans fil")
     if not ok then return false, err, false end
-  elseif not avoir(MODEM, 1) then
+  elseif not avoir(K.MODEM, 1) then
     return false, "je n'arrive pas a prendre le modem au depot", false
   end
 
   sortieAtelier()
   local ok, err = allerAtelier(1)
-  if ok then ok, err = allerAxe("z", Z_ORDI) end
+  if ok then ok, err = allerAxe("z", K.Z_ORDI) end
   if ok then ok, err = allerAxe("x", -2) end
   if ok then ok, err = allerAxe("y", 0) end
   if ok then
     orienter(1)
     local vu, bloc = turtle.inspect()
-    if not (vu and bloc.name == MODEM) then
+    if not (vu and bloc.name == K.MODEM) then
       if vu and not estLiquide(bloc.name) then turtle.dig() end
-      local slot = trouverItem(MODEM)
+      local slot = trouverItem(K.MODEM)
       if not slot then
         ok, err = false, "plus de modem sur moi"
       else
@@ -1931,36 +1933,36 @@ local function installerCentral()
   local function stock(nom)
     return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
   end
-  local ordis = stock(ORDI) > 0 and 0 or 1
-  local lecteurs = (c.lecteur or stock(LECTEUR) > 0) and 0 or 1
+  local ordis = stock(K.ORDI) > 0 and 0 or 1
+  local lecteurs = (c.lecteur or stock(K.LECTEUR) > 0) and 0 or 1
   local pierre, redstone = 7 * (ordis + lecteurs), ordis + 2 * lecteurs
   local manque = {}
-  if stock(REDSTONE) < redstone then
-    manque[#manque + 1] = ("%d redstone"):format(redstone - stock(REDSTONE))
+  if stock(K.REDSTONE) < redstone then
+    manque[#manque + 1] = ("%d redstone"):format(redstone - stock(K.REDSTONE))
   end
-  if not c.disquette and stock(DISQUETTE) == 0 then
+  if not c.disquette and stock(K.DISQUETTE) == 0 then
     manque[#manque + 1] = "1 disquette (Floppy Disk)"
   end
   if #manque > 0 then
     return false, "il me manque " .. table.concat(manque, " et ")
       .. " (dans le coffre de depot)", false
   end
-  local vitres = ordis > 0 and stock(VITRE) == 0
-  if vitres and stock(VERRE) < 6 then
-    return false, ("pas assez de verre : %d / 6"):format(stock(VERRE)), etat.cuisson == true
+  local vitres = ordis > 0 and stock(K.VITRE) == 0
+  if vitres and stock(K.VERRE) < 6 then
+    return false, ("pas assez de verre : %d / 6"):format(stock(K.VERRE)), etat.cuisson == true
   end
-  local okP, raisonP, attendreP = assurerPierre(pierre, stock(PIERRE))
+  local okP, raisonP, attendreP = assurerPierre(pierre, stock(K.PIERRE))
   if not okP then return false, raisonP, attendreP end
 
   -- tout est la : on prend au depot ce qui manque sur la tortue
   local liste = {}
-  if ordis == 0 then liste[#liste + 1] = { ORDI, 1 } end
-  if lecteurs == 0 and not c.lecteur then liste[#liste + 1] = { LECTEUR, 1 } end
-  if not c.disquette then liste[#liste + 1] = { DISQUETTE, 1 } end
-  if pierre > 0 then liste[#liste + 1] = { PIERRE, pierre } end
-  if redstone > 0 then liste[#liste + 1] = { REDSTONE, redstone } end
-  if vitres then liste[#liste + 1] = { VERRE, 6 }
-  elseif ordis > 0 then liste[#liste + 1] = { VITRE, 1 } end
+  if ordis == 0 then liste[#liste + 1] = { K.ORDI, 1 } end
+  if lecteurs == 0 and not c.lecteur then liste[#liste + 1] = { K.LECTEUR, 1 } end
+  if not c.disquette then liste[#liste + 1] = { K.DISQUETTE, 1 } end
+  if pierre > 0 then liste[#liste + 1] = { K.PIERRE, pierre } end
+  if redstone > 0 then liste[#liste + 1] = { K.REDSTONE, redstone } end
+  if vitres then liste[#liste + 1] = { K.VERRE, 6 }
+  elseif ordis > 0 then liste[#liste + 1] = { K.VITRE, 1 } end
   for _, l in ipairs(liste) do
     if not avoir(l[1], l[2]) then
       return false, ("je n'arrive pas a prendre %d %s au depot"):format(l[2], l[1]), false
@@ -1968,26 +1970,26 @@ local function installerCentral()
   end
 
   local ok, err = true, nil
-  if vitres then ok, err = fabriquer(GRILLE_VITRE, 1, "vitres") end
-  if ok and lecteurs > 0 then ok, err = fabriquer(GRILLE_LECTEUR, 1, "lecteur de disquette") end
-  if ok and ordis > 0 then ok, err = fabriquer(GRILLE_ORDI, 1, "ordinateur") end
+  if vitres then ok, err = fabriquer(K.GRILLE_VITRE, 1, "vitres") end
+  if ok and lecteurs > 0 then ok, err = fabriquer(K.GRILLE_LECTEUR, 1, "lecteur de disquette") end
+  if ok and ordis > 0 then ok, err = fabriquer(K.GRILLE_ORDI, 1, "ordinateur") end
   if not ok then return false, err, false end
 
   -- pose : par le couloir des fours, puis derriere la base en y = 1
   sortieAtelier()
   ok, err = allerAtelier(1)
-  if ok then ok, err = allerAxe("z", Z_LECTEUR) end
+  if ok then ok, err = allerAxe("z", K.Z_LECTEUR) end
   if ok then ok, err = allerAxe("x", 0) end
   if ok and not c.lecteur then
-    ok, err = poserDessous(LECTEUR)
+    ok, err = poserDessous(K.LECTEUR)
     if ok then c.lecteur = true; ecrireCentral(c) end
   end
   if ok and not c.disquette then
     ok, err = ecrireDisquette()
     if ok then c.disquette = true; ecrireCentral(c) end
   end
-  if ok then ok, err = allerAxe("z", Z_ORDI) end
-  if ok then ok, err = poserDessous(ORDI) end
+  if ok then ok, err = allerAxe("z", K.Z_ORDI) end
+  if ok then ok, err = poserDessous(K.ORDI) end
   if ok then
     pcall(peripheral.call, "bottom", "turnOn")
     local okId, id = pcall(peripheral.call, "bottom", "getID")
@@ -2025,41 +2027,39 @@ end
 -- Un coffre, une pioche en diamant, un ordinateur ou des planches deja
 -- au depot sont utilises tels quels.
 -- ---------------------------------------------------------------------
-local ROLE_TORTUE = "fermiere"     -- role par defaut des tortues fabriquees
-local fabriquerTortue              -- definie dans le bloc ci-dessous
-do   -- (bloc : Lua limite le nombre de variables locales du programme)
-local CHARBON_TORTUE = 16          -- charbons donnes a la tortue neuve
+K.ROLE_TORTUE = "fermiere"     -- role par defaut des tortues fabriquees
+K.CHARBON_TORTUE = 16          -- charbons donnes a la tortue neuve
 -- Dotation par role : items du depot donnes a la tortue neuve (motif du nom)
-local DOTATION = {
+K.DOTATION = {
   fermiere = { "tendril_seed" },   -- graines d'Ender Tendril, toutes
 }
-local Z_BERCEAU = -4
-local TORTUE = "computercraft:turtle_normal"
-local FER = "minecraft:iron_ingot"
-local COFFRE = "minecraft:chest"
-local PIOCHE = "minecraft:diamond_pickaxe"
-local DIAMANT = "minecraft:diamond"
-local BATON = "minecraft:stick"
-local FICHIER_USINE = "usine"      -- progression de l'usine
+K.Z_BERCEAU = -4
+K.TORTUE = "computercraft:turtle_normal"
+K.FER = "minecraft:iron_ingot"
+K.COFFRE = "minecraft:chest"
+K.PIOCHE = "minecraft:diamond_pickaxe"
+K.DIAMANT = "minecraft:diamond"
+K.BATON = "minecraft:stick"
+K.FICHIER_USINE = "usine"      -- progression de l'usine
 
-local GRILLE_PIOCHE = { [1] = DIAMANT, [2] = DIAMANT, [3] = DIAMANT,
-                        [6] = BATON, [10] = BATON }
-local GRILLE_TORTUE = { [1] = FER, [2] = FER, [3] = FER,
-                        [5] = FER, [6] = ORDI, [7] = FER,
-                        [9] = FER, [10] = COFFRE, [11] = FER }
+K.GRILLE_PIOCHE = { [1] = K.DIAMANT, [2] = K.DIAMANT, [3] = K.DIAMANT,
+                        [6] = K.BATON, [10] = K.BATON }
+K.GRILLE_TORTUE = { [1] = K.FER, [2] = K.FER, [3] = K.FER,
+                        [5] = K.FER, [6] = K.ORDI, [7] = K.FER,
+                        [9] = K.FER, [10] = K.COFFRE, [11] = K.FER }
 -- tortue a gauche, pioche a droite : la pioche est montee sur la tortue
-local GRILLE_MINEUSE = { [1] = TORTUE, [2] = PIOCHE }
+K.GRILLE_MINEUSE = { [1] = K.TORTUE, [2] = K.PIOCHE }
 
 local function lireUsine()
-  if not fs.exists(FICHIER_USINE) then return {} end
-  local f = fs.open(FICHIER_USINE, "r")
+  if not fs.exists(K.FICHIER_USINE) then return {} end
+  local f = fs.open(K.FICHIER_USINE, "r")
   local t = textutils.unserialize(f.readAll())
   f.close()
   return type(t) == "table" and t or {}
 end
 
 local function ecrireUsine(u)
-  local f = fs.open(FICHIER_USINE, "w")
+  local f = fs.open(K.FICHIER_USINE, "w")
   f.write(textutils.serialize(u))
   f.close()
 end
@@ -2099,25 +2099,25 @@ local function choisirBois(stock, n)
   return nil
 end
 
-local function estDotation(role, nom)
-  for _, motif in ipairs(DOTATION[role] or {}) do
+-- Prend n charbons dans le coffre du haut (pour la tortue neuve).
+function K.estDotation(role, nom)
+  for _, motif in ipairs(K.DOTATION[role] or {}) do
     if nom:find(motif, 1, true) then return true end
   end
   return false
 end
 
 -- Prend la dotation du role au depot (toutes les piles).
-local function prendreDotation(role)
-  if not DOTATION[role] then return end
+function K.prendreDotation(role)
+  if not K.DOTATION[role] then return end
   for nom, n in pairs(contenuDepot()) do
-    if estDotation(role, nom) then
+    if K.estDotation(role, nom) then
       local manque = n - compterInventaire(estNom(nom))
       if manque > 0 then prendreDuDepot(nom, manque) end
     end
   end
 end
 
--- Prend n charbons dans le coffre du haut (pour la tortue neuve).
 local function prendreCharbon(n)
   for _ = 1, 8 do
     local a = compterInventaire(estCombustible)
@@ -2140,24 +2140,24 @@ local function fabriquerMineuse()
   local u = lireUsine()
   local stock = contenuDepot()
   local function a(nom) return stock[nom] or 0 end
-  local tortue = a(TORTUE) > 0
+  local tortue = a(K.TORTUE) > 0
   if tortue and u.equipee then return true end
 
-  local ordi = not tortue and a(ORDI) == 0
-  local coffre = not tortue and a(COFFRE) == 0
-  local pioche = a(PIOCHE) == 0
-  local batons = pioche and a(BATON) < 2
+  local ordi = not tortue and a(K.ORDI) == 0
+  local coffre = not tortue and a(K.COFFRE) == 0
+  local pioche = a(K.PIOCHE) == 0
+  local batons = pioche and a(K.BATON) < 2
   local planches = (coffre and 8 or 0) + (batons and 2 or 0)
   local bois, buche, nbBuches
   if planches > 0 then bois, buche, nbBuches = choisirBois(stock, planches) end
 
   local manque = {}
-  if not tortue and a(FER) < 7 then
-    manque[#manque + 1] = ("%d lingots de fer"):format(7 - a(FER))
+  if not tortue and a(K.FER) < 7 then
+    manque[#manque + 1] = ("%d lingots de fer"):format(7 - a(K.FER))
   end
-  if ordi and a(REDSTONE) < 1 then manque[#manque + 1] = "1 redstone" end
-  if pioche and a(DIAMANT) < 3 then
-    manque[#manque + 1] = ("%d diamants (ou une pioche en diamant)"):format(3 - a(DIAMANT))
+  if ordi and a(K.REDSTONE) < 1 then manque[#manque + 1] = "1 redstone" end
+  if pioche and a(K.DIAMANT) < 3 then
+    manque[#manque + 1] = ("%d diamants (ou une pioche en diamant)"):format(3 - a(K.DIAMANT))
   end
   if planches > 0 and not bois then
     manque[#manque + 1] = ("%d buches d'une meme sorte"):format(math.ceil(planches / 4))
@@ -2165,12 +2165,12 @@ local function fabriquerMineuse()
   if #manque > 0 then
     return false, "il me manque " .. table.concat(manque, ", ") .. " (coffre de depot)", false
   end
-  local vitres = ordi and a(VITRE) == 0
-  if vitres and a(VERRE) < 6 then
-    return false, ("pas assez de verre : %d / 6"):format(a(VERRE)), etat.cuisson == true
+  local vitres = ordi and a(K.VITRE) == 0
+  if vitres and a(K.VERRE) < 6 then
+    return false, ("pas assez de verre : %d / 6"):format(a(K.VERRE)), etat.cuisson == true
   end
   if ordi then
-    local okP, raisonP, attendreP = assurerPierre(7, a(PIERRE))
+    local okP, raisonP, attendreP = assurerPierre(7, a(K.PIERRE))
     if not okP then return false, raisonP, attendreP end
   end
 
@@ -2178,23 +2178,23 @@ local function fabriquerMineuse()
   -- une fabrication, elle reprend tout le coffre a cuire), puis on
   -- fabrique une recette apres l'autre
   local liste = {}
-  if vitres then liste[#liste + 1] = { VERRE, 6 }
-  elseif ordi then liste[#liste + 1] = { VITRE, 1 } end
+  if vitres then liste[#liste + 1] = { K.VERRE, 6 }
+  elseif ordi then liste[#liste + 1] = { K.VITRE, 1 } end
   if ordi then
-    liste[#liste + 1] = { PIERRE, 7 }
-    liste[#liste + 1] = { REDSTONE, 1 }
+    liste[#liste + 1] = { K.PIERRE, 7 }
+    liste[#liste + 1] = { K.REDSTONE, 1 }
   end
   if buche then liste[#liste + 1] = { buche, nbBuches }
   elseif planches > 0 then liste[#liste + 1] = { bois, planches } end
   if pioche then
-    liste[#liste + 1] = { DIAMANT, 3 }
-    if not batons then liste[#liste + 1] = { BATON, 2 } end
-  else liste[#liste + 1] = { PIOCHE, 1 } end
-  if tortue then liste[#liste + 1] = { TORTUE, 1 }
+    liste[#liste + 1] = { K.DIAMANT, 3 }
+    if not batons then liste[#liste + 1] = { K.BATON, 2 } end
+  else liste[#liste + 1] = { K.PIOCHE, 1 } end
+  if tortue then liste[#liste + 1] = { K.TORTUE, 1 }
   else
-    liste[#liste + 1] = { FER, 7 }
-    if not ordi then liste[#liste + 1] = { ORDI, 1 } end
-    if not coffre then liste[#liste + 1] = { COFFRE, 1 } end
+    liste[#liste + 1] = { K.FER, 7 }
+    if not ordi then liste[#liste + 1] = { K.ORDI, 1 } end
+    if not coffre then liste[#liste + 1] = { K.COFFRE, 1 } end
   end
   for _, l in ipairs(liste) do
     if not avoir(l[1], l[2]) then
@@ -2203,29 +2203,29 @@ local function fabriquerMineuse()
   end
   local ok, err = true, nil
   if ordi then
-    if vitres then ok, err = fabriquer(GRILLE_VITRE, 1, "vitres") end
-    if ok then ok, err = fabriquer(GRILLE_ORDI, 1, "ordinateur") end
+    if vitres then ok, err = fabriquer(K.GRILLE_VITRE, 1, "vitres") end
+    if ok then ok, err = fabriquer(K.GRILLE_ORDI, 1, "ordinateur") end
   end
   if ok and buche then
     ok, err = fabriquer({ [1] = buche }, nbBuches, "planches")
   end
   if ok and coffre then
     local g = {}
-    for _, c in ipairs(GRILLE_FOUR) do g[c] = bois end
+    for _, c in ipairs(K.GRILLE_FOUR) do g[c] = bois end
     ok, err = fabriquer(g, 1, "coffre")
   end
   if ok and batons then
     ok, err = fabriquer({ [1] = bois, [5] = bois }, 1, "batons")
   end
   if ok and pioche then
-    ok, err = fabriquer(GRILLE_PIOCHE, 1, "pioche en diamant")
+    ok, err = fabriquer(K.GRILLE_PIOCHE, 1, "pioche en diamant")
   end
   if ok and not tortue then
-    ok, err = fabriquer(GRILLE_TORTUE, 1, "tortue")
+    ok, err = fabriquer(K.GRILLE_TORTUE, 1, "tortue")
     if ok then u.equipee = false; ecrireUsine(u) end
   end
   if ok then
-    ok, err = fabriquer(GRILLE_MINEUSE, 1, "Mining Turtle")
+    ok, err = fabriquer(K.GRILLE_MINEUSE, 1, "Mining Turtle")
     if ok then u.equipee = true; ecrireUsine(u) end
   end
   if not ok then return false, err, false end
@@ -2235,7 +2235,7 @@ end
 -- Fabrique une tortue et la pose dans le berceau. La tortue doit etre a
 -- la base, atelier et central en place. Renvoie true et l'id de la
 -- tortue, ou false, la raison et attendre.
-function fabriquerTortue(role)
+local function fabriquerTortue(role)
   local c = lireCentral()
   if not (c.ordi and c.lecteur and c.disquette) then
     return false, "il faut d'abord l'ordinateur central et son lecteur (pionniere central)", false
@@ -2247,17 +2247,17 @@ function fabriquerTortue(role)
   if not u.enPose then
     local ok, raison, attendre = fabriquerMineuse()
     if not ok then return false, raison, attendre end
-    if not avoir(TORTUE, 1) then
+    if not avoir(K.TORTUE, 1) then
       return false, "je n'arrive pas a prendre la tortue au depot", false
     end
   end
-  prendreCharbon(CHARBON_TORTUE)
-  prendreDotation(role)
+  prendreCharbon(K.CHARBON_TORTUE)
+  K.prendreDotation(role)
 
   -- par le couloir des fours, au-dessus du lecteur, puis du berceau
   sortieAtelier()
   local ok, err = allerAtelier(1)
-  if ok then ok, err = allerAxe("z", Z_LECTEUR) end
+  if ok then ok, err = allerAxe("z", K.Z_LECTEUR) end
   if ok then ok, err = allerAxe("x", 0) end
   if ok then
     local okD, present = pcall(peripheral.call, "bottom", "isDiskPresent")
@@ -2267,7 +2267,7 @@ function fabriquerTortue(role)
       ok, err = ecrireDisquette(role)
     end
   end
-  if ok then ok, err = allerAxe("z", Z_BERCEAU) end
+  if ok then ok, err = allerAxe("z", K.Z_BERCEAU) end
   local id
   if ok then
     local vu, bloc = turtle.inspectDown()
@@ -2275,18 +2275,18 @@ function fabriquerTortue(role)
     if occupe and not u.enPose then
       ok, err = false, "berceau occupe : une tortue y est deja (0, 0, -4)"
     elseif not occupe then
-      if not trouverItem(TORTUE) then
+      if not trouverItem(K.TORTUE) then
         ok, err = false, "plus de tortue sur moi"
       else
         u.enPose = true
         ecrireUsine(u)
-        ok, err = poserDessous(TORTUE)
+        ok, err = poserDessous(K.TORTUE)
       end
     end
   end
   if ok then
     -- charbon (sur plusieurs cases s'il le faut), puis la dotation du role
-    local reste = CHARBON_TORTUE
+    local reste = K.CHARBON_TORTUE
     for s = 1, 16 do
       local d = turtle.getItemDetail(s)
       if reste > 0 and d and estCombustible(d.name) then
@@ -2297,7 +2297,7 @@ function fabriquerTortue(role)
     end
     for s = 1, 16 do
       local d = turtle.getItemDetail(s)
-      if d and estDotation(role, d.name) then turtle.select(s); turtle.dropDown() end
+      if d and K.estDotation(role, d.name) then turtle.select(s); turtle.dropDown() end
     end
     turtle.select(1)
     pcall(peripheral.call, "bottom", "turnOn")
@@ -2318,8 +2318,6 @@ function fabriquerTortue(role)
   if not ok then return false, err, false end
   return true, id
 end
-
-end  -- usine a tortues
 
 -- Passage a la base : depot, sable si le stock est bas, puis atelier
 -- s'il existe.
@@ -2601,11 +2599,11 @@ local function bouclerTortue()
       print("Pas de four : il me faut un etabli et 32 cobblestone.")
       break
     end
-    local ok, raison, attendre = fabriquerTortue(etat.role or ROLE_TORTUE)
+    local ok, raison, attendre = fabriquerTortue(etat.role or K.ROLE_TORTUE)
     if ok then
       deposer()
       print(("Tortue %s #%s posee derriere le lecteur (0, 0, -4) et allumee.")
-        :format(etat.role or ROLE_TORTUE, tostring(raison)))
+        :format(etat.role or K.ROLE_TORTUE, tostring(raison)))
       print("La disquette lui installe son programme au demarrage.")
       break
     end
@@ -2688,8 +2686,8 @@ if args[1] == "central" then
     return
   end
   if centralFini() then
-    print("L'ordinateur central est deja pose (fichier " .. FICHIER_CENTRAL .. ").")
-    print("Pour le refaire : delete " .. FICHIER_CENTRAL)
+    print("L'ordinateur central est deja pose (fichier " .. K.FICHIER_CENTRAL .. ").")
+    print("Pour le refaire : delete " .. K.FICHIER_CENTRAL)
     return
   end
   etat = { x = 0, y = 0, z = 0, dir = 0, type = "central", mode = "base" }
@@ -2712,7 +2710,7 @@ if args[1] == "tortue" then
     print("tape 'pionniere annuler'.")
     return
   end
-  local role = args[2] or ROLE_TORTUE
+  local role = args[2] or K.ROLE_TORTUE
   if not role:match("^[%w_]+$") then print("Role invalide : " .. role) return end
   etat = { x = 0, y = 0, z = 0, dir = 0, type = "tortue", mode = "base", role = role }
   calibrer()
