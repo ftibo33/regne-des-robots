@@ -426,6 +426,9 @@ function M.nouveau(opts)
     { produit = "computercraft:computer_normal", n = 1,
       grille = { [1] = P, [2] = P, [3] = P, [5] = P, [6] = R, [7] = P, [9] = P,
                  [10] = "minecraft:glass_pane", [11] = P } },
+    { produit = "computercraft:wireless_modem_normal", n = 1,
+      grille = { [1] = P, [2] = P, [3] = P, [5] = P, [6] = "minecraft:ender_pearl", [7] = P,
+                 [9] = P, [10] = P, [11] = P } },
     { produit = "computercraft:disk_drive", n = 1,
       grille = { [1] = P, [2] = P, [3] = P, [5] = P, [6] = R, [7] = P, [9] = P, [10] = R, [11] = P } },
   }

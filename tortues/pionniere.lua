@@ -148,6 +148,7 @@ local CARBURANT_SABLE = 1000    -- carburant vise avant chaque sortie
 -- Ordinateur central (brique 4). Detail plus bas, section « Central ».
 -- ---------------------------------------------------------------------
 local CENTRAL = true            -- false : ne fabrique pas l'ordinateur central
+local CENTRAL_MODEM = true      -- false : pas de modem sans fil sur le central
 local PIERRE_VOULUE = 32        -- stone gardee au depot (cobblestone cuite) :
                                 -- ordinateurs, lecteurs, modems...
 local PUITS_MAX = 48            -- sans cobblestone, elle en mine dans un puits
@@ -164,6 +165,8 @@ local GARDER = {
   ["computercraft:computer_normal"] = 1, -- ordinateur central, pas encore pose
   ["computercraft:disk_drive"] = 1, -- son lecteur de disquette
   ["computercraft:disk"] = 1,       -- disquette d'installation du central
+  ["computercraft:wireless_modem_normal"] = 1, -- modem du central, pas encore pose
+  ["minecraft:ender_pearl"] = 1,    -- pour le modem du central
 }
 
 -- ---------------------------------------------------------------------
@@ -428,6 +431,7 @@ end
 -- coffres, poubelle, emplacements des fours, ordinateur central et lecteur.
 local function estProtege(x, y, z)
   if x == 0 and y == 0 and z <= -1 and z >= -3 then return true end  -- depot, central
+  if x == -1 and y == 0 and z == -2 then return true end      -- modem du central
   if z ~= 0 then return false end
   if x == 0 and (y == 1 or y == -1) then return true end      -- carburant, poubelle
   if x == 1 and y == 0 then return true end                   -- coffre a cuire
@@ -1557,6 +1561,12 @@ end
 
 local function centralPose() return lireCentral().ordi == true end
 
+-- Tout le central est en place : ordinateur, et modem s'il est prevu.
+local function centralFini()
+  local c = lireCentral()
+  return c.ordi == true and (c.modem == true or not CENTRAL_MODEM)
+end
+
 -- Prend n items `nom` dans le coffre de depot (derriere). turtle.suck prend
 -- toujours la premiere case du coffre : on y amene d'abord l'item voulu
 -- (pushItems du coffre vers lui-meme). Renvoie le nombre pris.
@@ -1700,6 +1710,87 @@ local function minerCobble()
   return true
 end
 
+-- Stone pour fabriquer : en a-t-elle assez (p, au depot et sur elle) ?
+-- Sinon : attendre la cuisson, ou miner de la cobblestone.
+-- Renvoie true, ou false, la raison et attendre.
+local function assurerPierre(pierre, p)
+  if p >= pierre then return true end
+  -- en attente si les fours tournent ou si elle a de la cobblestone a
+  -- cuire (elle passe apres le reste, dans un four libre)
+  if etat.cuisson or compterInventaire(estNom(COBBLE)) > reserveCobble() then
+    return false, ("stone en cuisson : %d / %d"):format(p, pierre), true
+  end
+  local okM, errM = minerCobble()
+  if okM then
+    deposer()
+    return false, ("cobblestone minee, stone a cuire : %d / %d"):format(p, pierre), true
+  end
+  return false, ("pas assez de stone : %d / %d, et %s"):format(p, pierre, errM), false
+end
+
+-- Modem sans fil (8 stone + 1 perle de l'Ender), pose contre le cote
+-- gauche de l'ordinateur, en (-1, 0, -2) : pas sur le dessus, la couche
+-- y = 1 sert de passage. La tortue se met en (-2, 0, -2), tournee vers
+-- l'ordinateur, et pose le modem devant elle : il s'accroche a l'ordinateur,
+-- qui le detecte tout seul (registre des tortues actif).
+local MODEM = "computercraft:wireless_modem_normal"
+local PERLE = "minecraft:ender_pearl"
+local GRILLE_MODEM = { [1] = PIERRE, [2] = PIERRE, [3] = PIERRE,
+                       [5] = PIERRE, [6] = PERLE, [7] = PIERRE,
+                       [9] = PIERRE, [10] = PIERRE, [11] = PIERRE }
+
+local function installerModem(c)
+  orienter(2)
+  local function stock(nom)
+    return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+  end
+  local aModem = stock(MODEM) > 0
+  if not aModem then
+    if stock(PERLE) == 0 then
+      return false, "il me manque 1 perle de l'Ender (Ender Pearl) pour le modem", false
+    end
+    local okP, raisonP, attendreP = assurerPierre(8, stock(PIERRE))
+    if not okP then return false, raisonP, attendreP end
+    if not (avoir(PERLE, 1) and avoir(PIERRE, 8)) then
+      return false, "je n'arrive pas a prendre la perle et la stone au depot", false
+    end
+    local ok, err = fabriquer(GRILLE_MODEM, 1, "modem sans fil")
+    if not ok then return false, err, false end
+  elseif not avoir(MODEM, 1) then
+    return false, "je n'arrive pas a prendre le modem au depot", false
+  end
+
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok then ok, err = allerAxe("z", Z_ORDI) end
+  if ok then ok, err = allerAxe("x", -2) end
+  if ok then ok, err = allerAxe("y", 0) end
+  if ok then
+    orienter(1)
+    local vu, bloc = turtle.inspect()
+    if not (vu and bloc.name == MODEM) then
+      if vu and not estLiquide(bloc.name) then turtle.dig() end
+      local slot = trouverItem(MODEM)
+      if not slot then
+        ok, err = false, "plus de modem sur moi"
+      else
+        turtle.select(slot)
+        local pose, raison = turtle.place()
+        turtle.select(1)
+        if not pose then ok, err = false, "pose du modem refusee : " .. tostring(raison) end
+      end
+    end
+  end
+  if ok then
+    c.modem = true
+    ecrireCentral(c)
+    journal("Modem sans fil pose contre l'ordinateur central")
+  end
+  if not finSortie(ok, err) then return false, "retour du modem impossible", false end
+  if not ok then return false, err, false end
+  return true
+end
+
 -- Fabrique (si besoin) et pose l'ordinateur central. La tortue doit etre
 -- a la base, atelier en place (etabli et coffre a cuire).
 -- Renvoie true si le central est pose, sinon false, la raison, et
@@ -1707,7 +1798,10 @@ end
 local function installerCentral()
   if not CENTRAL then return false, "CENTRAL = false", false end
   local c = lireCentral()
-  if c.ordi then return true end
+  if c.ordi then
+    if c.modem or not CENTRAL_MODEM then return true end
+    return installerModem(c)
+  end
   if not fs.exists("/central.lua") then
     return false, "il me manque le programme central.lua : tape 'maj'", false
   end
@@ -1733,20 +1827,8 @@ local function installerCentral()
   if vitres and stock(VERRE) < 6 then
     return false, ("pas assez de verre : %d / 6"):format(stock(VERRE)), etat.cuisson == true
   end
-  if stock(PIERRE) < pierre then
-    local p = stock(PIERRE)
-    -- en attente si les fours tournent ou si elle a de la cobblestone a
-    -- cuire (elle passe apres le reste, dans un four libre)
-    if etat.cuisson or compterInventaire(estNom(COBBLE)) > reserveCobble() then
-      return false, ("stone en cuisson : %d / %d"):format(p, pierre), true
-    end
-    local okM, errM = minerCobble()
-    if okM then
-      deposer()
-      return false, ("cobblestone minee, stone a cuire : %d / %d"):format(p, pierre), true
-    end
-    return false, ("pas assez de stone : %d / %d, et %s"):format(p, pierre, errM), false
-  end
+  local okP, raisonP, attendreP = assurerPierre(pierre, stock(PIERRE))
+  if not okP then return false, raisonP, attendreP end
 
   -- tout est la : on prend au depot ce qui manque sur la tortue
   local liste = {}
@@ -1794,6 +1876,7 @@ local function installerCentral()
   end
   if not finSortie(ok, err) then return false, "retour de l'ordinateur central impossible", false end
   if not ok then return false, err, false end
+  if CENTRAL_MODEM then return installerModem(c) end
   return true
 end
 
@@ -1810,7 +1893,7 @@ local function passageBase()
   end
   construireAtelier()
   if tournee() then deposer() end
-  if CENTRAL and not centralPose() then
+  if CENTRAL and not centralFini() then
     local ok, raison, attendre = installerCentral()
     etat.centralAttendre = attendre
     if not ok and raison ~= etat.raisonCentral then
@@ -2025,10 +2108,16 @@ local function bouclerCentral()
   end
   for _ = 1, 240 do
     passageBase()
-    if centralPose() then
+    if centralFini() then
       local c = lireCentral()
       print(("Ordinateur central pose et allume (#%s), derriere"):format(tostring(c.id)))
       print("le coffre de depot. Son lecteur est juste derriere lui.")
+      if c.modem then print("Modem sans fil pose sur son cote gauche.") end
+      break
+    end
+    if centralPose() and not etat.centralAttendre then
+      print("Ordinateur central pose, mais pas encore son modem :")
+      print(tostring(etat.raisonCentral))
       break
     end
     if (etat.fours or 0) == 0 then
@@ -2106,7 +2195,7 @@ if args[1] == "central" then
     print("a un retour a la base. Sinon 'pionniere annuler'.")
     return
   end
-  if centralPose() then
+  if centralFini() then
     print("L'ordinateur central est deja pose (fichier " .. FICHIER_CENTRAL .. ").")
     print("Pour le refaire : delete " .. FICHIER_CENTRAL)
     return
