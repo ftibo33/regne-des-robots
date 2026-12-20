@@ -128,6 +128,8 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 
 **La tortue elle-même :** une **Mining Turtle** (ou Advanced Mining Turtle), c'est-à-dire avec une pioche. Une Crafty Mining Turtle marche aussi.
 
+**À ne pas oublier : 192 charbons (3 piles) dans le coffre carburant au-dessus de la tortue** (`/give @s minecraft:coal 192`). Pas dans la tortue : elle se sert dans ce coffre. Détails plus bas.
+
 **Dans son inventaire :**
 
 | Objet | Quantité | Pourquoi |
