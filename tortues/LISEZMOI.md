@@ -103,6 +103,8 @@ L'atelier s'active tout seul quand il y a un **coffre à cuire à droite** de la
 
 **Commande `pionniere atelier`** : sans carrière, elle fabrique et pose les fours, puis repasse toutes les 30 s jusqu'à ce que tout soit cuit. Pratique pour cuire le sable du kit. Elle s'arrête seule et dit pourquoi (tout est cuit, plus de charbon, pas assez de cobblestone).
 
+**Fin de carrière avec atelier** : quand la carrière est finie, la tortue ne s'arrête plus tout de suite. Elle repasse aux fours toutes les 30 s jusqu'à ce que tout soit cuit, range le verre et les lingots dans le coffre de dépôt, puis affiche « Tout est cuit » et « Chantier termine ». Sans ça, le dernier verre restait dans les fours.
+
 ### Tester l'atelier en jeu
 
 1. Fais `maj` (ou `maj pionniere claude/project-thread-8d3b82` pour tester la branche avant la fusion).

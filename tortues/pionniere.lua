@@ -1868,11 +1868,46 @@ local function creuserCellule()
   end
 end
 
+-- Passe a la base toutes les ATTENTE_ATELIER s jusqu'a ce que les fours
+-- soient vides et le coffre a cuire aussi : les produits finissent au
+-- depot. Sert a 'pionniere atelier' et a la fin d'une carriere.
+local function attendreCuisson()
+  local dernierMsg
+  for _ = 1, 240 do
+    passageBase()
+    if (etat.fours or 0) == 0 then
+      print(("Pas de four. Il me faut un etabli et %d cobblestone par four.")
+        :format(8))
+      return
+    end
+    orienter(1)
+    local enAttente = compterDans("front", estACuire) or 0
+    if not etat.cuisson and enAttente == 0 then
+      print("Tout est cuit : produits dans le coffre de depot,")
+      print("charbon de bois dans le coffre du haut.")
+      return
+    end
+    if etat.sansCombustible then
+      print("Les fours manquent de charbon : mets-en dans le")
+      print("coffre du haut, puis relance 'pionniere atelier'.")
+      return
+    end
+    -- n'ecrit la ligne que si elle change (sinon l'ecran en est plein)
+    local msg = ("Cuisson en cours (%d en attente), passage toutes les %d s")
+      :format(enAttente, ATTENTE_ATELIER)
+    if msg ~= dernierMsg then journal(msg); dernierMsg = msg end
+    sleep(ATTENTE_ATELIER)
+  end
+end
+
 local function terminer(message)
   journal(message)
   local ok, err = allerA(0, 0, 0)
   if ok then
     passageBase()
+    -- avec un atelier, on attend la fin de la cuisson pour ranger le
+    -- verre et les lingots au depot (sinon ils restent dans les fours)
+    if atelierActif() then attendreCuisson() end
     orienter(0)
     fs.delete(FICHIER_ETAT)
     print("Chantier termine. Etat efface.")
@@ -1973,32 +2008,7 @@ local function bouclerAtelier()
     etat.mode = "base"
     sauver()
   end
-  local dernierMsg
-  for _ = 1, 240 do
-    passageBase()
-    if (etat.fours or 0) == 0 then
-      print(("Pas de four. Il me faut un etabli et %d cobblestone par four.")
-        :format(8))
-      break
-    end
-    orienter(1)
-    local enAttente = compterDans("front", estACuire) or 0
-    if not etat.cuisson and enAttente == 0 then
-      print("Tout est cuit : produits dans le coffre de depot,")
-      print("charbon de bois dans le coffre du haut.")
-      break
-    end
-    if etat.sansCombustible then
-      print("Les fours manquent de charbon : mets-en dans le")
-      print("coffre du haut, puis relance 'pionniere atelier'.")
-      break
-    end
-    -- n'ecrit la ligne que si elle change (sinon l'ecran en est plein)
-    local msg = ("Cuisson en cours (%d en attente), passage toutes les %d s")
-      :format(enAttente, ATTENTE_ATELIER)
-    if msg ~= dernierMsg then journal(msg); dernierMsg = msg end
-    sleep(ATTENTE_ATELIER)
-  end
+  attendreCuisson()
   orienter(0)
   fs.delete(FICHIER_ETAT)
 end
