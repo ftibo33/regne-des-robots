@@ -261,24 +261,40 @@ do
   verifier(fini, "elle annonce la fin de la cuisson")
 end
 
-print("12. minerais bruts poses au depot (cuivre, fer) : cuits par pionniere atelier")
+print("12. minerais bruts poses au depot (or, fer) : cuits par pionniere atelier")
 do
   local S = base({ kit = KIT, monde = prairie, charbon = 64 })
   S.reglages = { RAYON_SABLE = 4 }
-  S.depot.inv[5] = { name = "minecraft:raw_copper", count = 64 }
-  S.depot.inv[9] = { name = "minecraft:raw_copper", count = 30 }
+  S.depot.inv[5] = { name = "minecraft:raw_gold", count = 64 }
+  S.depot.inv[9] = { name = "minecraft:raw_gold", count = 30 }
   S.depot.inv[12] = { name = "minecraft:raw_iron", count = 20 }
   S.depot.inv[1] = { name = "minecraft:dirt", count = 10 }
   local ok, err = sim.lancer(S, PROG, "atelier")
   verifier(ok, "atelier termine " .. tostring(err))
-  verifier(tout(S, "minecraft:raw_copper") == 0 and tout(S, "minecraft:raw_iron") == 0,
-    ("plus de minerai brut (cuivre %d, fer %d)"):format(tout(S, "minecraft:raw_copper"), tout(S, "minecraft:raw_iron")))
-  verifier(compte(S.depot.inv, "minecraft:copper_ingot") == 94,
-    ("94 lingots de cuivre au depot (%d)"):format(compte(S.depot.inv, "minecraft:copper_ingot")))
+  verifier(tout(S, "minecraft:raw_gold") == 0 and tout(S, "minecraft:raw_iron") == 0,
+    ("plus de minerai brut (or %d, fer %d)"):format(tout(S, "minecraft:raw_gold"), tout(S, "minecraft:raw_iron")))
+  verifier(compte(S.depot.inv, "minecraft:gold_ingot") == 94,
+    ("94 lingots d'or au depot (%d)"):format(compte(S.depot.inv, "minecraft:gold_ingot")))
   verifier(compte(S.depot.inv, "minecraft:iron_ingot") == 20,
     ("20 lingots de fer au depot (%d)"):format(compte(S.depot.inv, "minecraft:iron_ingot")))
   verifier(compte(S.depot.inv, "minecraft:dirt") == 10, "le reste du depot n'a pas bouge")
   verifier(not S.casse, "aucun coffre, four ou poubelle casse")
+end
+
+print("13. cuivre trouve en carriere : jete, ni cuit ni depose")
+do
+  local function cuivre(x, y, z)
+    if y <= -3 and y >= -6 and x >= 1 and x <= 3 and z >= 2 and z <= 3 then
+      return { name = "minecraft:copper_ore" }
+    end
+    return prairie(x, y, z)
+  end
+  local S = base({ kit = KIT, monde = cuivre, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  local ok, err = sim.lancer(S, PROG, "5", "5", "9")
+  verifier(ok, "carriere terminee " .. tostring(err))
+  verifier(tout(S, "minecraft:raw_copper") == 0 and tout(S, "minecraft:copper_ingot") == 0,
+    ("pas de cuivre garde (brut %d, lingots %d)"):format(tout(S, "minecraft:raw_copper"), tout(S, "minecraft:copper_ingot")))
 end
 
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
