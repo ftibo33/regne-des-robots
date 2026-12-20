@@ -98,7 +98,7 @@ L'atelier s'active tout seul quand il y a un **coffre à cuire à droite** de la
 
 1. vide ses déchets dans la poubelle, comme avant ;
 2. range le **charbon** trouvé dans le **coffre du haut** (elle et les fours s'y servent) ;
-3. met ce qui se cuit dans le **coffre à cuire** : fer et or bruts, sable (jusqu'à un plafond), bûches (au-delà des 16 gardées au dépôt) ;
+3. met ce qui se cuit dans le **coffre à cuire** : fer, or et cuivre bruts (y compris ceux posés dans le coffre de dépôt par toi ou une autre tortue : elle les y reprend), sable (jusqu'à un plafond), bûches (au-delà des 16 gardées au dépôt) ;
 4. s'il manque des fours et qu'elle a au moins 8 cobblestone : équipe l'établi, fabrique les fours, puis les pose à sa gauche (cases 2 à 5). Pendant la fabrication, ses autres objets attendent dans le coffre à cuire ;
 5. fait le tour des fours : par **le dessus**, elle remplit l'entrée ; par **un petit tunnel en dessous**, elle récupère les produits et ajoute juste le charbon qu'il faut ;
 6. dépose les produits : lingots et verre au dépôt, charbon de bois dans le coffre du haut.
