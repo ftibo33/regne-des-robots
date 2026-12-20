@@ -43,6 +43,10 @@
 local FICHIER_ETAT = "etat_pionniere"
 local MARGE_CARBURANT = 50      -- reserve gardee en plus du trajet de retour
 local CIBLE_CARBURANT = 5000    -- niveau vise quand on fait le plein a la base
+-- Charbon laisse aux fours dans le coffre du haut : au-dela de ce qu'il lui
+-- faut vraiment pour son trajet, la tortue n'y touche pas (32 charbons =
+-- 256 items cuits, de quoi refaire du charbon de bois avec ses buches).
+local RESERVE_FOURS = 32
 local ESSAIS_MAX = 30           -- essais avant de declarer un bloc infranchissable
 local SLOTS_LIBRES_MIN = 3      -- rentre quand il reste moins de cases libres
                                 -- (une case creuse jusqu'a 3 blocs)
@@ -720,7 +724,14 @@ local function refaireLePleinBase(besoin, cibleMax)
   end
   while turtle.getFuelLevel() < cible and slotVide do
     turtle.select(slotVide)
-    if not turtle.suckUp() then
+    -- au-dela du strict besoin, elle laisse RESERVE_FOURS charbons aux fours
+    local n = math.min(64, math.ceil((cible - turtle.getFuelLevel()) / 80))
+    if turtle.getFuelLevel() >= besoin then
+      local dispo = compterDans("top", estCombustible) or 0
+      n = math.min(n, dispo - RESERVE_FOURS)
+      if n <= 0 then break end
+    end
+    if not turtle.suckUp(n) then
       if turtle.getFuelLevel() >= besoin then break end
       journal(("Carburant %d / %d requis. Mets du charbon dans le coffre du haut.")
         :format(turtle.getFuelLevel(), besoin))
