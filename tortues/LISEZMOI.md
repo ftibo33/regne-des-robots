@@ -128,7 +128,7 @@ Comment elle s'y prend :
 
 Elle laisse des trous de 3 blocs dans la plage, jamais collés à l'eau. Les fleurs et herbes ramassées en descendant vont à la poubelle ; les pousses d'arbre, graines et pommes sont gardées (replantation et fermes plus tard).
 
-**Plafond de verre** : elle ne cuit le sable que tant que le dépôt a moins de **128 verres** (`LIMITE_VERRE`, sable en cuisson compris). Au-delà, le sable reste en sable au dépôt.
+**Plafond de verre** : elle ne cuit le sable que tant que le dépôt a moins de **128 verres** (`LIMITE_VERRE`, sable en cuisson compris). Au-delà, le sable reste en sable au dépôt. Si du sable attend déjà dans le coffre à cuire alors que le plafond est atteint, elle le reprend au passage suivant et le range au dépôt (le reste du coffre à cuire y retourne).
 
 ### Tester la récolte de sable en jeu
 

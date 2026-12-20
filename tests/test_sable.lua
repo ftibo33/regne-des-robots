@@ -140,7 +140,7 @@ do
   local ok = sim.lancer(S, PROG, "sable")
   verifier(ok and S.t.fuel == avant, "aucun pas fait")
   local m = S.sortie[#S.sortie]
-  verifier(m:find("plafond") ~= nil and m:find("depot 64 sable") ~= nil, "le dit, avec le detail : " .. m)
+  verifier(m:find("plafond") ~= nil and m:find("depot 128 sable") ~= nil and m:find("a cuire 128 sable") ~= nil, "le dit, avec le detail : " .. m)
 end
 
 print("2b. 2 piles de sable + 3 piles de verre (cas de Frank)")

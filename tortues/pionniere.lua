@@ -579,6 +579,14 @@ local function deposer()
   local aTampon = inventaire("front")
   if aTampon then
     local enAttente = compterDans("front", estSable) or 0
+    if enAttente > 0 and verre + enAttente > LIMITE_VERRE then
+      -- trop de sable attend la cuisson (plafond de verre atteint) : on
+      -- reprend tout le coffre a cuire ; le sable en trop ira au depot
+      -- plus bas, le reste retournera dans le coffre a cuire.
+      turtle.select(1)
+      while slotsLibres() > 1 and turtle.suck() do end
+      enAttente = compterDans("front", estSable) or 0
+    end
     sable = sable + enAttente
     verre = verre + enAttente     -- deviendra du verre
   end

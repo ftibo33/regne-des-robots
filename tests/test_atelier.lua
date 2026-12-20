@@ -190,5 +190,23 @@ do
   verifier(compte(S.depot.inv, "minecraft:sand") == 128, ("128 sables gardes au depot (%d)"):format(compte(S.depot.inv, "minecraft:sand")))
 end
 
+print("8. sable deja dans le coffre a cuire, verre au plafond : il va au depot")
+do
+  local S = base({ monde = prairie, charbon = 64, kit = { { "minecraft:crafting_table", 1 },
+    { "minecraft:cobblestone", 32 } } })
+  S.reglages = { RAYON_SABLE = 6 }
+  S.depot.inv[1] = { name = "minecraft:glass", count = 64 }
+  S.depot.inv[2] = { name = "minecraft:glass", count = 64 }
+  S.tampon.inv[1] = { name = "minecraft:sand", count = 64 }
+  S.tampon.inv[2] = { name = "minecraft:sand", count = 38 }
+  S.tampon.inv[3] = { name = "minecraft:raw_iron", count = 5 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine " .. tostring(err))
+  verifier(compte(S.depot.inv, "minecraft:sand") == 102, ("102 sables au depot (%d)"):format(compte(S.depot.inv, "minecraft:sand")))
+  verifier(compte(S.tampon.inv, "minecraft:sand") == 0, "plus de sable dans le coffre a cuire")
+  verifier(compte(S.depot.inv, "minecraft:glass") == 128, "pas de verre en plus")
+  verifier(compte(S.depot.inv, "minecraft:iron_ingot") == 5, "le fer, lui, est cuit")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
