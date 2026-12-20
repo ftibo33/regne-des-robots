@@ -144,6 +144,40 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 
 Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pour les 4 fours).
 
+### Tout obtenir avec /give (monde en survie, triches activées)
+
+Tape ces commandes dans le chat, de préférence avant de quitter le mode créatif ou tant que les triches sont activées. Elles te donnent la tortue, le kit et tout ce qu'il faut pour la base.
+
+**La tortue et la base :**
+
+```
+/give @s computercraft:turtle_normal 1
+/give @s minecraft:diamond_pickaxe 1
+/give @s minecraft:crafting_table 2
+/give @s minecraft:chest 3
+/give @s minecraft:coal 64
+/give @s minecraft:water_bucket 2
+/give @s minecraft:white_bed 1
+```
+
+Pour obtenir la **Mining Turtle**, pose la tortue et la pioche en diamant côte à côte dans un établi : la tortue ressort avec la pioche montée. Les 3 coffres sont le dépôt, le coffre carburant et le coffre à cuire. Mets les 64 charbons dans le coffre carburant. Les 2 seaux d'eau servent à la source infinie, et le lit sert de point de réapparition.
+
+**Le kit, à mettre dans l'inventaire de la tortue :**
+
+```
+/give @s trashcans:item_trash_can 1
+/give @s minecraft:bucket 1
+/give @s minecraft:sand 128
+/give @s minecraft:oak_log 32
+/give @s minecraft:redstone 4
+/give @s computercraft:disk 1
+/give @s minecraft:ender_pearl 16
+/give @s endertendril:ender_tendril_seed 4
+/give @s minecraft:ender_eye 2
+```
+
+Le second établi donné plus haut va aussi dans l'inventaire de la tortue. Les yeux de l'Ender sont facultatifs (Chunky Turtle). Si une commande répond « Unknown item », tape le début de l'identifiant (par exemple `/give @s endertendril:`) et appuie sur **Tab** : le jeu propose les noms exacts.
+
 ### Pourquoi ces quantités de perles
 
 En Paisible, aucun Enderman : les seules perles sont celles du kit, puis celles de la culture d'Ender Tendril, qui pousse lentement. Le kit doit donc couvrir les premiers modems sans fil, avant que la culture produise :
