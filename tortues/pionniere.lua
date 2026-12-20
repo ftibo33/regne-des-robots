@@ -209,12 +209,15 @@ end
 
 -- Brule des items de l'inventaire jusqu'a atteindre `cible`.
 -- Ne brule jamais un seau vide ; le seau de lave rend un seau vide.
+-- Ne brule QUE le charbon (et assimiles) et les seaux de lave : un etabli,
+-- des buches, des planches ou des coffres brulent aussi dans une tortue,
+-- et l'etabli du kit a ete perdu ainsi (20 dec.).
 local function refaireLePleinInventaire(cible)
   if carburantIllimite() then return true end
   for slot = 1, 16 do
     if turtle.getFuelLevel() >= cible then break end
     local d = turtle.getItemDetail(slot)
-    if d and d.name ~= "minecraft:bucket" then
+    if d and (estCombustible(d.name) or d.name == "minecraft:lava_bucket") then
       turtle.select(slot)
       while turtle.getFuelLevel() < cible and turtle.getItemCount(slot) > 0 do
         if not turtle.refuel(1) then break end

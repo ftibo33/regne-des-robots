@@ -348,5 +348,20 @@ do
   verifier(ok and ok2 and dansFosse == 0, ("aucune descente dans la fosse (%d pas)"):format(dansFosse))
 end
 
+print("11. carburant juste : ne brule jamais l'etabli ni les buches du kit")
+do
+  local S = base({ fuel = 300, charbon = 0, kit = { { "minecraft:crafting_table", 1 },
+    { "minecraft:oak_log", 32 } } })
+  S.reglages = { RAYON_SABLE = 12 }
+  sim.lancer(S, PROG, "sable")
+  local function partout(nom)
+    local n = compte(S.t.inv, nom)
+    for _, b in pairs(S.blocs) do if b and b.inv then n = n + compte(b.inv, nom) end end
+    return n
+  end
+  verifier(partout("minecraft:crafting_table") == 1, "l'etabli est toujours la")
+  verifier(partout("minecraft:oak_log") == 32, ("les 32 buches sont la (%d)"):format(partout("minecraft:oak_log")))
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
