@@ -225,5 +225,19 @@ do
     compte(S.carbu.inv, "minecraft:coal") + compte(S.carbu.inv, "minecraft:charcoal")))
 end
 
+print("10. attente de cuisson : la meme ligne n'est pas repetee")
+do
+  local S = base({ kit = KIT, monde = prairie })
+  S.reglages = { RAYON_SABLE = 4 }
+  sim.lancer(S, PROG, "atelier")
+  local double = 0
+  for i = 2, #S.sortie do
+    if S.sortie[i]:find("Cuisson en cours") and S.sortie[i] == S.sortie[i - 1] then double = double + 1 end
+  end
+  local n = 0
+  for _, l in ipairs(S.sortie) do if l:find("Cuisson en cours") then n = n + 1 end end
+  verifier(double == 0 and n >= 1, ("%d ligne(s) de cuisson, aucune repetee"):format(n))
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
