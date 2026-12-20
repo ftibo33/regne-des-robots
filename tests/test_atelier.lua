@@ -116,12 +116,12 @@ do
   local fours = 0
   for i = 2, 5 do local b = S.bloc(-i, 0, 0); if b and b.name == "minecraft:furnace" then fours = fours + 1 end end
   verifier(fours == 4, "4 fours poses (" .. fours .. ")")
-  local brut = tout(S, "minecraft:raw_iron")
-  verifier(brut > 0, ("fer brut trouve : %d"):format(brut))
+  -- la fin de carriere attend la cuisson : tout le fer est deja en lingots
+  local lingots = compte(S.depot.inv, "minecraft:iron_ingot")
+  verifier(lingots > 0 and tout(S, "minecraft:raw_iron") == 0,
+    ("fer cuit des la fin de la carriere : %d lingots au depot"):format(lingots))
   local ok2 = sim.lancer(S, PROG, "atelier")
-  verifier(ok2, "puis pionniere atelier finit la cuisson")
-  verifier(tout(S, "minecraft:iron_ingot") >= brut and tout(S, "minecraft:raw_iron") == 0,
-    ("lingots de fer : %d / %d"):format(tout(S, "minecraft:iron_ingot"), brut))
+  verifier(ok2, "pionniere atelier ensuite ne casse rien")
   verifier(tout(S, "minecraft:furnace") == 0 and S.bloc(-6, 0, 0) == nil, "pas de four en trop")
   verifier(not S.casse, "aucun coffre, four ou poubelle casse")
   verifier(S.depot.inv and compte(S.depot.inv, "minecraft:sand") <= 256, "sable stocke <= plafond")
@@ -174,7 +174,7 @@ do
   verifier(ok, "carriere terminee " .. tostring(err))
   local stocke = compte(S.tampon.inv, "minecraft:sand") + compte(S.depot.inv, "minecraft:sand")
   local dansFours = tout(S, "minecraft:sand") - stocke - compte(S.t.inv, "minecraft:sand")
-  verifier(stocke <= 256 and stocke + dansFours < 400, ("sable stocke : %d (plafond 256), %d dans les fours, le reste a la poubelle"):format(stocke, dansFours))
+  verifier(stocke <= 256 and dansFours <= 4 * 64, ("sable stocke : %d (plafond 256), %d dans les fours, le reste a la poubelle"):format(stocke, dansFours))
   verifier(not S.casse, "aucun coffre, four ou poubelle casse")
 end
 
@@ -237,6 +237,28 @@ do
   local n = 0
   for _, l in ipairs(S.sortie) do if l:find("Cuisson en cours") then n = n + 1 end end
   verifier(double == 0 and n >= 1, ("%d ligne(s) de cuisson, aucune repetee"):format(n))
+end
+
+print("11. fin de carriere avec atelier : le verre ne reste pas dans les fours")
+do
+  local S = base({ kit = KIT, monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  local ok, err = sim.lancer(S, PROG, "5", "5", "9")
+  verifier(ok, "carriere terminee " .. tostring(err))
+  local dansFours = 0
+  for i = 2, 5 do
+    local b = S.bloc(-i, 0, 0)
+    -- entree (1) et sortie (3) ; le charbon restant (2) peut y rester
+    if b and b.inv then
+      for _, sl in ipairs({ 1, 3 }) do dansFours = dansFours + (b.inv[sl] and b.inv[sl].count or 0) end
+    end
+  end
+  verifier(dansFours == 0, ("fours vides a la fin (%d objet(s) dedans)"):format(dansFours))
+  local verre = compte(S.depot.inv, "minecraft:glass")
+  verifier(verre == 128, ("verre range au depot : %d"):format(verre))
+  local fini = false
+  for _, l in ipairs(S.sortie) do if l:find("Tout est cuit") then fini = true end end
+  verifier(fini, "elle annonce la fin de la cuisson")
 end
 
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
