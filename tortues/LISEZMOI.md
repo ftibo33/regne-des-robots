@@ -1,14 +1,14 @@
 # Tortue pionnière, brique 1 : la carrière
 
-Fichier à mettre dans la tortue : `pionniere.lua` (un seul fichier, il crée lui-même `startup.lua`).
+Programme de la tortue : `pionniere.lua` (il crée lui-même `startup.lua`).
 
 ## 1. Copier le programme dans la tortue
 
-**Depuis GitHub (si le dépôt est public)** : dans la tortue, tape
-`wget https://raw.githubusercontent.com/ftibo33/regne-des-robots/main/tortues/pionniere.lua pionniere.lua`
-(voir le README à la racine pour les détails et la mise à jour).
+**Depuis GitHub (le plus simple)** : dans la tortue, tape
+`wget run https://raw.githubusercontent.com/ftibo33/regne-des-robots/main/tortues/maj.lua pionniere`
+Ensuite, pour récupérer les dernières versions après une fusion, tape juste `maj` (détails dans le README à la racine).
 
-**Le plus simple : glisser-déposer.** Télécharge `pionniere.lua`, ouvre la tortue (clic droit) dans Minecraft, puis fais glisser le fichier depuis l'explorateur Windows sur la fenêtre de la tortue. CC:Tweaked le copie tout seul. Tape `ls` pour vérifier qu'il est là.
+**En dépannage : glisser-déposer.** Télécharge `pionniere.lua`, ouvre la tortue (clic droit) dans Minecraft, puis fais glisser le fichier depuis l'explorateur Windows sur la fenêtre de la tortue. CC:Tweaked le copie tout seul. Tape `ls` pour vérifier qu'il est là.
 
 **Sinon, par les dossiers du monde.** Dans la tortue, tape `id` pour connaître son numéro, puis `label set pionniere` (et crée un fichier bidon avec `edit test` puis Ctrl, Save, pour que le dossier existe). Copie ensuite `pionniere.lua` dans :
 `curseforge\minecraft\Instances\<ton profil>\saves\<ton monde>\computercraft\computer\<id>\`

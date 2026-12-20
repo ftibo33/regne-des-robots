@@ -10,7 +10,7 @@ L'ébauche complète du projet est dans [docs/ebauche.md](docs/ebauche.md).
 
 | Étape | État |
 |---|---|
-| 1. Tortue pionnière : carrière, tri, retour à la base, reprise après redémarrage | Brique 1 écrite, à tester en jeu |
+| 1. Tortue pionnière : carrière, tri, retour à la base, reprise après redémarrage | Brique 1 validée en jeu ; mise à jour par `maj` |
 | 2. Machines primitives (fours, transformation des ressources) | À faire |
 | 3. Ordinateur central | À faire |
 | 4. Usine à tortues | À faire |
@@ -37,33 +37,45 @@ Monde en difficulté Paisible (pas de mobs). Le jeu tourne en anglais, donc les 
 
 ```
 tortues/
+  maj.lua         met à jour les programmes d'une tortue depuis GitHub
+  manifeste.lua   liste des fichiers à installer, par rôle de tortue
   pionniere.lua   brique 1 de la tortue pionnière (carrière)
   LISEZMOI.md     installation, test et limites connues de la pionnière
 docs/
   ebauche.md      document préliminaire du projet
 ```
 
-## Télécharger un programme dans une tortue
+## Installer et mettre à jour les programmes d'une tortue
 
-CC:Tweaked sait télécharger un fichier depuis Internet avec `wget`. Dans la tortue, tape :
-
-```
-wget https://raw.githubusercontent.com/ftibo33/regne-des-robots/main/tortues/pionniere.lua pionniere.lua
-```
-
-Le dernier mot est le nom du fichier dans la tortue. Pour **mettre à jour** un programme, il faut d'abord effacer l'ancien, car `wget` refuse d'écraser un fichier existant :
+**Première installation**, une seule commande dans la tortue :
 
 ```
-rm pionniere.lua
-wget https://raw.githubusercontent.com/ftibo33/regne-des-robots/main/tortues/pionniere.lua pionniere.lua
+wget run https://raw.githubusercontent.com/ftibo33/regne-des-robots/main/tortues/maj.lua pionniere
 ```
+
+Elle installe `maj` puis tous les programmes du rôle `pionniere`, et retient ce rôle.
+
+**Mise à jour** après une fusion : tape simplement
+
+```
+maj
+```
+
+`maj` lit la liste des fichiers dans [tortues/manifeste.lua](tortues/manifeste.lua), télécharge tout, et n'écrase les anciens fichiers que si tout est arrivé (sinon rien n'est modifié). Il ne touche jamais à `startup.lua` ni aux fichiers `etat_*` : un chantier en cours reprend normalement après la mise à jour. Si la tortue est en plein chantier, arrête-la d'abord (Ctrl+T), fais `maj`, puis `pionniere reprendre`.
+
+Autres commandes :
+
+- `maj <rôle>` : change le rôle de la tortue puis met à jour. `maj roles` liste les rôles.
+- `maj <rôle> <branche>` : prend les fichiers d'une branche pour la tester avant de la fusionner, par exemple `maj pionniere claude/ma-branche`. Refais `maj` pour revenir à `main`.
+- `maj disquette [rôle]` : avec un lecteur de disquette à côté, prépare une disquette d'installation. Une tortue neuve posée à côté du lecteur installe ses programmes toute seule au démarrage. C'est prévu pour l'usine à tortues (pas encore testé en jeu).
+
+**Ajouter un programme** : ajoute une ligne dans `tortues/manifeste.lua`, dans `communs` (toutes les tortues) ou dans le rôle voulu. Les tortues le recevront au prochain `maj`.
 
 Bon à savoir :
 
-- **Le dépôt doit être public.** Tant qu'il est privé, GitHub refuse le téléchargement (erreur 404) et il faut passer par le glisser-déposer décrit dans [tortues/LISEZMOI.md](tortues/LISEZMOI.md). Pour le rendre public : *Settings*, tout en bas *Change repository visibility*.
-- GitHub garde les fichiers en cache environ 5 minutes : juste après une fusion, la tortue peut encore recevoir l'ancienne version.
-- Pour tester une branche avant de la fusionner, remplace `main` par le nom de la branche dans l'adresse.
-- Si `wget` répond que le HTTP est désactivé, vérifie `http.enabled` dans `config/computercraft-server.toml` (le monde ou le serveur). Il est activé par défaut.
+- **Le dépôt doit être public**, sinon GitHub refuse le téléchargement (erreur 404). En dépannage, le glisser-déposer décrit dans [tortues/LISEZMOI.md](tortues/LISEZMOI.md) marche toujours.
+- `maj` demande d'abord à GitHub le numéro du dernier commit, ce qui évite le cache d'environ 5 minutes après une fusion. Si GitHub refuse (limite de 60 demandes par heure par adresse IP), il prend la branche telle quelle et le cache peut encore servir l'ancienne version quelques minutes.
+- Si `maj` répond que le HTTP est désactivé, vérifie `http.enabled` dans `config/computercraft-server.toml` (le monde ou le serveur). Il est activé par défaut.
 
 ## Comment on travaille
 

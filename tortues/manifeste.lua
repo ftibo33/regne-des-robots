@@ -1,0 +1,15 @@
+-- Manifeste des programmes des tortues, lu par maj.lua.
+-- Pour ajouter un programme : ajoute une ligne dans "communs" (toutes les
+-- tortues) ou dans le role voulu. "source" = chemin dans le depot,
+-- "dest" = nom du fichier dans la tortue.
+-- Ne jamais lister startup.lua ni les fichiers etat_* : maj les refuse.
+{
+  communs = {
+    { source = "tortues/maj.lua", dest = "maj.lua" },
+  },
+  roles = {
+    pionniere = {
+      { source = "tortues/pionniere.lua", dest = "pionniere.lua" },
+    },
+  },
+}
