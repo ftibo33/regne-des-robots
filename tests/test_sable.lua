@@ -383,5 +383,23 @@ do
   verifier(ok and ok2 and revues == 0, ("aucune descente dans un ancien trou vide (%d)"):format(revues))
 end
 
+print("13. fours servis avant de partir chercher du sable")
+do
+  local S = base({ charbon = 64, kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 },
+    { "minecraft:sand", 64 }, { "minecraft:sand", 64 } } })
+  local premiere
+  S.surveiller = function(T)
+    if not premiere and T.x >= 4 then
+      premiere = 0
+      for i = 2, 5 do
+        local f = S.bloc(-i, 0, 0)
+        if f and f.inv and f.inv[2] then premiere = premiere + 1 end
+      end
+    end
+  end
+  sim.lancer(S, PROG, "atelier")
+  verifier(premiere == 4, ("les 4 fours ont du charbon avant la 1re sortie (%s)"):format(tostring(premiere)))
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)

@@ -725,8 +725,12 @@ local function refaireLePleinBase(besoin, cibleMax)
   while turtle.getFuelLevel() < cible and slotVide do
     turtle.select(slotVide)
     -- au-dela du strict besoin, elle laisse RESERVE_FOURS charbons aux fours
-    local n = math.min(64, math.ceil((cible - turtle.getFuelLevel()) / 80))
-    if turtle.getFuelLevel() >= besoin then
+    local n
+    if turtle.getFuelLevel() < besoin then
+      -- d'abord juste ce qu'il faut pour le trajet (a 80 par charbon)
+      n = math.min(64, math.max(1, math.ceil((besoin - turtle.getFuelLevel()) / 80)))
+    else
+      n = math.min(64, math.ceil((cible - turtle.getFuelLevel()) / 80))
       local dispo = compterDans("top", estCombustible) or 0
       n = math.min(n, dispo - RESERVE_FOURS)
       if n <= 0 then break end
@@ -1796,8 +1800,8 @@ end
 local function passageBase()
   calibrer()
   deposer()
-  recolterSable()
-  if not atelierActif() then return end
+  -- fours d'abord (ils cuisent pendant qu'elle est partie), sable ensuite
+  if not atelierActif() then recolterSable() return end
   if not carburantIllimite() and turtle.getFuelLevel() < 100 then
     refaireLePleinInventaire(100)
     if turtle.getFuelLevel() < 100 then refaireLePleinBase(100) end
@@ -1814,6 +1818,7 @@ local function passageBase()
     sauver()
     if ok then deposer() end    -- vitres en trop, etc.
   end
+  recolterSable()
 end
 
 local function voyageALaBase()
