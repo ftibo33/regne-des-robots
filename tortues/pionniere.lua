@@ -1,15 +1,20 @@
 -- =====================================================================
---  pionniere.lua : premiere brique de la tortue pionniere
+--  pionniere.lua : tortue pionniere (brique 1 carriere, brique 2 atelier)
 --  Projet « Le regne des robots »  (CC:Tweaked 1.122, Minecraft 1.21.1)
 --
 --  Creuse une carriere rectangulaire devant la tortue, 3 couches a la fois,
 --  revient deposer ses ressources, se ravitaille, jette les blocs inutiles
 --  et reprend toute seule apres un redemarrage (fichier d'etat sur disque).
+--  Brique 2 : avec un coffre « a cuire » a DROITE de la base, elle fabrique
+--  des fours avec sa cobblestone, les pose a GAUCHE de la base et y cuit
+--  minerais, sable et buches a chaque passage a la base.
 --
 --  Installation au point de depart (la « base ») :
 --      [coffre de carburant]      <- au-dessus de la tortue (facultatif)
 --      [coffre]  [TORTUE] -> la carriere commence devant elle
 --         ^ derriere la tortue : coffre de depot
+--      [F][F][F][F] [ ] [TORTUE] [coffre a cuire]   (vue de dessus,
+--       fours        passage       a droite)          meme couche)
 --                [POUBELLE]       <- sous la tortue (mod Trash Cans) ;
 --                                    la tortue la pose elle-meme si elle
 --                                    en a une dans son inventaire
@@ -21,6 +26,7 @@
 --      pionniere <largeur> <longueur> <profondeur>   nouveau chantier
 --      pionniere reprendre                           reprend le chantier
 --      pionniere annuler                             oublie le chantier
+--      pionniere atelier                             fours + cuisson seule
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -51,12 +57,41 @@ local JETER = {
 -- Mods dont TOUS les items sont jetes (pour l'instant : Mekanism)
 local JETER_MODS = { ["mekanism"] = true }
 
+-- ---------------------------------------------------------------------
+-- Atelier (brique 2). Il s'active tout seul s'il y a un coffre « a cuire »
+-- a DROITE de la base. Les fours sont poses a GAUCHE, sur la couche de la
+-- tortue : x = -2, -3, ... (x = -1 reste libre comme passage).
+-- ---------------------------------------------------------------------
+local NB_FOURS = 4              -- 8 cobblestone par four (max 8 fours)
+local ATTENTE_ATELIER = 30      -- secondes entre deux passages (pionniere atelier)
+-- Ce qui est cuit (nom exact -> true). Les buches sont gerees a part.
+local CUIRE = {
+  ["minecraft:raw_iron"] = true, ["minecraft:raw_gold"] = true,
+  ["minecraft:sand"] = true, ["minecraft:red_sand"] = true,
+}
+-- Plafond de sable stocke (coffre de depot + coffre a cuire). Au-dela,
+-- le sable trouve va a la poubelle : une base sur une plage en trouve
+-- beaucoup trop.
+local LIMITE_SABLE = 256
+local CUIRE_BUCHES = true       -- buches -> charbon de bois
+local BUCHES_A_GARDER = 16      -- buches laissees dans le coffre de depot
+                                -- (planches, coffres, etablis plus tard)
+-- Combustibles des fours, avec le nombre d'items cuits par unite.
+-- Le charbon trouve (et le charbon de bois produit) va dans le coffre
+-- carburant au-dessus de la base : tortue et fours s'y servent.
+local COMBUSTIBLE = {
+  ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
+  ["minecraft:coal_block"] = 80,
+}
+
 -- Items que la tortue garde sur elle au lieu de les deposer.
 -- Le nombre est le maximum garde ; au-dela, le surplus suit la regle normale.
 local GARDER = {
   ["minecraft:cobblestone"] = 64,   -- une pile pour construire plus tard
   ["minecraft:bucket"] = 1,         -- pour recolter la lave
   ["minecraft:lava_bucket"] = 16,   -- carburant de secours
+  ["minecraft:furnace"] = NB_FOURS, -- fours fabriques, pas encore poses
+  ["minecraft:crafting_table"] = 1, -- etabli, s'il n'est pas encore equipe
 }
 
 -- ---------------------------------------------------------------------
@@ -313,7 +348,20 @@ local function orienter(d)
   end
 end
 
+-- Cases de la base que la tortue ne doit jamais creuser en se deplacant :
+-- coffres, poubelle et emplacements des fours.
+local function estProtege(x, y, z)
+  if x == 0 and y == 0 and z == -1 then return true end       -- depot
+  if z ~= 0 then return false end
+  if x == 0 and (y == 1 or y == -1) then return true end      -- carburant, poubelle
+  if x == 1 and y == 0 then return true end                   -- coffre a cuire
+  return y == 0 and x <= -2 and x >= -1 - NB_FOURS            -- fours
+end
+
 local function pas(sens, dx, dy, dz)
+  if estProtege(etat.x + dx, etat.y + dy, etat.z + dz) then
+    return false, "case protegee de la base"
+  end
   local bouger = ({ avant = turtle.forward, haut = turtle.up, bas = turtle.down })[sens]
   local attaquer = ({ avant = turtle.attack, haut = turtle.attackUp, bas = turtle.attackDown })[sens]
   local creuser = ({ avant = creuserAvant, haut = creuserHaut, bas = creuserBas })[sens]
@@ -413,6 +461,38 @@ end
 -- ---------------------------------------------------------------------
 -- Base : depot, plein, attente si besoin
 -- ---------------------------------------------------------------------
+
+-- Y a-t-il un inventaire (coffre, tonneau...) devant ou au-dessus ?
+-- On ne regarde que devant/dessus/dessous : a gauche et a droite, une
+-- amelioration equipee (etabli) cache le bloc voisin.
+local function inventaire(cote)
+  if peripheral.hasType then return peripheral.hasType(cote, "inventory") == true end
+  return peripheral.getType(cote) ~= nil
+end
+
+local function estBuche(nom)
+  return nom:match("^minecraft:.+_log$") ~= nil or nom:match("^minecraft:.+_wood$") ~= nil
+end
+
+local function estSable(nom)
+  return nom == "minecraft:sand" or nom == "minecraft:red_sand"
+end
+
+local function estACuire(nom)
+  return CUIRE[nom] == true or (CUIRE_BUCHES and estBuche(nom))
+end
+
+-- Nombre d'un item dans l'inventaire d'un peripherique (nil si illisible)
+local function compterDans(cote, test)
+  local ok, contenu = pcall(peripheral.call, cote, "list")
+  if not ok or type(contenu) ~= "table" then return nil end
+  local n = 0
+  for _, it in pairs(contenu) do
+    if test(it.name) then n = n + it.count end
+  end
+  return n
+end
+
 local function deposer()
   if installerPoubelle() then
     -- dans la poubelle ; si elle refuse (filtre), devant, vers la carriere
@@ -424,6 +504,61 @@ local function deposer()
   end
   orienter(0)     -- face a la carriere : surtout pas dans le coffre du haut
   jeterInutiles(turtle.drop)
+
+  -- Charbon trouve ou produit : dans le coffre carburant (tortue et fours)
+  if inventaire("top") then
+    for slot = 1, 16 do
+      local d = turtle.getItemDetail(slot)
+      if d and COMBUSTIBLE[d.name] then
+        turtle.select(slot)
+        turtle.dropUp()   -- si le coffre est plein, il ira au depot
+      end
+    end
+  end
+
+  -- A cuire : dans le coffre a cuire (a droite), s'il existe. Les buches
+  -- vont d'abord au depot tant qu'il en a moins de BUCHES_A_GARDER.
+  orienter(2)
+  local buches = compterDans("front", estBuche) or BUCHES_A_GARDER
+  local sable = compterDans("front", estSable) or 0
+  orienter(1)
+  local aTampon = inventaire("front")
+  if aTampon then sable = sable + (compterDans("front", estSable) or 0) end
+
+  -- Sable au-dela du plafond : a la poubelle (ou devant, sans poubelle)
+  for slot = 1, 16 do
+    local d = turtle.getItemDetail(slot)
+    if d and estSable(d.name) then
+      local garde = math.min(d.count, math.max(0, LIMITE_SABLE - sable))
+      sable = sable + garde
+      if d.count > garde then
+        turtle.select(slot)
+        if not (etat.poubelle and turtle.dropDown(d.count - garde)) then
+          orienter(0); turtle.drop(d.count - garde); orienter(1)
+        end
+      end
+    end
+  end
+  turtle.select(1)
+
+  if aTampon then
+    for slot = 1, 16 do
+      local d = turtle.getItemDetail(slot)
+      if d and estACuire(d.name) then
+        local n = d.count
+        if estBuche(d.name) then
+          local manque = math.max(0, BUCHES_A_GARDER - buches)
+          n = math.max(0, d.count - manque)
+          buches = buches + (d.count - n)
+        end
+        if n > 0 then
+          turtle.select(slot)
+          turtle.drop(n)    -- coffre plein : le reste va au depot
+        end
+      end
+    end
+  end
+
   orienter(2)     -- coffre derriere
   local garde = {}
   for slot = 1, 16 do
@@ -475,13 +610,324 @@ local function refaireLePleinBase(besoin)
   turtle.select(1)
 end
 
+-- ---------------------------------------------------------------------
+-- Atelier (brique 2) : fabrication, pose et service des fours.
+--
+--   vue de dessus, couche de la base (y = 0) :
+--        x = -5  -4  -3  -2  -1    0     1
+--            [F] [F] [F] [F] [ ] [TORTUE] [coffre a cuire]
+--   Un four se remplit PAR LE HAUT (entree) et se sert PAR LE BAS :
+--   combustible pousse vers le haut, produits tires vers le haut.
+--   La tortue passe donc en y = 1 au-dessus des fours, puis dans un
+--   petit tunnel en y = -1 sous les fours. x = -1 sert de passage.
+-- ---------------------------------------------------------------------
+local FOUR = "minecraft:furnace"
+local COBBLE = "minecraft:cobblestone"
+local GRILLE_FOUR = { 1, 2, 3, 5, 7, 9, 10, 11 }   -- tout sauf le centre (6)
+
+local function compterInventaire(test)
+  local n = 0
+  for slot = 1, 16 do
+    local d = turtle.getItemDetail(slot)
+    if d and test(d.name) then n = n + d.count end
+  end
+  return n
+end
+
+local function estNom(nom) return function(n) return n == nom end end
+
+-- Atelier actif s'il y a un coffre a cuire a droite de la base.
+local function atelierActif()
+  orienter(1)
+  return inventaire("front")
+end
+
+-- Va de la base (0,0,0) au couloir de l'atelier (-1, y, 0).
+local function allerAtelier(y)
+  local ok, err = allerAxe("x", -1)
+  if ok then ok, err = allerAxe("y", y) end
+  return ok, err
+end
+
+-- Rentre a la base depuis n'importe quelle case de l'atelier.
+local function rentrerAtelier()
+  if etat.x == 0 and etat.y == 0 and etat.z == 0 then return true end
+  local ok, err = allerAxe("x", -1)
+  if ok then ok, err = allerAxe("y", 0) end
+  if ok then ok, err = allerAxe("x", 0) end
+  return ok, err
+end
+
+-- Commence / termine une sortie dans l'atelier (pour la reprise).
+local function sortieAtelier()
+  etat.modeAvantAtelier = etat.mode
+  etat.mode = "atelier"
+  sauver()
+end
+
+local function finSortie(ok, err)
+  if not ok then journal("Atelier : " .. tostring(err)) end
+  local ok2, err2 = rentrerAtelier()
+  if not ok2 then
+    journal("Atelier : retour impossible (" .. tostring(err2) .. ")")
+    return false
+  end
+  etat.mode = etat.modeAvantAtelier or "minage"
+  etat.modeAvantAtelier = nil
+  sauver()
+  return ok
+end
+
+-- Etabli : equipe celui de l'inventaire sur le cote libre si besoin.
+local function coteEtabli()
+  for _, c in ipairs({ "left", "right" }) do
+    local t
+    if peripheral.hasType then t = peripheral.hasType(c, "workbench")
+    else t = peripheral.getType(c) == "workbench" end
+    if t then return c end
+  end
+  return nil
+end
+
+local function assurerEtabli()
+  local c = coteEtabli()
+  if c then return c end
+  local slot = trouverItem("minecraft:crafting_table")
+  if not slot then return nil, "il me faut un etabli (crafting table)" end
+  turtle.select(slot)
+  if turtle.getEquippedLeft and turtle.getEquippedLeft() == nil then
+    turtle.equipLeft()
+  elseif turtle.getEquippedRight and turtle.getEquippedRight() == nil then
+    turtle.equipRight()
+  else
+    turtle.select(1)
+    return nil, "aucun cote libre pour equiper l'etabli"
+  end
+  turtle.select(1)
+  for _ = 1, 10 do
+    c = coteEtabli()
+    if c then return c end
+    sleep(0.1)
+  end
+  return nil, "l'etabli ne repond pas"
+end
+
+-- Reprend ce qu'il y a dans le coffre a cuire (devant), sans remplir
+-- les `reserve` dernieres cases libres.
+local function viderTampon(reserve)
+  orienter(1)
+  turtle.select(1)
+  while slotsLibres() > (reserve or 0) and turtle.suck() do end
+end
+
+-- Fabrique m fours. Pour fabriquer, l'inventaire ne doit contenir QUE la
+-- recette : tout le reste attend dans le coffre a cuire, puis revient.
+local function fabriquerFours(m)
+  local cote, err = assurerEtabli()
+  if not cote then journal("Atelier : " .. err); return false end
+  orienter(1)
+  local reste = 8 * m
+  for slot = 1, 16 do
+    local d = turtle.getItemDetail(slot)
+    if d then
+      local garder = 0
+      if d.name == COBBLE then garder = math.min(reste, d.count); reste = reste - garder end
+      if d.count > garder then
+        turtle.select(slot)
+        turtle.drop(d.count - garder)
+        if turtle.getItemCount(slot) > garder then
+          journal("Atelier : coffre a cuire plein, fabrication remise")
+          viderTampon(0)
+          return false
+        end
+      end
+    end
+  end
+  -- toute la cobblestone en case 16, puis 8 cases de m
+  for slot = 1, 15 do
+    if turtle.getItemCount(slot) > 0 then turtle.select(slot); turtle.transferTo(16) end
+  end
+  turtle.select(16)
+  for _, g in ipairs(GRILLE_FOUR) do turtle.transferTo(g, m) end
+  local ok, raison = peripheral.call(cote, "craft", m)
+  turtle.select(1)
+  viderTampon(0)
+  if ok then journal(("%d four(s) fabrique(s)"):format(m))
+  else journal("Atelier : fabrication refusee (" .. tostring(raison) .. ")") end
+  return ok
+end
+
+-- Passe au-dessus des emplacements, compte les fours deja poses et pose
+-- ceux qui manquent. Met a jour etat.fours (fours contigus depuis x=-2).
+local function placerFours()
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  local n = 0
+  if ok then
+    for i = 1, NB_FOURS do
+      ok, err = allerAxe("x", -1 - i)
+      if not ok then break end
+      local vu, bloc = turtle.inspectDown()
+      if not (vu and bloc.name == FOUR) then
+        local slot = trouverItem(FOUR)
+        if not slot then break end
+        if turtle.detectDown() then turtle.digDown() end
+        turtle.select(slot)
+        local pose = turtle.placeDown()
+        turtle.select(1)
+        if not pose then break end
+        journal(("Four %d pose"):format(i))
+      end
+      n = i
+    end
+  end
+  etat.fours = n
+  return finSortie(ok, err)
+end
+
+-- Fabrique et pose les fours qui manquent, si la cobblestone suffit.
+local function construireAtelier()
+  if etat.fours == nil then placerFours() end   -- recensement
+  if etat.fours >= NB_FOURS then return end
+  local manque = NB_FOURS - etat.fours - compterInventaire(estNom(FOUR))
+  local m = math.min(manque, math.floor(compterInventaire(estNom(COBBLE)) / 8), 8)
+  if m > 0 then fabriquerFours(m) end
+  if compterInventaire(estNom(FOUR)) > 0 then placerFours() end
+end
+
+-- Pose dans le four du dessous ce qui se cuit, en suivant ce qu'il cuit deja.
+-- `part` : au plus ce nombre par four, pour repartir le travail.
+local function remplirFour(part)
+  local ok, contenu = pcall(peripheral.call, "bottom", "list")
+  local entree = ok and type(contenu) == "table" and contenu[1] or nil
+  local place = math.min(64 - (entree and entree.count or 0), part)
+  local nom = entree and entree.name
+  for slot = 1, 16 do
+    if place <= 0 then break end
+    local d = turtle.getItemDetail(slot)
+    if d and estACuire(d.name) and (nom == nil or d.name == nom) then
+      turtle.select(slot)
+      local avant = d.count
+      turtle.dropDown(math.min(place, avant))
+      local pose = avant - turtle.getItemCount(slot)
+      if pose > 0 then place = place - pose; nom = d.name end
+    end
+  end
+  turtle.select(1)
+end
+
+-- Sous le four : recupere les produits, complete le combustible.
+-- Renvoie (encore a cuire ?, manque de combustible ?)
+local function servirFour()
+  while turtle.suckUp() do end
+  local ok, contenu = pcall(peripheral.call, "top", "list")
+  if not ok or type(contenu) ~= "table" then return false, false end
+  local entree, comb = contenu[1], contenu[2]
+  local aCuire = entree and entree.count or 0
+  local couvert = comb and comb.count * (COMBUSTIBLE[comb.name] or 8) or 0
+  local manque = aCuire - couvert
+  for slot = 1, 16 do
+    if manque <= 0 then break end
+    local d = turtle.getItemDetail(slot)
+    if d and COMBUSTIBLE[d.name] and (comb == nil or comb.name == d.name) then
+      local unites = math.min(d.count, math.ceil(manque / COMBUSTIBLE[d.name]))
+      turtle.select(slot)
+      turtle.dropUp(unites)
+      local pose = d.count - turtle.getItemCount(slot)
+      manque = manque - pose * COMBUSTIBLE[d.name]
+      if pose > 0 then comb = comb or { name = d.name } end
+    end
+  end
+  turtle.select(1)
+  return aCuire > 0, manque > 0
+end
+
+-- Une tournee des fours : prend la file du coffre a cuire et du
+-- combustible, remplit les fours par le haut, les sert par le bas.
+-- Renvoie true si la tortue est sortie (elle rapporte alors des produits).
+local function tournee()
+  local n = etat.fours or 0
+  if n == 0 then return false end
+  viderTampon(n + 2)            -- garde de la place pour les produits
+  local aCuire = compterInventaire(estACuire)
+  if aCuire == 0 and not etat.cuisson then return false end
+
+  -- combustible pour ce qu'on apporte (plus un par four, pour ce qui est
+  -- deja dedans), pris dans le coffre carburant. Le reste y retourne.
+  local besoin = math.ceil(aCuire / 8) + n
+    - compterInventaire(function(nm) return COMBUSTIBLE[nm] ~= nil end)
+  if besoin > 0 and inventaire("top") then
+    for slot = 1, 16 do
+      if turtle.getItemCount(slot) == 0 then
+        turtle.select(slot)
+        if turtle.suckUp(math.min(besoin, 64)) then
+          local d = turtle.getItemDetail(slot)
+          if not COMBUSTIBLE[d.name] then turtle.dropUp() end
+        end
+        break
+      end
+    end
+    turtle.select(1)
+  end
+
+  sortieAtelier()
+  local encore, sansCombustible = false, false
+  local ok, err = allerAtelier(1)
+  if ok then
+    for i = 1, n do                     -- au-dessus : entrees
+      ok, err = allerAxe("x", -1 - i)
+      if not ok then break end
+      local vu, bloc = turtle.inspectDown()
+      if not (vu and bloc.name == FOUR) then
+        journal(("Four %d disparu, il sera refait"):format(i))
+        etat.fours = i - 1; n = i - 1
+        break
+      end
+      remplirFour(math.ceil(aCuire / n))
+    end
+  end
+  if ok then ok, err = allerAxe("x", -1) end
+  if ok then ok, err = allerAxe("y", -1) end    -- creuse le tunnel au besoin
+  if ok then
+    for i = 1, n do                     -- en dessous : produits et combustible
+      ok, err = allerAxe("x", -1 - i)
+      if not ok then break end
+      local reste, manque = servirFour()
+      encore = encore or reste
+      sansCombustible = sansCombustible or manque
+    end
+  end
+  finSortie(ok, err)
+  -- vraiment a court seulement si le coffre du haut n'a plus de charbon
+  if sansCombustible and (compterDans("top", function(nm) return COMBUSTIBLE[nm] ~= nil end) or 0) > 0 then
+    sansCombustible = false
+  end
+  etat.cuisson = encore
+  etat.sansCombustible = sansCombustible
+  sauver()
+  if sansCombustible then journal("Fours : plus de charbon dans le coffre du haut") end
+  return true
+end
+
+-- Passage a la base : depot, puis atelier s'il existe.
+local function passageBase()
+  deposer()
+  if not atelierActif() then return end
+  if not carburantIllimite() and turtle.getFuelLevel() < 100 then
+    refaireLePleinInventaire(100)
+    if turtle.getFuelLevel() < 100 then refaireLePleinBase(100) end
+  end
+  construireAtelier()
+  if tournee() then deposer() end
+end
+
 local function voyageALaBase()
   etat.mode = "retour"
   sauver()
   journal("Retour a la base")
   local ok, err = allerA(0, 0, 0)
   if not ok then return false, err end
-  deposer()
+  passageBase()
   local prochaine = math.min(etat.etape + 1, nbEtapes())
   local x, y, z = etapeVersPosition(prochaine)
   local besoin = 2 * (math.abs(x) + math.abs(y) + math.abs(z)) + MARGE_CARBURANT
@@ -524,7 +970,7 @@ local function terminer(message)
   journal(message)
   local ok, err = allerA(0, 0, 0)
   if ok then
-    deposer()
+    passageBase()
     orienter(0)
     fs.delete(FICHIER_ETAT)
     print("Chantier termine. Etat efface.")
@@ -535,6 +981,14 @@ local function terminer(message)
 end
 
 local function miner()
+  if etat.mode == "atelier" then
+    -- arret pendant une sortie dans l'atelier : on rentre, puis on refait
+    -- un passage complet a la base
+    local ok, err = rentrerAtelier()
+    if not ok then print("Bloquee dans l'atelier : " .. err) return end
+    etat.mode = "retour"
+    sauver()
+  end
   if etat.mode == "retour" then
     local ok, err = voyageALaBase()
     if not ok then return terminer("Retour impossible : " .. err) end
@@ -601,19 +1055,79 @@ if args[1] == "annuler" then
   return
 end
 
+-- pionniere atelier : fabrique et pose les fours, puis cuit tout ce qui
+-- attend dans le coffre a cuire et rentre les produits, jusqu'a la fin.
+local function bouclerAtelier()
+  if etat.mode == "atelier" then
+    local ok, err = rentrerAtelier()
+    if not ok then print("Bloquee dans l'atelier : " .. err) return end
+    etat.mode = "base"
+    sauver()
+  end
+  for _ = 1, 240 do
+    passageBase()
+    if (etat.fours or 0) == 0 then
+      print(("Pas de four. Il me faut un etabli et %d cobblestone par four.")
+        :format(8))
+      break
+    end
+    orienter(1)
+    local enAttente = compterDans("front", estACuire) or 0
+    if not etat.cuisson and enAttente == 0 then
+      print("Tout est cuit : produits dans le coffre de depot,")
+      print("charbon de bois dans le coffre du haut.")
+      break
+    end
+    if etat.sansCombustible then
+      print("Les fours manquent de charbon : mets-en dans le")
+      print("coffre du haut, puis relance « pionniere atelier ».")
+      break
+    end
+    journal(("Cuisson en cours (%d en attente), prochain passage dans %d s")
+      :format(enAttente, ATTENTE_ATELIER))
+    sleep(ATTENTE_ATELIER)
+  end
+  orienter(0)
+  fs.delete(FICHIER_ETAT)
+end
+
 if args[1] == "reprendre" then
   etat = charger()
   if not etat then print("Aucun chantier en cours.") return end
   verifierMouvementInterrompu()
+  if etat.type == "atelier" then
+    journal("Reprise de l'atelier")
+    bouclerAtelier()
+    return
+  end
   journal(("Reprise a l'etape %d / %d"):format(etat.etape, nbEtapes()))
   miner()
+  return
+end
+
+if args[1] == "atelier" then
+  if charger() then
+    print("Un chantier est deja en cours : l'atelier tourne a")
+    print("chaque retour a la base. Sinon « pionniere annuler ».")
+    return
+  end
+  etat = { x = 0, y = 0, z = 0, dir = 0, type = "atelier", mode = "base" }
+  sauver()
+  installerStartup()
+  orienter(1)
+  if not inventaire("front") then
+    print("Pose un coffre a DROITE de la tortue (le coffre a cuire).")
+    fs.delete(FICHIER_ETAT)
+    return
+  end
+  bouclerAtelier()
   return
 end
 
 local largeur, longueur, profondeur = tonumber(args[1]), tonumber(args[2]), tonumber(args[3])
 if not (largeur and longueur and profondeur) or largeur < 1 or longueur < 1 or profondeur < 1 then
   print("Usage : pionniere <largeur> <longueur> <profondeur>")
-  print("        pionniere reprendre | annuler")
+  print("        pionniere reprendre | annuler | atelier")
   return
 end
 if not aUnePioche() then

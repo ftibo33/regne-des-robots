@@ -1,0 +1,159 @@
+-- Tests de la brique 2 (atelier) dans le simulateur.
+-- Lancer depuis la racine du depot : lua tests/test_atelier.lua
+package.path = "tests/?.lua;" .. package.path
+local sim = require("simulateur")
+local PROG = "tortues/pionniere.lua"
+local echecs = 0
+
+local function verifier(cond, msg)
+  if cond then print("  ok   " .. msg) else print("  ECHEC " .. msg); echecs = echecs + 1 end
+end
+
+local function compte(inv, nom)
+  local n = 0
+  for _, it in pairs(inv) do if it.name == nom then n = n + it.count end end
+  return n
+end
+
+-- Base : depot derriere, carburant dessus, coffre a cuire a droite.
+local function base(opts)
+  opts = opts or {}
+  local S = sim.nouveau({ fuel = opts.fuel or 3000 })
+  S.depot = S.coffre(0, 0, -1)
+  S.carbu = S.coffre(0, 1, 0)
+  if opts.tampon ~= false then S.tampon = S.coffre(1, 0, 0) end
+  S.carbu.inv[1] = { name = "minecraft:coal", count = opts.charbon or 32 }
+  for _, it in ipairs(opts.kit or {}) do S.ajouter(it[1], it[2]) end
+  return S
+end
+
+local function tout(S, nom)
+  local n = compte(S.t.inv, nom)
+  for _, b in pairs(S.blocs) do if b and b.inv then n = n + compte(b.inv, nom) end end
+  return n
+end
+
+local totalCoupures = 0
+local function lancerJusquauBout(S, args, coupures)
+  local ok, err = sim.lancer(S, PROG, table.unpack(args))
+  local n = 0
+  while not ok and err == "REDEMARRAGE_SIMULE" do
+    n = n + 1
+    totalCoupures = totalCoupures + 1
+    if coupures and #coupures > 0 then S.limiteActions = S.actions + table.remove(coupures, 1) end
+    ok, err = sim.lancer(S, PROG, "reprendre")
+  end
+  return ok, err, n
+end
+
+local KIT = {
+  { "trashcans:item_trash_can", 1 }, { "minecraft:bucket", 1 },
+  { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 },
+  { "minecraft:sand", 64 }, { "minecraft:sand", 64 }, { "minecraft:oak_log", 32 },
+}
+
+print("1. pionniere atelier avec le kit")
+do
+  local S = base({ kit = KIT })
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  local fours = 0
+  for i = 2, 5 do
+    local b = S.bloc(-i, 0, 0)
+    if b and b.name == "minecraft:furnace" then fours = fours + 1 end
+  end
+  verifier(fours == 4, "4 fours poses a gauche (" .. fours .. ")")
+  verifier(S.t.gauche == "minecraft:crafting_table", "etabli equipe a gauche")
+  -- 128 du kit + le sable creuse sous la poubelle et dans le tunnel
+  verifier(compte(S.depot.inv, "minecraft:glass") >= 128, "au moins 128 verres au depot (" .. compte(S.depot.inv, "minecraft:glass") .. ")")
+  verifier(compte(S.depot.inv, "minecraft:oak_log") == 16, "16 buches gardees au depot")
+  verifier(compte(S.carbu.inv, "minecraft:charcoal") == 16, "16 charbons de bois au coffre du haut (" .. compte(S.carbu.inv, "minecraft:charcoal") .. ")")
+  verifier(compte(S.t.inv, "minecraft:bucket") == 1, "le seau est revenu dans la tortue")
+  verifier(tout(S, "minecraft:sand") == 0, "plus de sable nulle part")
+  verifier(not S.casse, "aucun coffre, four ou poubelle casse")
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "de retour a la base")
+  verifier(not S.fs.exists("etat_pionniere"), "etat efface")
+  print(("     duree simulee %.0f s, charbon restant %d"):format(S.temps, compte(S.carbu.inv, "minecraft:coal")))
+end
+
+print("2. pas assez de cobblestone")
+do
+  local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 5 } } })
+  local ok = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "s'arrete proprement")
+  verifier(S.sortie[#S.sortie]:find("cobblestone") ~= nil, "explique le manque : " .. S.sortie[#S.sortie])
+end
+
+print("3. carriere avec atelier : fours faits au premier retour, fer cuit")
+do
+  local S = base({ kit = { { "trashcans:item_trash_can", 1 }, { "minecraft:bucket", 1 },
+    { "minecraft:crafting_table", 1 } }, charbon = 64 })
+  local ok, err = sim.lancer(S, PROG, "6", "6", "12")
+  verifier(ok, "carriere terminee " .. tostring(err))
+  local fours = 0
+  for i = 2, 5 do local b = S.bloc(-i, 0, 0); if b and b.name == "minecraft:furnace" then fours = fours + 1 end end
+  verifier(fours == 4, "4 fours poses (" .. fours .. ")")
+  local brut = tout(S, "minecraft:raw_iron")
+  verifier(brut > 0, ("fer brut trouve : %d"):format(brut))
+  local ok2 = sim.lancer(S, PROG, "atelier")
+  verifier(ok2, "puis pionniere atelier finit la cuisson")
+  verifier(tout(S, "minecraft:iron_ingot") == brut and tout(S, "minecraft:raw_iron") == 0,
+    ("lingots de fer : %d / %d"):format(tout(S, "minecraft:iron_ingot"), brut))
+  verifier(tout(S, "minecraft:furnace") == 0 and S.bloc(-6, 0, 0) == nil, "pas de four en trop")
+  verifier(not S.casse, "aucun coffre, four ou poubelle casse")
+  verifier(S.depot.inv and compte(S.depot.inv, "minecraft:sand") <= 256, "sable stocke <= plafond")
+  verifier(compte(S.tampon.inv, "minecraft:sand") + compte(S.depot.inv, "minecraft:sand") <= 256,
+    ("sable stocke au total : %d"):format(compte(S.tampon.inv, "minecraft:sand") + compte(S.depot.inv, "minecraft:sand")))
+  print(("     au sol : %d, poubelle : %d, duree %.0f s"):format(S.auSol or 0, S.poubelle or 0, S.temps))
+end
+
+print("4. sans coffre a cuire : comportement de la brique 1")
+do
+  local S = base({ tampon = false, kit = { { "minecraft:crafting_table", 1 } } })
+  local ok, err = sim.lancer(S, PROG, "4", "4", "6")
+  verifier(ok, "carriere terminee " .. tostring(err))
+  verifier(S.bloc(-2, 0, 0) == nil, "aucun four pose")
+  verifier(S.t.gauche == nil, "etabli pas equipe")
+  verifier(compte(S.depot.inv, "minecraft:sand") > 0, "le sable va au depot")
+end
+
+print("5. redemarrages au hasard pendant l'atelier et la carriere")
+math.randomseed(42)
+for essai = 1, 40 do
+  local kit = { { "trashcans:item_trash_can", 1 }, { "minecraft:bucket", 1 },
+    { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 }, { "minecraft:sand", 64 } }
+  local S = base({ kit = kit, charbon = 64 })
+  local args = (essai % 2 == 0) and { "atelier" } or { "5", "5", "9" }
+  S.limiteActions = math.random(20, 900)
+  local coupures = { math.random(20, 600), math.random(20, 600) }
+  local ok, err, n = lancerJusquauBout(S, args, coupures)
+  local fours = 0
+  for i = 2, 5 do local b = S.bloc(-i, 0, 0); if b and b.name == "minecraft:furnace" then fours = fours + 1 end end
+  local bien = ok and not S.casse and S.t.x == 0 and S.t.y == 0 and S.t.z == 0
+    and fours == 4 and tout(S, "minecraft:bucket") >= 1 and tout(S, "minecraft:crafting_table") == 0
+    and S.t.gauche == "minecraft:crafting_table"
+  if not bien then
+    print(("  ECHEC essai %d (%s, %d coupures) ok=%s err=%s casse=%s pos=%d,%d,%d fours=%d"):format(
+      essai, args[1], n, tostring(ok), tostring(err), tostring(S.casse), S.t.x, S.t.y, S.t.z, fours))
+    for _, l in ipairs(S.journal) do print("     " .. l) end
+    for i = math.max(1, #S.sortie - 8), #S.sortie do print("     > " .. S.sortie[i]) end
+    echecs = echecs + 1
+  end
+end
+print(("  40 essais faits, %d redemarrages simules"):format(totalCoupures))
+
+print("6. plafond de sable (fours sans charbon : rien ne cuit)")
+do
+  local S = base({ kit = { { "trashcans:item_trash_can", 1 }, { "minecraft:bucket", 1 },
+    { "minecraft:crafting_table", 1 } }, charbon = 0, fuel = 20000 })
+  S.carbu.inv[1] = nil
+  local ok, err = sim.lancer(S, PROG, "10", "10", "6")
+  verifier(ok, "carriere terminee " .. tostring(err))
+  local stocke = compte(S.tampon.inv, "minecraft:sand") + compte(S.depot.inv, "minecraft:sand")
+  local dansFours = tout(S, "minecraft:sand") - stocke - compte(S.t.inv, "minecraft:sand")
+  verifier(stocke <= 256 and stocke + dansFours < 400, ("sable stocke : %d (plafond 256), %d dans les fours, le reste a la poubelle"):format(stocke, dansFours))
+  verifier(not S.casse, "aucun coffre, four ou poubelle casse")
+end
+
+print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
+os.exit(echecs == 0 and 0 or 1)

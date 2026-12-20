@@ -1,0 +1,477 @@
+-- Simulateur minimal de tortue CC:Tweaked pour tester les programmes hors
+-- du jeu (lua5.4). Il imite le monde (blocs, coffres, fours, poubelle),
+-- l'API turtle, peripheral, fs, textutils et sleep.
+--
+-- Usage : lua tests/test_atelier.lua   (voir ce fichier)
+-- Limites : pas de gravite, pas de liquides, recettes : four seulement.
+local M = {}
+
+local CUISSON = {
+  ["minecraft:raw_iron"] = "minecraft:iron_ingot",
+  ["minecraft:raw_gold"] = "minecraft:gold_ingot",
+  ["minecraft:sand"] = "minecraft:glass",
+  ["minecraft:red_sand"] = "minecraft:glass",
+  ["minecraft:oak_log"] = "minecraft:charcoal",
+  ["minecraft:birch_log"] = "minecraft:charcoal",
+}
+local VALEUR_FOUR = { ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
+  ["minecraft:coal_block"] = 80, ["minecraft:oak_log"] = 1.5, ["minecraft:lava_bucket"] = 100 }
+local VALEUR_TORTUE = { ["minecraft:coal"] = 80, ["minecraft:charcoal"] = 80,
+  ["minecraft:coal_block"] = 800, ["minecraft:oak_log"] = 15, ["minecraft:lava_bucket"] = 1000 }
+local DROP = {
+  ["minecraft:stone"] = "minecraft:cobblestone", ["minecraft:grass_block"] = "minecraft:dirt",
+  ["minecraft:iron_ore"] = "minecraft:raw_iron", ["minecraft:coal_ore"] = "minecraft:coal",
+  ["minecraft:gold_ore"] = "minecraft:raw_gold",
+}
+local PILE = { ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1 }
+local function pile(nom)
+  if nom:find("trash_can") or nom:find("pickaxe") then return 1 end
+  return PILE[nom] or 64
+end
+M.CUISSON = CUISSON
+
+local function cle(x, y, z) return x .. "," .. y .. "," .. z end
+local DX = { [0] = 0, 1, 0, -1 }
+local DZ = { [0] = 1, 0, -1, 0 }
+
+function M.nouveau(opts)
+  opts = opts or {}
+  local S = { blocs = {}, temps = 0, actions = 0, journal = {}, sortie = {},
+    limiteActions = nil, dossier = opts.dossier or os.tmpname() .. "_d" }
+  os.execute("rm -rf " .. S.dossier .. " && mkdir -p " .. S.dossier)
+  local T = { x = 0, y = 0, z = 0, dir = 0, inv = {}, sel = 1, fuel = opts.fuel or 2000,
+    gauche = nil, droite = "minecraft:diamond_pickaxe" }
+  S.t = T
+
+  -- Monde : sable jusqu'a -4, pierre jusqu'a -40, bedrock en -41
+  function S.bloc(x, y, z)
+    local b = S.blocs[cle(x, y, z)]
+    if b ~= nil then return b or nil end
+    if y >= 0 then return nil end
+    if y >= -4 then return { name = "minecraft:sand" } end
+    if y <= -41 then return { name = "minecraft:bedrock" } end
+    local h = (x * 7349 + y * 1931 + z * 3571) % 97
+    if h == 0 then return { name = "minecraft:iron_ore" } end
+    if h == 1 then return { name = "minecraft:coal_ore" } end
+    return { name = "minecraft:stone" }
+  end
+  function S.poser(x, y, z, b) S.blocs[cle(x, y, z)] = b or false end
+  function S.coffre(x, y, z, taille)
+    S.poser(x, y, z, { name = "minecraft:chest", inv = {}, taille = taille or 27 })
+    return S.bloc(x, y, z)
+  end
+
+  local function tic(dt)
+    S.actions = S.actions + 1
+    if S.limiteActions and S.actions >= S.limiteActions then
+      S.limiteActions = nil
+      error("REDEMARRAGE_SIMULE", 0)
+    end
+    S.avancerTemps(dt or 0.4)
+  end
+
+  -- Fours : un item toutes les 10 s s'il y a du combustible
+  function S.avancerTemps(dt)
+    S.temps = S.temps + dt
+    for _, b in pairs(S.blocs) do
+      if b and b.name == "minecraft:furnace" then
+        b.prog = (b.prog or 0) + dt
+        while b.prog >= 10 do
+          b.prog = b.prog - 10
+          local e = b.inv[1]
+          if not e then b.prog = 0 break end
+          local prod = CUISSON[e.name]
+          local o = b.inv[3]
+          if not prod or (o and (o.name ~= prod or o.count >= 64)) then b.prog = 0 break end
+          if (b.brule or 0) <= 0 then
+            local c = b.inv[2]
+            if not c then b.prog = 0 break end
+            b.brule = VALEUR_FOUR[c.name] or 0
+            c.count = c.count - 1
+            if c.count == 0 then
+              b.inv[2] = (c.name == "minecraft:lava_bucket") and { name = "minecraft:bucket", count = 1 } or nil
+            end
+          end
+          b.brule = b.brule - 1
+          e.count = e.count - 1
+          if e.count == 0 then b.inv[1] = nil end
+          if o then o.count = o.count + 1 else b.inv[3] = { name = prod, count = 1 } end
+        end
+      end
+    end
+  end
+
+  local function devant(sens)
+    if sens == "haut" then return T.x, T.y + 1, T.z end
+    if sens == "bas" then return T.x, T.y - 1, T.z end
+    return T.x + DX[T.dir], T.y, T.z + DZ[T.dir]
+  end
+
+  -- Inventaire de la tortue
+  local function ajouter(nom, n)
+    for s = 1, 16 do
+      local it = T.inv[s]
+      if it and it.name == nom and it.count < pile(nom) then
+        local k = math.min(n, pile(nom) - it.count); it.count = it.count + k; n = n - k
+      end
+      if n == 0 then return 0 end
+    end
+    local ordre = { T.sel }
+    for s = 1, 16 do if s ~= T.sel then ordre[#ordre + 1] = s end end
+    for _, s in ipairs(ordre) do
+      if not T.inv[s] then
+        local k = math.min(n, pile(nom)); T.inv[s] = { name = nom, count = k }; n = n - k
+      end
+      if n == 0 then return 0 end
+    end
+    return n
+  end
+  S.ajouter = ajouter
+  local function retirer(s, n)
+    local it = T.inv[s]; it.count = it.count - n
+    if it.count <= 0 then T.inv[s] = nil end
+  end
+
+  -- Faces d'inventaire : comportement des cotes d'un four (vanilla)
+  local function inserer(b, face, nom, n)
+    if b.name:find("trash_can") then return n end
+    if b.name == "minecraft:furnace" then
+      local slot
+      if face == "haut" then slot = 1
+      elseif VALEUR_FOUR[nom] then slot = 2
+      else return 0 end
+      local it = b.inv[slot]
+      if it and it.name ~= nom then return 0 end
+      local k = math.min(n, pile(nom) - (it and it.count or 0))
+      if k <= 0 then return 0 end
+      if it then it.count = it.count + k else b.inv[slot] = { name = nom, count = k } end
+      return k
+    end
+    if b.inv then
+      local reste = n
+      for s = 1, b.taille do
+        local it = b.inv[s]
+        if it and it.name == nom and it.count < pile(nom) then
+          local k = math.min(reste, pile(nom) - it.count); it.count = it.count + k; reste = reste - k
+        end
+      end
+      for s = 1, b.taille do
+        if reste == 0 then break end
+        if not b.inv[s] then
+          local k = math.min(reste, pile(nom)); b.inv[s] = { name = nom, count = k }; reste = reste - k
+        end
+      end
+      return n - reste
+    end
+    return 0
+  end
+  local function extraire(b, face, n)
+    if b.name == "minecraft:furnace" then
+      local slots = face == "bas" and { 3, 2 } or { 1 }
+      for _, s in ipairs(slots) do
+        local it = b.inv[s]
+        if it and (s ~= 2 or it.name == "minecraft:bucket") then
+          local k = math.min(n, it.count)
+          local nom = it.name
+          it.count = it.count - k
+          if it.count == 0 then b.inv[s] = nil end
+          return nom, k
+        end
+      end
+      return nil
+    end
+    if b.inv then
+      local nom, pris = nil, 0
+      for s = 1, b.taille do
+        local it = b.inv[s]
+        if it and (nom == nil or it.name == nom) then
+          nom = it.name
+          local k = math.min(n - pris, it.count)
+          it.count = it.count - k; pris = pris + k
+          if it.count == 0 then b.inv[s] = nil end
+          if pris >= n then break end
+        end
+      end
+      return nom, pris
+    end
+    return nil
+  end
+
+  local turtle = {}
+  local function bouger(sens, dx, dy, dz)
+    return function()
+      tic()
+      if T.fuel <= 0 then return false, "Out of fuel" end
+      local x, y, z
+      if sens == "avant" then x, y, z = T.x + DX[T.dir], T.y, T.z + DZ[T.dir]
+      else x, y, z = T.x + dx, T.y + dy, T.z + dz end
+      if S.bloc(x, y, z) then return false, "Movement obstructed" end
+      T.x, T.y, T.z = x, y, z
+      T.fuel = T.fuel - 1
+      return true
+    end
+  end
+  turtle.forward = bouger("avant")
+  turtle.up = bouger("haut", 0, 1, 0)
+  turtle.down = bouger("bas", 0, -1, 0)
+  turtle.turnLeft = function() tic(); T.dir = (T.dir + 3) % 4; return true end
+  turtle.turnRight = function() tic(); T.dir = (T.dir + 1) % 4; return true end
+  for _, sens in ipairs({ "avant", "haut", "bas" }) do
+    local suf = ({ avant = "", haut = "Up", bas = "Down" })[sens]
+    turtle["detect" .. suf] = function() tic(0.05); return S.bloc(devant(sens)) ~= nil end
+    turtle["inspect" .. suf] = function()
+      tic(0.05)
+      local b = S.bloc(devant(sens))
+      if not b then return false, "No block to inspect" end
+      return true, { name = b.name, state = {} }
+    end
+    turtle["dig" .. suf] = function()
+      tic()
+      local x, y, z = devant(sens)
+      local b = S.bloc(x, y, z)
+      if not b then return false, "Nothing to dig here" end
+      if b.name == "minecraft:bedrock" then return false, "Cannot break unbreakable block" end
+      if not (T.gauche == "minecraft:diamond_pickaxe" or T.droite == "minecraft:diamond_pickaxe") then
+        return false, "No tool to dig with"
+      end
+      S.poser(x, y, z, nil)
+      local nom = DROP[b.name] or b.name
+      if b.inv then for _, it in pairs(b.inv) do ajouter(it.name, it.count) end end
+      ajouter(nom, 1)
+      if b.name == "minecraft:chest" or b.name == "minecraft:furnace" or b.name:find("trash") then
+        S.casse = (S.casse or 0) + 1
+        S.journal[#S.journal + 1] = "BLOC PROTEGE CASSE : " .. b.name .. " en " .. cle(x, y, z)
+      end
+      return true
+    end
+    turtle["place" .. suf] = function()
+      tic()
+      local x, y, z = devant(sens)
+      local it = T.inv[T.sel]
+      if not it then return false, "No items to place" end
+      local b = S.bloc(x, y, z)
+      if it.name == "minecraft:bucket" then return false end
+      if b then return false, "Cannot place block here" end
+      local nb = { name = it.name }
+      if it.name == "minecraft:furnace" then nb.inv = {} end
+      S.poser(x, y, z, nb)
+      retirer(T.sel, 1)
+      return true
+    end
+    turtle["attack" .. suf] = function() tic(0.05); return false end
+    turtle["drop" .. suf] = function(n)
+      tic(0.05)
+      local it = T.inv[T.sel]
+      if not it then return false, "No items to drop" end
+      n = math.min(n or it.count, it.count)
+      local b = S.bloc(devant(sens))
+      local face = ({ avant = "cote", haut = "bas", bas = "haut" })[sens]
+      if not b then
+        S.auSol = (S.auSol or 0) + n
+        retirer(T.sel, n)
+        return true
+      end
+      if not (b.inv or b.name:find("trash_can")) then
+        S.auSol = (S.auSol or 0) + n; retirer(T.sel, n); return true
+      end
+      local nom = it.name
+      local k = inserer(b, face, nom, n)
+      if b.name:find("trash_can") then k = n; S.poubelle = (S.poubelle or 0) + n end
+      if k == 0 then return false, "No space for items" end
+      retirer(T.sel, k)
+      return true
+    end
+    turtle["suck" .. suf] = function(n)
+      tic(0.05)
+      n = n or 64
+      local b = S.bloc(devant(sens))
+      if not b or not (b.inv) then return false, "No items to take" end
+      local face = ({ avant = "cote", haut = "bas", bas = "haut" })[sens]
+      -- verifie la place avant d'extraire
+      local libre = false
+      for s = 1, 16 do if not T.inv[s] then libre = true end end
+      if not libre then return false, "No space for items" end
+      local nom, k = extraire(b, face, n)
+      if not nom or k == 0 then return false, "No items to take" end
+      local reste = ajouter(nom, k)
+      if reste > 0 then inserer(b, face, nom, reste) end
+      return true
+    end
+  end
+  turtle.select = function(s) T.sel = s; return true end
+  turtle.getSelectedSlot = function() return T.sel end
+  turtle.getItemCount = function(s) s = s or T.sel; return T.inv[s] and T.inv[s].count or 0 end
+  turtle.getItemSpace = function(s)
+    s = s or T.sel; local it = T.inv[s]
+    return it and (pile(it.name) - it.count) or 64
+  end
+  turtle.getItemDetail = function(s)
+    s = s or T.sel; local it = T.inv[s]
+    return it and { name = it.name, count = it.count } or nil
+  end
+  turtle.compareTo = function(s)
+    local a, b = T.inv[T.sel], T.inv[s]
+    return a ~= nil and b ~= nil and a.name == b.name
+  end
+  turtle.transferTo = function(s, n)
+    tic(0.05)
+    local a = T.inv[T.sel]
+    if not a then return false end
+    n = math.min(n or a.count, a.count)
+    local b = T.inv[s]
+    if b and b.name ~= a.name then return false end
+    local k = math.min(n, pile(a.name) - (b and b.count or 0))
+    if k <= 0 then return false end
+    if b then b.count = b.count + k else T.inv[s] = { name = a.name, count = k } end
+    retirer(T.sel, k)
+    return true
+  end
+  turtle.getFuelLevel = function() return T.fuel end
+  turtle.getFuelLimit = function() return 20000 end
+  turtle.refuel = function(n)
+    local it = T.inv[T.sel]
+    if not it or not VALEUR_TORTUE[it.name] then return false, "Items not combustible" end
+    if n == 0 then return true end
+    n = math.min(n or it.count, it.count)
+    T.fuel = T.fuel + n * VALEUR_TORTUE[it.name]
+    local nom = it.name
+    retirer(T.sel, n)
+    if nom == "minecraft:lava_bucket" then ajouter("minecraft:bucket", n) end
+    return true
+  end
+  local function equiper(cote)
+    return function()
+      tic()
+      local it = T.inv[T.sel]
+      local ancien = T[cote]
+      if it then
+        if it.name ~= "minecraft:crafting_table" and it.name ~= "minecraft:diamond_pickaxe" then
+          return false, "Not a valid upgrade"
+        end
+        T[cote] = it.name; retirer(T.sel, 1)
+      else T[cote] = nil end
+      if ancien then ajouter(ancien, 1) end
+      return true
+    end
+  end
+  turtle.equipLeft = equiper("gauche")
+  turtle.equipRight = equiper("droite")
+  turtle.getEquippedLeft = function() return T.gauche and { name = T.gauche, count = 1 } or nil end
+  turtle.getEquippedRight = function() return T.droite and { name = T.droite, count = 1 } or nil end
+  S.turtle = turtle
+
+  -- Etabli : recette du four seulement (8 cobblestone autour du centre)
+  local function craft(limite)
+    limite = limite or 64
+    local grille = { [1] = 1, [2] = 1, [3] = 1, [5] = 1, [7] = 1, [9] = 1, [10] = 1, [11] = 1 }
+    local m = 64
+    for s = 1, 16 do
+      local it = T.inv[s]
+      if grille[s] then
+        if not it or it.name ~= "minecraft:cobblestone" then return false, "No matching recipes" end
+        m = math.min(m, it.count)
+      elseif it then return false, "No matching recipes" end
+    end
+    m = math.min(m, limite)
+    for s in pairs(grille) do retirer(s, m) end
+    ajouter("minecraft:furnace", m)
+    return true
+  end
+
+  -- peripheral
+  local peripheral = {}
+  local function blocCote(cote)
+    if cote == "top" then return S.bloc(T.x, T.y + 1, T.z) end
+    if cote == "bottom" then return S.bloc(T.x, T.y - 1, T.z) end
+    local rel = ({ front = 0, right = 1, back = 2, left = 3 })[cote]
+    if not rel then return nil end
+    local d = (T.dir + rel) % 4
+    return S.bloc(T.x + DX[d], T.y, T.z + DZ[d])
+  end
+  local function periph(cote)
+    if cote == "left" and T.gauche == "minecraft:crafting_table" then return { types = { "workbench" }, craft = craft } end
+    if cote == "right" and T.droite == "minecraft:crafting_table" then return { types = { "workbench" }, craft = craft } end
+    if (cote == "left" and T.gauche) or (cote == "right" and T.droite) then return nil end
+    local b = blocCote(cote)
+    if b and b.inv then
+      local taille = b.taille or 3
+      return { types = { b.name, "inventory" },
+        list = function()
+          local r = {}
+          for s = 1, taille do if b.inv[s] then r[s] = { name = b.inv[s].name, count = b.inv[s].count } end end
+          return r
+        end,
+        size = function() return taille end }
+    end
+    return nil
+  end
+  peripheral.getType = function(c) local p = periph(c); if p then return table.unpack(p.types) end end
+  peripheral.hasType = function(c, t)
+    local p = periph(c); if not p then return nil end
+    for _, x in ipairs(p.types) do if x == t then return true end end
+    return false
+  end
+  peripheral.call = function(c, m, ...)
+    tic(0.05)
+    local p = periph(c)
+    if not p or not p[m] then error("No peripheral / method " .. tostring(m) .. " on " .. c) end
+    return p[m](...)
+  end
+  peripheral.wrap = function(c)
+    local p = periph(c); if not p then return nil end
+    local w = {}
+    for k, v in pairs(p) do if type(v) == "function" then w[k] = v end end
+    return w
+  end
+  S.peripheral = peripheral
+
+  -- fs dans un dossier temporaire
+  local fs = {}
+  local function chemin(n) return S.dossier .. "/" .. n:gsub("^/", "") end
+  fs.exists = function(n) local f = io.open(chemin(n), "r"); if f then f:close() return true end return false end
+  fs.delete = function(n) os.remove(chemin(n)) end
+  fs.move = function(a, b) os.rename(chemin(a), chemin(b)) end
+  fs.getName = function(n) return n:match("[^/]+$") end
+  fs.open = function(n, mode)
+    local f = io.open(chemin(n), (mode:gsub("b", "")))
+    if not f then return nil end
+    return { write = function(s) f:write(s) end, readAll = function() return f:read("a") end,
+      close = function() f:close() end }
+  end
+  S.fs = fs
+
+  local function ser(v, ind)
+    ind = ind or ""
+    if type(v) == "table" then
+      local p = {}
+      for k, x in pairs(v) do
+        local kk = type(k) == "string" and ("[%q]"):format(k) or ("[" .. tostring(k) .. "]")
+        p[#p + 1] = ind .. "  " .. kk .. " = " .. ser(x, ind .. "  ")
+      end
+      return "{\n" .. table.concat(p, ",\n") .. "\n" .. ind .. "}"
+    elseif type(v) == "string" then return ("%q"):format(v)
+    else return tostring(v) end
+  end
+  S.textutils = { serialize = ser,
+    unserialize = function(s) local f = load("return " .. s); return f and f() end }
+  return S
+end
+
+-- Lance un programme Lua dans l'environnement simule. Renvoie ok, err.
+function M.lancer(S, fichier, ...)
+  local env = setmetatable({
+    turtle = S.turtle, peripheral = S.peripheral, fs = S.fs, textutils = S.textutils,
+    sleep = function(t) S.avancerTemps(t or 0) end,
+    print = function(...)
+      local p = {}
+      for i = 1, select("#", ...) do p[#p + 1] = tostring(select(i, ...)) end
+      S.sortie[#S.sortie + 1] = table.concat(p, " ")
+      if os.getenv("VERBEUX") then io.write(table.concat(p, " "), "\n") end
+    end,
+    shell = { run = function() end },
+  }, { __index = _G })
+  local f = assert(loadfile(fichier, "t", env))
+  return pcall(f, ...)
+end
+
+return M
