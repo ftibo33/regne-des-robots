@@ -42,7 +42,9 @@
 -- ---------------------------------------------------------------------
 local FICHIER_ETAT = "etat_pionniere"
 local MARGE_CARBURANT = 50      -- reserve gardee en plus du trajet de retour
-local CIBLE_CARBURANT = 5000    -- niveau vise quand on fait le plein a la base
+local CIBLE_CARBURANT = 2000    -- niveau vise quand on fait le plein a la base
+                                -- (25 charbons : le reste va aux fours ; un
+                                -- trajet plus long prend toujours ce qu'il faut)
 -- Charbon laisse aux fours dans le coffre du haut : au-dela de ce qu'il lui
 -- faut vraiment pour son trajet, la tortue n'y touche pas (32 charbons =
 -- 256 items cuits, de quoi refaire du charbon de bois avec ses buches).
@@ -725,8 +727,12 @@ local function refaireLePleinBase(besoin, cibleMax)
   while turtle.getFuelLevel() < cible and slotVide do
     turtle.select(slotVide)
     -- au-dela du strict besoin, elle laisse RESERVE_FOURS charbons aux fours
-    local n = math.min(64, math.ceil((cible - turtle.getFuelLevel()) / 80))
-    if turtle.getFuelLevel() >= besoin then
+    local n
+    if turtle.getFuelLevel() < besoin then
+      -- d'abord juste ce qu'il faut pour le trajet (a 80 par charbon)
+      n = math.min(64, math.max(1, math.ceil((besoin - turtle.getFuelLevel()) / 80)))
+    else
+      n = math.min(64, math.ceil((cible - turtle.getFuelLevel()) / 80))
       local dispo = compterDans("top", estCombustible) or 0
       n = math.min(n, dispo - RESERVE_FOURS)
       if n <= 0 then break end
@@ -1351,9 +1357,18 @@ local function creuserColonne()
       end
     end
   end
+  -- Colonne finie pour de bon ? Oui si le fond n'est plus du sable, ou
+  -- s'il est trop bas pour qu'une prochaine visite l'atteigne (elle ne
+  -- descend que jusqu'a HAUT - DESCENTE_MAX et regarde le bloc dessous).
+  -- Sinon, il reste du sable a portee : elle reviendra.
+  local finie = voisine
+  if ok and not finie then
+    local vu, bloc = turtle.inspectDown()
+    finie = not (vu and estSable(bloc.name)) or etat.y - 1 < HAUT - DESCENTE_MAX - 1
+  end
   local ok2, err2 = allerAxe("y", HAUT)
   if not ok2 then ok, err = false, err2 end
-  return compterInventaire(estSable) - avant, ok, err, voisine
+  return compterInventaire(estSable) - avant, ok, err, finie
 end
 
 -- Rentre a la base depuis n'importe quelle case de la recolte, puis
@@ -1449,10 +1464,10 @@ local function recolterSable(force, oublier)
     if sableDoitRentrer(c[1], c[2]) then break end
     ok, err = voyager(c[1], c[2])
     if not ok then break end
-    local n, voisine
-    n, ok, err, voisine = creuserColonne()
+    local n, finie
+    n, ok, err, finie = creuserColonne()
     trouve = trouve + n
-    if ok and (n == 0 or voisine) then
+    if ok and (n == 0 or finie) then
       sab.vides[c[1] .. "," .. c[2]] = true
       ecrireSabliere(sab)
     end
@@ -1787,8 +1802,8 @@ end
 local function passageBase()
   calibrer()
   deposer()
-  recolterSable()
-  if not atelierActif() then return end
+  -- fours d'abord (ils cuisent pendant qu'elle est partie), sable ensuite
+  if not atelierActif() then recolterSable() return end
   if not carburantIllimite() and turtle.getFuelLevel() < 100 then
     refaireLePleinInventaire(100)
     if turtle.getFuelLevel() < 100 then refaireLePleinBase(100) end
@@ -1805,6 +1820,7 @@ local function passageBase()
     sauver()
     if ok then deposer() end    -- vitres en trop, etc.
   end
+  recolterSable()
 end
 
 local function voyageALaBase()

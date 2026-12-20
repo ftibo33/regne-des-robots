@@ -101,8 +101,11 @@ do
   local S = base({ kit = kit })
   local ok, err = sim.lancer(S, PROG, "central")
   verifier(ok, "termine sans erreur " .. tostring(err))
-  local fin = S.sortie[#S.sortie - 1]
-  verifier(fin:find("3 redstone") ~= nil and fin:find("disquette") ~= nil, "message : " .. fin)
+  local fin = "(absent)"
+  for _, l in ipairs(S.sortie) do
+    if l:find("3 redstone") and l:find("disquette") then fin = l end
+  end
+  verifier(fin ~= "(absent)", "message : " .. fin)
   verifier(S.bloc(0, 0, -2) == nil, "rien de pose")
 end
 
@@ -130,7 +133,9 @@ do
   local S = base({ kit = KIT, programme = false })
   local ok = sim.lancer(S, PROG, "central")
   verifier(ok, "s'arrete proprement")
-  verifier(S.sortie[#S.sortie - 1]:find("maj") ~= nil, "conseille maj : " .. S.sortie[#S.sortie - 1])
+  local conseil = "(absent)"
+  for _, l in ipairs(S.sortie) do if l:find("maj") then conseil = l end end
+  verifier(conseil ~= "(absent)", "conseille maj : " .. conseil)
 end
 
 print("5. carriere puis pionniere central")
