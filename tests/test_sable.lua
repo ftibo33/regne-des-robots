@@ -311,5 +311,27 @@ do
   verifier(dit, "explique qu'elle est perdue")
 end
 
+print("9. tortue laissee dans un autre sens a la base : elle se recale")
+for decalage = 1, 3 do
+  local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } } })
+  S.t.dir = decalage                 -- le jeu dit autre chose que son etat
+  local ok, err = sim.lancer(S, PROG, "sable")
+  verifier(ok and aLaBase(S) and S.t.dir == 0 and stock(S) == 256 and #S.fautes == 0 and not S.casse,
+    ("decalage %d : recolte complete, face a la carriere a la fin %s"):format(decalage, err or (S.fautes[1] or "")))
+  S.t.dir = (S.t.dir + decalage) % 4 -- un virage perdu juste avant la fin
+  local ok2 = sim.lancer(S, PROG, "atelier")
+  local dit = false
+  for _, l in ipairs(S.sortie) do if l:find("Pose un coffre a DROITE") then dit = true end end
+  verifier(ok2 and not dit and S.bloc(-2, 0, 0) ~= nil and S.t.dir == 0 and not S.casse,
+    ("decalage %d : pionniere atelier reconnait la base, pose les fours a gauche"):format(decalage))
+end
+do
+  local S = base({ carriere = true })
+  S.t.dir = 2                        -- laissee face au coffre de depot
+  local ok, err = sim.lancer(S, PROG, "3", "3", "3")
+  verifier(ok and not S.casse and #S.fautes == 0 and S.bloc(0, 0, 1) == nil and S.bloc(1, -1, 2) == nil,
+    "chantier lance de travers : la carriere part quand meme devant la base " .. tostring(err))
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
