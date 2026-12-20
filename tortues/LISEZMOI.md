@@ -1,4 +1,4 @@
-# Tortue pionnière : carrière (brique 1) et atelier de fours (brique 2)
+# Tortue pionnière : carrière (brique 1), atelier de fours (brique 2), récolte de sable (brique 3)
 
 Programme de la tortue : `pionniere.lua` (il crée lui-même `startup.lua`).
 
@@ -73,7 +73,7 @@ Vue de dessus, sur la couche de la tortue (la carrière part vers le haut du sch
 ```
 pionniere 5 5 9
 ```
-= 5 blocs de large (vers la droite), 5 de long (devant), 9 de profondeur (sa propre couche comprise). Commence petit pour le test. Autres commandes : `pionniere reprendre` et `pionniere annuler`.
+= 5 blocs de large (vers la droite), 5 de long (devant), 9 de profondeur (sa propre couche comprise). Commence petit pour le test. Autres commandes : `pionniere reprendre`, `pionniere annuler`, `pionniere atelier` (section 5) et `pionniere sable` (section 6).
 
 ## 4. Ce qu'il faut tester
 
@@ -109,9 +109,40 @@ L'atelier s'active tout seul quand il y a un **coffre à cuire à droite** de la
 6. Redémarre-la (Ctrl+R) pendant qu'elle est sous ou sur les fours : elle doit rentrer à la base et continuer.
 7. Ensuite, une petite carrière (`pionniere 5 5 9`) : le fer brut doit passer par les fours.
 
+## 6. Récolte de sable (brique 3)
+
+Quand le stock de **sable + verre** (coffre de dépôt + coffre à cuire) descend **sous 192**, la tortue part en chercher autour de la base jusqu'à **256** (4 piles), puis le dépose comme d'habitude (il passe ensuite dans les fours s'il y a l'atelier). Elle le fait à chaque passage à la base : entre deux allers-retours de carrière, en fin de chantier, et pendant `pionniere atelier`. Compter le verre évite qu'elle transforme toute la plage en verre.
+
+Comment elle s'y prend :
+
+1. Elle sort **par l'avant** de la base et monte d'un cran : elle voyage sur la couche **juste au-dessus des coffres** (y = 1). Ce qui gêne sur cette couche (tronc d'arbre, butte) est creusé : les bûches sont gardées, la terre va à la poubelle.
+2. Elle visite les colonnes **en spirale** autour de la base, les plus proches d'abord, jusqu'à **12 blocs** de distance.
+3. Dans chaque colonne, elle descend dans l'air ou l'herbe haute jusqu'au sol (3 blocs au plus). Si le sol est du **sable**, elle en creuse **3 blocs au plus**, puis remonte. Sinon (herbe, terre, feuilles, tronc), elle passe à la suivante.
+4. **Jamais dans la base** : ni sous les coffres, la poubelle, les fours ou le passage, avec une case de marge tout autour (de 6 cases à gauche à 2 cases à droite, et de 2 cases derrière à 1 case devant).
+5. **Jamais dans l'eau** : une colonne avec de l'eau au-dessus du sable est sautée, donc le lit de la rivière n'est pas touché.
+6. Elle rentre quand elle a assez de sable, quand son inventaire est presque plein ou quand le carburant juste nécessaire au retour est atteint. Avant de partir, elle fait le plein jusqu'à 600 seulement (le reste du charbon est pour les fours).
+7. **Retour sans GPS** : elle compte ses pas, revient par la couche y = 1, redescend devant la base et **vérifie que le coffre de dépôt est bien derrière elle**. S'il n'y est pas, elle s'arrête et affiche « je suis perdue » plutôt que de creuser au hasard. Ramène-la alors à la base, face à la carrière, et tape `pionniere reprendre`.
+8. Les colonnes **sans sable** sont notées dans le fichier `sabliere` de la tortue et sautées ensuite : quand la plage est épuisée, elle ne fait plus de tournée inutile.
+
+**Commande `pionniere sable`** : récolte tout de suite jusqu'au plafond, sans attendre que le stock baisse, et revisite **toutes** les colonnes (elle oublie celles notées sans sable). Utile après avoir ajouté du sable autour, ou pour tester.
+
+Elle laisse des trous de 3 blocs dans la plage. Si l'eau de la rivière y coule, ce n'est pas grave pour la base : la zone autour des coffres et des fours n'est jamais creusée.
+
+### Tester la récolte de sable en jeu
+
+1. Fusionne la PR, puis tape `maj` dans la tortue.
+2. Place la base **à quelques blocs de ta plage** (moins de 12 blocs), comme d'habitude : coffre derrière, coffre au-dessus avec du charbon, coffre à cuire à droite, poubelle dessous.
+3. Vide le sable et le verre des coffres (ou garde-en moins de 4 piles en tout).
+4. Tape `pionniere sable`. Elle doit sortir par l'avant, monter d'un cran, aller vers la plage, creuser des colonnes de sable et revenir.
+5. À vérifier : 4 piles de sable + verre au total dans les coffres, aucun coffre, four ni poubelle cassé, rien creusé dans l'eau, la tortue revenue à sa place et tournée vers la carrière.
+6. Relance-la et maintiens **Ctrl+R** pendant qu'elle est sur la plage : elle doit rentrer à la base, puis reprendre la récolte.
+7. Ensuite, vide le sable des coffres et lance une petite carrière (`pionniere 5 5 9`) : au premier retour à la base, elle doit partir chercher du sable avant de retourner creuser.
+
 ## Réglages
 
 En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods entiers jetés, `mekanism` pour l'instant), `GARDER` (ce qu'elle garde sur elle), `JETER_EN_CHANTIER` (`false` par défaut : avec une poubelle, elle garde ses déchets jusqu'au retour ; `true` : elle les jette au sol en chantier, pour moins d'allers-retours), `CIBLE_CARBURANT`, `MARGE_CARBURANT`.
+
+Récolte de sable : `RECOLTE_SABLE` (`false` = jamais de récolte automatique), `SABLE_MIN` (192 : seuil de départ), `RAYON_SABLE` (12 blocs), `PROFONDEUR_SABLE` (3 blocs par colonne), `DESCENTE_MAX` (3 blocs pour trouver le sol), `SABLE_SOUS_EAU` (`false` : la rivière n'est jamais creusée), `CARBURANT_SABLE` (600). Le plafond est `LIMITE_SABLE` ci-dessous.
 
 Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A_GARDER` (16), `LIMITE_SABLE` (256 : au-delà, le sable va à la poubelle), `COMBUSTIBLE` (charbon, charbon de bois, bloc de charbon ; en plus, tout item dont le nom contient « coal », comme les blocs de charbon de bois de Mekanism, compte comme combustible et n'est jamais jeté), `ATTENTE_ATELIER` (30 s).
 
@@ -124,4 +155,5 @@ Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A
 - Elle s'arrête proprement si elle rencontre la roche-mère (bedrock), puis rentre à la base.
 - Quand elle s'arrête, le message donne la vraie raison (par exemple `creusage refuse : No tool to dig with`).
 - Le coffre de dépôt plein la fait attendre (message toutes les 30 s).
+- **Sable** : sur la couche y = 1, elle creuse ce qui gêne. Ne construis rien à moins de 12 blocs de la base à cette hauteur (un bloc au-dessus des coffres), ou elle le traversera. Un arbre traversé reste suspendu en l'air. Le sable sous l'eau n'est pas récolté (`SABLE_SOUS_EAU`).
 - **Atelier** : le cuivre n'est pas cuit (inutile pour l'instant, ajoute `minecraft:raw_copper` dans `CUIRE` si besoin). La tortue fait le plein jusqu'à 5000 dans le coffre du haut, donc elle peut vider le charbon avant les fours : garde-le bien rempli, ou baisse `CIBLE_CARBURANT`. Les fours en cours de cuisson continuent sans elle et elle récupère les produits au passage suivant.

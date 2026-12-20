@@ -3,7 +3,10 @@
 -- l'API turtle, peripheral, fs, textutils et sleep.
 --
 -- Usage : lua tests/test_atelier.lua   (voir ce fichier)
--- Limites : pas de gravite, pas de liquides, recettes : four seulement.
+-- opts.monde(x, y, z) : terrain sur mesure (bloc ou nil), sinon plage.
+-- Le sable et le gravier tombent quand on creuse dessous. L'eau ne coule
+-- pas mais se traverse ; l'herbe haute bloque mais se casse sans rien.
+-- Limites : recettes : four seulement.
 local M = {}
 
 local CUISSON = {
@@ -49,6 +52,7 @@ function M.nouveau(opts)
   function S.bloc(x, y, z)
     local b = S.blocs[cle(x, y, z)]
     if b ~= nil then return b or nil end
+    if opts.monde then return opts.monde(x, y, z) end
     if y >= 0 then return nil end
     if y >= -4 then return { name = "minecraft:sand" } end
     if y <= -41 then return { name = "minecraft:bedrock" } end
@@ -102,6 +106,30 @@ function M.nouveau(opts)
       end
     end
   end
+
+  local function liquide(b) return b and (b.name == "minecraft:water" or b.name == "minecraft:lava") end
+  S.liquide = liquide
+  local TOMBE = { ["minecraft:sand"] = true, ["minecraft:red_sand"] = true, ["minecraft:gravel"] = true }
+  -- Le sable au-dessus d'un trou tombe jusqu'a un bloc (ou la tortue)
+  local function gravite(x, y, z)
+    local yy = y + 1
+    while true do
+      local b = S.bloc(x, yy, z)
+      if not (b and TOMBE[b.name]) then return end
+      local bas = yy - 1
+      while true do
+        local d = S.bloc(x, bas - 1, z)
+        if (d and not liquide(d)) or (T.x == x and T.y == bas - 1 and T.z == z) then break end
+        bas = bas - 1
+      end
+      if T.x == x and T.y == bas and T.z == z then return end
+      S.poser(x, yy, z, nil)
+      S.poser(x, bas, z, { name = b.name })
+      S.chutes = (S.chutes or 0) + 1
+      yy = yy + 1
+    end
+  end
+  S.gravite = gravite
 
   local function devant(sens)
     if sens == "haut" then return T.x, T.y + 1, T.z end
@@ -207,9 +235,14 @@ function M.nouveau(opts)
       local x, y, z
       if sens == "avant" then x, y, z = T.x + DX[T.dir], T.y, T.z + DZ[T.dir]
       else x, y, z = T.x + dx, T.y + dy, T.z + dz end
-      if S.bloc(x, y, z) then return false, "Movement obstructed" end
+      local b = S.bloc(x, y, z)
+      if b and not liquide(b) then return false, "Movement obstructed" end
+      local ax, ay, az = T.x, T.y, T.z
       T.x, T.y, T.z = x, y, z
       T.fuel = T.fuel - 1
+      if b then S.dansLEau = (S.dansLEau or 0) + 1 end
+      gravite(ax, ay, az)       -- ce qui reposait sur la tortue tombe
+      if S.surveiller then S.surveiller(T) end
       return true
     end
   end
@@ -220,18 +253,22 @@ function M.nouveau(opts)
   turtle.turnRight = function() tic(); T.dir = (T.dir + 1) % 4; return true end
   for _, sens in ipairs({ "avant", "haut", "bas" }) do
     local suf = ({ avant = "", haut = "Up", bas = "Down" })[sens]
-    turtle["detect" .. suf] = function() tic(0.05); return S.bloc(devant(sens)) ~= nil end
+    turtle["detect" .. suf] = function()
+      tic(0.05)
+      local b = S.bloc(devant(sens))
+      return b ~= nil and not liquide(b)
+    end
     turtle["inspect" .. suf] = function()
       tic(0.05)
       local b = S.bloc(devant(sens))
       if not b then return false, "No block to inspect" end
-      return true, { name = b.name, state = {} }
+      return true, { name = b.name, state = { level = 0 }, tags = b.tags or {} }
     end
     turtle["dig" .. suf] = function()
       tic()
       local x, y, z = devant(sens)
       local b = S.bloc(x, y, z)
-      if not b then return false, "Nothing to dig here" end
+      if not b or liquide(b) then return false, "Nothing to dig here" end
       if b.name == "minecraft:bedrock" then return false, "Cannot break unbreakable block" end
       if not (T.gauche == "minecraft:diamond_pickaxe" or T.droite == "minecraft:diamond_pickaxe") then
         return false, "No tool to dig with"
@@ -239,7 +276,9 @@ function M.nouveau(opts)
       S.poser(x, y, z, nil)
       local nom = DROP[b.name] or b.name
       if b.inv then for _, it in pairs(b.inv) do ajouter(it.name, it.count) end end
-      ajouter(nom, 1)
+      if not b.rien then ajouter(nom, 1) end
+      if S.creuse then S.creuse(x, y, z, b) end
+      gravite(x, y, z)
       if b.name == "minecraft:chest" or b.name == "minecraft:furnace" or b.name:find("trash") then
         S.casse = (S.casse or 0) + 1
         S.journal[#S.journal + 1] = "BLOC PROTEGE CASSE : " .. b.name .. " en " .. cle(x, y, z)
