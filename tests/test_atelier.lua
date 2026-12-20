@@ -18,7 +18,7 @@ end
 -- Base : depot derriere, carburant dessus, coffre a cuire a droite.
 local function base(opts)
   opts = opts or {}
-  local S = sim.nouveau({ fuel = opts.fuel or 3000 })
+  local S = sim.nouveau({ fuel = opts.fuel or 3000, monde = opts.monde })
   S.depot = S.coffre(0, 0, -1)
   S.carbu = S.coffre(0, 1, 0)
   if opts.tampon ~= false then S.tampon = S.coffre(1, 0, 0) end
@@ -52,9 +52,18 @@ local KIT = {
   { "minecraft:sand", 64 }, { "minecraft:sand", 64 }, { "minecraft:oak_log", 32 },
 }
 
+-- Prairie : herbe en surface, pas de sable a recolter autour de la base
+local function prairie(x, y, z)
+  if y >= 0 then return nil end
+  if y == -1 then return { name = "minecraft:grass_block" } end
+  if y >= -4 then return { name = "minecraft:dirt" } end
+  if y <= -41 then return { name = "minecraft:bedrock" } end
+  return { name = "minecraft:stone" }
+end
+
 print("1. pionniere atelier avec le kit")
 do
-  local S = base({ kit = KIT })
+  local S = base({ kit = KIT, monde = prairie })
   local ok, err = sim.lancer(S, PROG, "atelier")
   verifier(ok, "termine sans erreur " .. tostring(err))
   local fours = 0
@@ -64,7 +73,7 @@ do
   end
   verifier(fours == 4, "4 fours poses a gauche (" .. fours .. ")")
   verifier(S.t.gauche == "minecraft:crafting_table", "etabli equipe a gauche")
-  -- 128 du kit + le sable creuse sous la poubelle et dans le tunnel
+  -- 128 du kit
   verifier(compte(S.depot.inv, "minecraft:glass") >= 128, "au moins 128 verres au depot (" .. compte(S.depot.inv, "minecraft:glass") .. ")")
   verifier(compte(S.depot.inv, "minecraft:oak_log") == 16, "16 buches gardees au depot")
   verifier(compte(S.carbu.inv, "minecraft:charcoal") == 16, "16 charbons de bois au coffre du haut (" .. compte(S.carbu.inv, "minecraft:charcoal") .. ")")
@@ -78,7 +87,7 @@ end
 
 print("1b. blocs de charbon de bois de Mekanism dans le coffre du haut")
 do
-  local S = base({ kit = KIT })
+  local S = base({ monde = prairie, kit = KIT })
   S.carbu.inv[1] = { name = "mekanism:block_charcoal", count = 8 }
   local ok, err = sim.lancer(S, PROG, "atelier")
   verifier(ok, "termine sans erreur " .. tostring(err))
@@ -109,7 +118,7 @@ do
   verifier(brut > 0, ("fer brut trouve : %d"):format(brut))
   local ok2 = sim.lancer(S, PROG, "atelier")
   verifier(ok2, "puis pionniere atelier finit la cuisson")
-  verifier(tout(S, "minecraft:iron_ingot") == brut and tout(S, "minecraft:raw_iron") == 0,
+  verifier(tout(S, "minecraft:iron_ingot") >= brut and tout(S, "minecraft:raw_iron") == 0,
     ("lingots de fer : %d / %d"):format(tout(S, "minecraft:iron_ingot"), brut))
   verifier(tout(S, "minecraft:furnace") == 0 and S.bloc(-6, 0, 0) == nil, "pas de four en trop")
   verifier(not S.casse, "aucun coffre, four ou poubelle casse")

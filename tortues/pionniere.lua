@@ -1,5 +1,5 @@
 -- =====================================================================
---  pionniere.lua : tortue pionniere (brique 1 carriere, brique 2 atelier)
+--  pionniere.lua : tortue pionniere (carriere, atelier, sabliere)
 --  Projet « Le regne des robots »  (CC:Tweaked 1.122, Minecraft 1.21.1)
 --
 --  Creuse une carriere rectangulaire devant la tortue, 3 couches a la fois,
@@ -27,6 +27,9 @@
 --      pionniere reprendre                           reprend le chantier
 --      pionniere annuler                             oublie le chantier
 --      pionniere atelier                             fours + cuisson seule
+--      pionniere sable                               recolte de sable seule
+--  Brique 3 : quand le stock de sable baisse, elle va en recolter a la
+--  surface autour de la base (voir « Sabliere »).
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -98,6 +101,20 @@ local function valeurFour(nom)
   return nil
 end
 local function estCombustible(nom) return valeurFour(nom) ~= nil end
+
+-- ---------------------------------------------------------------------
+-- Sabliere (brique 3) : recolte du sable de surface autour de la base,
+-- quand le stock baisse. Detail plus bas, section « Sabliere ».
+-- ---------------------------------------------------------------------
+local RECOLTE_SABLE = true      -- false : jamais de recolte automatique
+local SABLE_MIN = 192           -- sort recolter sous ce stock (sable + verre)
+                                -- et remplit jusqu'a LIMITE_SABLE
+local RAYON_SABLE = 12          -- distance max a la base (en blocs, carre)
+local PROFONDEUR_SABLE = 3      -- blocs de sable creuses par colonne, au plus
+local DESCENTE_MAX = 3          -- blocs d'air (ou d'herbe) descendus pour
+                                -- trouver le sol, depuis la couche y = 1
+local SABLE_SOUS_EAU = false    -- true : creuse aussi le sable sous l'eau
+local CARBURANT_SABLE = 600     -- carburant vise avant une recolte
 
 -- Items que la tortue garde sur elle au lieu de les deposer.
 -- Le nombre est le maximum garde ; au-dela, le surplus suit la regle normale.
@@ -597,9 +614,9 @@ local function deposer()
   compacter()
 end
 
-local function refaireLePleinBase(besoin)
+local function refaireLePleinBase(besoin, cibleMax)
   if carburantIllimite() then return end
-  local cible = math.min(math.max(CIBLE_CARBURANT, besoin), turtle.getFuelLimit())
+  local cible = math.min(math.max(cibleMax or CIBLE_CARBURANT, besoin), turtle.getFuelLimit())
   local slotVide = nil
   for slot = 1, 16 do
     if turtle.getItemCount(slot) == 0 then slotVide = slot; break end
@@ -925,9 +942,280 @@ local function tournee()
   return true
 end
 
--- Passage a la base : depot, puis atelier s'il existe.
+-- ---------------------------------------------------------------------
+-- Sabliere (brique 3) : recolte du sable de surface autour de la base.
+--
+-- Quand le stock (sable + verre, coffre de depot + coffre a cuire) passe
+-- sous SABLE_MIN, la tortue part chercher du sable jusqu'a LIMITE_SABLE.
+-- Elle sort par l'avant de la base, monte d'un cran (couche de voyage
+-- y = 1, au-dessus des coffres et des fours) et visite les colonnes
+-- autour de la base en spirale, anneau par anneau, jusqu'a RAYON_SABLE.
+-- Dans chaque colonne, elle descend dans l'air (herbe, fleurs...) jusqu'au
+-- sol ; si le sol est du sable, elle en creuse au plus PROFONDEUR_SABLE.
+-- Jamais dans la zone de la base (coffres, poubelle, fours, passage),
+-- et par defaut jamais sous l'eau (pas de trou dans la riviere).
+-- Elle compte ses pas depuis la base (pas de GPS) et, en rentrant, verifie
+-- que le coffre de depot est bien la ; sinon elle s'arrete.
+-- ---------------------------------------------------------------------
+local HAUT = 1                  -- couche de voyage (y = 1)
+local FICHIER_SABLIERE = "sabliere"
+
+local function lireSabliere()
+  local s
+  if fs.exists(FICHIER_SABLIERE) then
+    local f = fs.open(FICHIER_SABLIERE, "r")
+    s = textutils.unserialize(f.readAll())
+    f.close()
+  end
+  if type(s) ~= "table" then s = {} end
+  s.vides = s.vides or {}       -- colonnes sans sable (« x,z » -> true)
+  return s
+end
+
+local function ecrireSabliere(s)
+  local f = fs.open(FICHIER_SABLIERE, "w")
+  f.write(textutils.serialize(s))
+  f.close()
+end
+
+local function estSableOuVerre(nom)
+  return estSable(nom) or nom == "minecraft:glass"
+end
+
+-- Zone de la base, jamais creusee : fours (x = -2..-1-NB_FOURS), passage,
+-- tortue, coffres, avec une case de marge tout autour.
+local function dansBase(x, z)
+  return x >= -2 - NB_FOURS and x <= 2 and z >= -2 and z <= 1
+end
+
+-- Colonnes a visiter : anneaux carres de rayon 1, 2, ... RAYON_SABLE,
+-- chaque anneau parcouru case voisine apres case voisine.
+local function colonnesSable()
+  local l = {}
+  local function ajouter(x, z)
+    if not dansBase(x, z) then l[#l + 1] = { x, z } end
+  end
+  for r = 1, RAYON_SABLE do
+    for z = -r, r do ajouter(r, z) end
+    for x = r - 1, -r, -1 do ajouter(x, r) end
+    for z = r - 1, -r, -1 do ajouter(-r, z) end
+    for x = -r + 1, r - 1 do ajouter(x, -r) end
+  end
+  return l
+end
+
+-- Stock de sable et de verre dans les coffres (nil si pas de depot)
+local function stockSable()
+  orienter(2)
+  local n = compterDans("front", estSableOuVerre)
+  if n == nil then return nil end
+  orienter(1)
+  if inventaire("front") then n = n + (compterDans("front", estSableOuVerre) or 0) end
+  return n
+end
+
+local function estLiquide(nom)
+  return nom == "minecraft:water" or nom == "minecraft:flowing_water"
+end
+
+-- Ce que la tortue traverse en descendant vers le sol d'une colonne.
+local PLANTES = {
+  ["minecraft:short_grass"] = true, ["minecraft:grass"] = true,
+  ["minecraft:tall_grass"] = true, ["minecraft:fern"] = true,
+  ["minecraft:large_fern"] = true, ["minecraft:dead_bush"] = true,
+  ["minecraft:snow"] = true, ["minecraft:sugar_cane"] = true,
+}
+local function estPlante(bloc)
+  if PLANTES[bloc.name] then return true end
+  local t = bloc.tags or {}
+  return t["minecraft:flowers"] == true or t["minecraft:small_flowers"] == true
+    or t["minecraft:replaceable"] == true
+end
+
+-- Deplacement sur la couche de voyage. La seule case protegee a cette
+-- hauteur est le coffre carburant (0, 1, 0) : on choisit l'ordre des axes
+-- pour ne jamais passer par la, avec un petit detour si besoin.
+local function voyager(cx, cz)
+  local function bloqueX(z, x1, x2)
+    return z == 0 and math.min(x1, x2) <= 0 and math.max(x1, x2) >= 0
+  end
+  local function bloqueZ(x, z1, z2)
+    return x == 0 and math.min(z1, z2) <= 0 and math.max(z1, z2) >= 0
+  end
+  for _ = 1, 3 do
+    local ordre
+    if etat.x == cx and etat.z == cz then return true end
+    if not bloqueX(etat.z, etat.x, cx) and not bloqueZ(cx, etat.z, cz) then
+      ordre = { { "x", cx }, { "z", cz } }
+    elseif not bloqueZ(etat.x, etat.z, cz) and not bloqueX(cz, etat.x, cx) then
+      ordre = { { "z", cz }, { "x", cx } }
+    elseif etat.z ~= 0 then
+      ordre = { { "x", 1 } }          -- detour, puis on recommence
+    else
+      ordre = { { "z", 1 } }
+    end
+    for _, e in ipairs(ordre) do
+      local ok, err = allerAxe(e[1], e[2])
+      if not ok then return false, err end
+    end
+  end
+  if etat.x == cx and etat.z == cz then return true end
+  return false, "chemin introuvable"
+end
+
+-- Doit-on rentrer avant d'aller a la colonne (cx, cz) ?
+local function sableDoitRentrer(cx, cz)
+  if slotsLibres() < SEUIL_JETER then
+    compacter()
+    if not etat.poubelle or JETER_EN_CHANTIER then jeterInutiles() end
+  end
+  if slotsLibres() < SLOTS_LIBRES_MIN then return true end
+  if carburantIllimite() then return false end
+  -- aller a la colonne, y descendre et remonter, puis rentrer
+  local besoin = math.abs(etat.x - cx) + math.abs(etat.z - cz)
+    + 2 * (DESCENTE_MAX + PROFONDEUR_SABLE)
+    + math.abs(cx) + math.abs(cz - 1) + HAUT + 2 + MARGE_CARBURANT
+  if turtle.getFuelLevel() < besoin then refaireLePleinInventaire(besoin + 200) end
+  return turtle.getFuelLevel() < besoin
+end
+
+-- Dans la colonne courante (sur la couche de voyage) : descend jusqu'au
+-- sol, creuse le sable, remonte. Renvoie le nombre de sables, ok, err.
+local function creuserColonne()
+  local avant = compterInventaire(estSable)
+  local ok, err = true, nil
+  local sec = true
+  while etat.y > HAUT - DESCENTE_MAX do
+    local vu, bloc = turtle.inspectDown()
+    if vu and estLiquide(bloc.name) then
+      sec = false
+      if not SABLE_SOUS_EAU then break end
+    elseif vu and not estPlante(bloc) then
+      break                              -- le sol
+    end
+    ok, err = descendre()
+    if not ok then break end
+  end
+  if ok and (sec or SABLE_SOUS_EAU) then
+    for k = 1, PROFONDEUR_SABLE do
+      local vu, bloc = turtle.inspectDown()
+      if not (vu and estSable(bloc.name)) then break end
+      ok, err = creuserBas()
+      if not ok or k == PROFONDEUR_SABLE then break end
+      ok, err = descendre()
+      if not ok then break end
+    end
+  end
+  local ok2, err2 = allerAxe("y", HAUT)
+  if not ok2 then ok, err = false, err2 end
+  return compterInventaire(estSable) - avant, ok, err
+end
+
+-- Rentre a la base depuis n'importe quelle case de la recolte, puis
+-- verifie qu'elle est bien a la base (coffre de depot derriere).
+local function rentrerSable()
+  if not (etat.x == 0 and etat.y == 0 and etat.z == 0) then
+    local ok, err = true, nil
+    if not (etat.x == 0 and etat.y == 0 and etat.z == 1) then
+      ok, err = allerAxe("y", HAUT)
+      if ok then ok, err = voyager(0, 1) end
+      if ok then ok, err = allerAxe("y", 0) end
+    end
+    if ok then ok, err = allerAxe("z", 0) end
+    if not ok then return false, err end
+  end
+  orienter(2)
+  if not inventaire("front") then
+    return false, "pas de coffre de depot derriere moi : je suis perdue"
+  end
+  return true
+end
+
+-- Fin d'une sortie : retour, depot, mode d'avant. Si la tortue ne
+-- retrouve pas la base, le programme s'arrete (rien n'est creuse au hasard).
+local function finSable(ok, err)
+  if not ok then journal("Sable : " .. tostring(err)) end
+  local ok2, err2 = rentrerSable()
+  if not ok2 then
+    print("Sable : retour impossible (" .. tostring(err2) .. ").")
+    print("Ramene-moi a la base, face a la carriere, puis")
+    print("tape 'pionniere reprendre'.")
+    error("tortue hors de la base", 0)
+  end
+  etat.mode = etat.modeAvantSable or "base"
+  etat.modeAvantSable = nil
+  sauver()
+  deposer()
+end
+
+-- Recolte le sable si le stock est bas (ou toujours avec force = true,
+-- jusqu'au plafond). La tortue doit etre a la base. Renvoie true si elle
+-- est sortie. Les colonnes sans sable sont notees dans le fichier
+-- « sabliere » et sautees ensuite ; oublier = true les revisite toutes.
+local function recolterSable(force, oublier)
+  if not RECOLTE_SABLE then return false end
+  if etat.x ~= 0 or etat.y ~= 0 or etat.z ~= 0 then return false end
+  local stock = stockSable()
+  if not stock then return false end
+  if not force and stock >= SABLE_MIN then return false end
+  if stock >= LIMITE_SABLE then return false end
+  local sab = lireSabliere()
+  if oublier then sab.vides = {}; ecrireSabliere(sab) end
+  local cols = {}
+  for _, c in ipairs(colonnesSable()) do
+    if not sab.vides[c[1] .. "," .. c[2]] then cols[#cols + 1] = c end
+  end
+  if #cols == 0 then
+    if force then
+      print(("Plus de sable connu dans un rayon de %d."):format(RAYON_SABLE))
+    end
+    return false
+  end
+  -- complete sans attendre jusqu'a CARBURANT_SABLE (le charbon du coffre
+  -- du haut sert aussi aux fours : on n'en prend pas plus)
+  refaireLePleinBase(0, CARBURANT_SABLE)
+  local besoin = 4 * RAYON_SABLE + 2 * (DESCENTE_MAX + PROFONDEUR_SABLE) + MARGE_CARBURANT
+  if not carburantIllimite() and turtle.getFuelLevel() < besoin then
+    journal("Sable : pas assez de carburant pour sortir")
+    return false
+  end
+
+  etat.modeAvantSable = etat.mode
+  etat.mode = "sable"
+  sauver()
+  journal(("Recolte de sable : stock %d / %d"):format(stock, LIMITE_SABLE))
+  local ok, err = allerAxe("z", 1)       -- sortie par l'avant
+  if ok then ok, err = allerAxe("y", HAUT) end
+  -- les colonnes les plus proches d'abord, en spirale
+  local trouve, i = 0, 1
+  while ok and i <= #cols
+      and stock + compterInventaire(estSable) < LIMITE_SABLE do
+    local c = cols[i]
+    if sableDoitRentrer(c[1], c[2]) then break end
+    ok, err = voyager(c[1], c[2])
+    if not ok then break end
+    local n
+    n, ok, err = creuserColonne()
+    trouve = trouve + n
+    if ok and n == 0 then
+      sab.vides[c[1] .. "," .. c[2]] = true
+      ecrireSabliere(sab)
+    end
+    i = i + 1
+  end
+  if i > #cols then
+    journal(("Sable : la zone est epuisee (rayon %d)"):format(RAYON_SABLE))
+  end
+  journal(("Sable : %d recolte(s), retour a la base"):format(trouve))
+  finSable(ok, err)
+  return true
+end
+
+-- Passage a la base : depot, sable si le stock est bas, puis atelier
+-- s'il existe.
 local function passageBase()
   deposer()
+  recolterSable()
   if not atelierActif() then return end
   if not carburantIllimite() and turtle.getFuelLevel() < 100 then
     refaireLePleinInventaire(100)
@@ -997,6 +1285,12 @@ local function terminer(message)
 end
 
 local function miner()
+  if etat.mode == "sable" then
+    -- arret pendant une recolte de sable : on rentre, puis passage complet
+    finSable(true)
+    etat.mode = "retour"
+    sauver()
+  end
   if etat.mode == "atelier" then
     -- arret pendant une sortie dans l'atelier : on rentre, puis on refait
     -- un passage complet a la base
@@ -1074,6 +1368,7 @@ end
 -- pionniere atelier : fabrique et pose les fours, puis cuit tout ce qui
 -- attend dans le coffre a cuire et rentre les produits, jusqu'a la fin.
 local function bouclerAtelier()
+  if etat.mode == "sable" then finSable(true) end
   if etat.mode == "atelier" then
     local ok, err = rentrerAtelier()
     if not ok then print("Bloquee dans l'atelier : " .. err) return end
@@ -1116,6 +1411,15 @@ if args[1] == "reprendre" then
     bouclerAtelier()
     return
   end
+  if etat.type == "sable" then
+    journal("Reprise de la recolte de sable")
+    if etat.mode == "sable" then finSable(true) end
+    recolterSable(true)
+    orienter(0)
+    fs.delete(FICHIER_ETAT)
+    print("Recolte de sable terminee.")
+    return
+  end
   journal(("Reprise a l'etape %d / %d"):format(etat.etape, nbEtapes()))
   miner()
   return
@@ -1140,10 +1444,39 @@ if args[1] == "atelier" then
   return
 end
 
+-- pionniere sable : recolte le sable autour de la base jusqu'au plafond,
+-- sans attendre que le stock baisse.
+if args[1] == "sable" then
+  if charger() then
+    print("Un chantier est deja en cours : la recolte se fait")
+    print("toute seule quand le stock baisse. Sinon 'pionniere annuler'.")
+    return
+  end
+  if not aUnePioche() then print("Il me faut une pioche !") return end
+  etat = { x = 0, y = 0, z = 0, dir = 0, type = "sable", mode = "base" }
+  orienter(2)
+  if not inventaire("front") then
+    print("Pas de coffre de depot derriere moi : place-moi a la base.")
+    return
+  end
+  sauver()
+  installerStartup()
+  installerPoubelle()
+  deposer()
+  if not recolterSable(true, true) then
+    print(("Pas de recolte : stock deja au plafond (%d) ou carburant trop bas."):format(LIMITE_SABLE))
+  else
+    print("Recolte de sable terminee.")
+  end
+  orienter(0)
+  fs.delete(FICHIER_ETAT)
+  return
+end
+
 local largeur, longueur, profondeur = tonumber(args[1]), tonumber(args[2]), tonumber(args[3])
 if not (largeur and longueur and profondeur) or largeur < 1 or longueur < 1 or profondeur < 1 then
   print("Usage : pionniere <largeur> <longueur> <profondeur>")
-  print("        pionniere reprendre | annuler | atelier")
+  print("        pionniere reprendre | annuler | atelier | sable")
   return
 end
 if not aUnePioche() then
