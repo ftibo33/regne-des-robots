@@ -10,6 +10,9 @@
 --      [coffre de carburant]      <- au-dessus de la tortue (facultatif)
 --      [coffre]  [TORTUE] -> la carriere commence devant elle
 --         ^ derriere la tortue : coffre de depot
+--                [POUBELLE]       <- sous la tortue (mod Trash Cans) ;
+--                                    la tortue la pose elle-meme si elle
+--                                    en a une dans son inventaire
 --  La carriere va de 1 a <longueur> blocs devant, et de 0 a <largeur>-1
 --  blocs vers la DROITE de la tortue, sur <profondeur> blocs vers le bas
 --  (la couche de la tortue comprise).
@@ -30,6 +33,10 @@ local ESSAIS_MAX = 30           -- essais avant de declarer un bloc infranchissa
 local SLOTS_LIBRES_MIN = 3      -- rentre quand il reste moins de cases libres
                                 -- (une case creuse jusqu'a 3 blocs)
 local SEUIL_JETER = 4           -- jette les inutiles sous ce nombre de cases libres
+-- Avec une poubelle a la base : false = la tortue garde ses dechets en
+-- chantier et rentre les vider dans la poubelle (aucun item au sol) ;
+-- true = elle les jette sur place comme sans poubelle (moins d'allers-retours).
+local JETER_EN_CHANTIER = false
 
 -- Items jetes pendant le minage (nom exact)
 local JETER = {
@@ -154,6 +161,38 @@ local function jeterInutiles(jeter)
     end
   end
   turtle.select(1)
+end
+
+-- Poubelle du mod Trash Cans (SuperMartijn642). On accepte la poubelle a
+-- items et la poubelle ultime, pas celles a liquides ou a energie.
+local function estPoubelle(nom)
+  return nom ~= nil and nom:find("trash_can") ~= nil
+    and not nom:find("liquid") and not nom:find("energy")
+end
+
+local function poubelleSous()
+  local ok, bloc = turtle.inspectDown()
+  return ok and estPoubelle(bloc.name)
+end
+
+-- A la base : verifie la poubelle sous la tortue, ou la pose si la tortue
+-- en porte une. Retient le resultat dans l'etat.
+local function installerPoubelle()
+  if not poubelleSous() then
+    for slot = 1, 16 do
+      local d = turtle.getItemDetail(slot)
+      if d and estPoubelle(d.name) then
+        if turtle.detectDown() then turtle.digDown() end
+        turtle.select(slot)
+        if turtle.placeDown() then print("Poubelle posee sous la base.") end
+        break
+      end
+    end
+    turtle.select(1)
+  end
+  etat.poubelle = poubelleSous()
+  sauver()
+  return etat.poubelle
 end
 
 -- Regroupe les piles incompletes pour liberer des cases.
@@ -375,13 +414,21 @@ end
 -- Base : depot, plein, attente si besoin
 -- ---------------------------------------------------------------------
 local function deposer()
+  if installerPoubelle() then
+    -- dans la poubelle ; si elle refuse (filtre), devant, vers la carriere
+    jeterInutiles(function(n)
+      if turtle.dropDown(n) then return true end
+      orienter(0)
+      return turtle.drop(n)
+    end)
+  end
   orienter(0)     -- face a la carriere : surtout pas dans le coffre du haut
   jeterInutiles(turtle.drop)
   orienter(2)     -- coffre derriere
   local garde = {}
   for slot = 1, 16 do
     local d = turtle.getItemDetail(slot)
-    if d then
+    if d and not estPoubelle(d.name) then
       local max = GARDER[d.name] or 0
       local deja = garde[d.name] or 0
       local aDeposer = math.max(0, d.count - math.max(0, max - deja))
@@ -452,7 +499,8 @@ local function doitRentrer(x, y, z)
   -- piles pleines, ce qui cree beaucoup moins d'items au sol (moins de lag).
   if slotsLibres() < SEUIL_JETER then
     compacter()
-    jeterInutiles()
+    -- Avec une poubelle a la base, on garde les dechets jusqu'au retour.
+    if not etat.poubelle or JETER_EN_CHANTIER then jeterInutiles() end
   end
   if slotsLibres() < SLOTS_LIBRES_MIN then return true end
   if carburantIllimite() then return false end
@@ -587,6 +635,11 @@ etat = {
 }
 sauver()
 installerStartup()
+if installerPoubelle() then
+  print("Poubelle sous la base : les dechets iront dedans.")
+else
+  print("Pas de poubelle sous la base : les dechets seront jetes au sol.")
+end
 journal(("Nouveau chantier %dx%dx%d, %d etapes, carburant %s")
   :format(etat.largeur, etat.longueur, etat.profondeur, nbEtapes(), tostring(turtle.getFuelLevel())))
 miner()
