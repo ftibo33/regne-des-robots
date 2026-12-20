@@ -363,5 +363,25 @@ do
   verifier(partout("minecraft:oak_log") == 32, ("les 32 buches sont la (%d)"):format(partout("minecraft:oak_log")))
 end
 
+print("12. une colonne creusee jusqu'au bout n'est pas revisitee")
+do
+  local S = base()
+  local ok = sim.lancer(S, PROG, "sable")
+  -- on vide les coffres : elle doit aller plus loin, sans repasser
+  -- par les colonnes deja creusees jusqu'a la limite de portee
+  S.depot.inv, S.tampon.inv = {}, {}
+  local visites = {}
+  S.surveiller = function(T)
+    if T.y <= -1 then visites[T.x .. "," .. T.z] = true end
+  end
+  local creusees = {}
+  local avant = S.creuse
+  S.creuse = function(x, y, z, b) creusees[x .. "," .. z] = true; avant(x, y, z, b) end
+  local ok2 = sim.lancer(S, PROG, "sable")
+  local revues = 0
+  for k in pairs(visites) do if not creusees[k] then revues = revues + 1 end end
+  verifier(ok and ok2 and revues == 0, ("aucune descente dans un ancien trou vide (%d)"):format(revues))
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)

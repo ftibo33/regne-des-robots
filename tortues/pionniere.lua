@@ -1351,9 +1351,18 @@ local function creuserColonne()
       end
     end
   end
+  -- Colonne finie pour de bon ? Oui si le fond n'est plus du sable, ou
+  -- s'il est trop bas pour qu'une prochaine visite l'atteigne (elle ne
+  -- descend que jusqu'a HAUT - DESCENTE_MAX et regarde le bloc dessous).
+  -- Sinon, il reste du sable a portee : elle reviendra.
+  local finie = voisine
+  if ok and not finie then
+    local vu, bloc = turtle.inspectDown()
+    finie = not (vu and estSable(bloc.name)) or etat.y - 1 < HAUT - DESCENTE_MAX - 1
+  end
   local ok2, err2 = allerAxe("y", HAUT)
   if not ok2 then ok, err = false, err2 end
-  return compterInventaire(estSable) - avant, ok, err, voisine
+  return compterInventaire(estSable) - avant, ok, err, finie
 end
 
 -- Rentre a la base depuis n'importe quelle case de la recolte, puis
@@ -1449,10 +1458,10 @@ local function recolterSable(force, oublier)
     if sableDoitRentrer(c[1], c[2]) then break end
     ok, err = voyager(c[1], c[2])
     if not ok then break end
-    local n, voisine
-    n, ok, err, voisine = creuserColonne()
+    local n, finie
+    n, ok, err, finie = creuserColonne()
     trouve = trouve + n
-    if ok and (n == 0 or voisine) then
+    if ok and (n == 0 or finie) then
       sab.vides[c[1] .. "," .. c[2]] = true
       ecrireSabliere(sab)
     end
