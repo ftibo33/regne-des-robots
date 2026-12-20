@@ -4,7 +4,7 @@ Des tortues [CC:Tweaked](https://tweaked.cc/) qui apprennent à se débrouiller 
 
 Au départ, une seule tortue pionnière avec quelques ressources. Elle construit les machines primitives (fours, etc.), un ordinateur central, une petite usine à tortues, puis une constellation GPS. Les tortues récoltent les ressources, fabriquent des tortues de relève, et à terme fondent de nouvelles colonies loin de la première base. Le but : voir jusqu'où des machines peuvent s'autogérer, se dupliquer et façonner leur monde, avec une instance du jeu ouverte 24/7.
 
-L'ébauche complète du projet est dans [docs/ebauche.md](docs/ebauche.md).
+L'ébauche complète du projet est dans [docs/ebauche.md](docs/ebauche.md). Pour démarrer une partie : [docs/installation.md](docs/installation.md).
 
 ## Où on en est
 
@@ -47,6 +47,7 @@ tests/
   test_sable.lua  tests de la récolte de sable : lua tests/test_sable.lua
 docs/
   ebauche.md      document préliminaire du projet
+  installation.md procédure d'installation d'une nouvelle partie
 ```
 
 ## Installer et mettre à jour les programmes d'une tortue
