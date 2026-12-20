@@ -11,7 +11,7 @@ L'ébauche complète du projet est dans [docs/ebauche.md](docs/ebauche.md).
 | Étape | État |
 |---|---|
 | 1. Tortue pionnière : carrière, tri, retour à la base, reprise après redémarrage | Brique 1 validée en jeu ; mise à jour par `maj` |
-| 2. Machines primitives (fours, transformation des ressources) | À faire |
+| 2. Machines primitives (fours, transformation des ressources) | Atelier de 4 fours écrit, testé au simulateur, à tester en jeu |
 | 3. Ordinateur central | À faire |
 | 4. Usine à tortues | À faire |
 | 5. Constellation GPS | À faire |
@@ -39,8 +39,11 @@ Monde en difficulté Paisible (pas de mobs). Le jeu tourne en anglais, donc les 
 tortues/
   maj.lua         met à jour les programmes d'une tortue depuis GitHub
   manifeste.lua   liste des fichiers à installer, par rôle de tortue
-  pionniere.lua   brique 1 de la tortue pionnière (carrière)
-  LISEZMOI.md     installation, test et limites connues de la pionnière
+  pionniere.lua   tortue pionnière : carrière (brique 1) et atelier de fours (brique 2)
+  LISEZMOI.md     kit de départ, installation, test et limites connues de la pionnière
+tests/
+  simulateur.lua  imitation de tortue CC:Tweaked pour tester hors du jeu
+  test_atelier.lua  tests de l'atelier : lua tests/test_atelier.lua
 docs/
   ebauche.md      document préliminaire du projet
 ```

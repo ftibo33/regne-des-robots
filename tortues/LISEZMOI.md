@@ -1,4 +1,4 @@
-# Tortue pionnière, brique 1 : la carrière
+# Tortue pionnière : carrière (brique 1) et atelier de fours (brique 2)
 
 Programme de la tortue : `pionniere.lua` (il crée lui-même `startup.lua`).
 
@@ -15,6 +15,32 @@ Ensuite, pour récupérer les dernières versions après une fusion, tape juste 
 
 Pense à donner un nom à la tortue (`label set pionniere`) : une tortue nommée garde ses fichiers et son carburant quand on la casse et qu'on la ramasse.
 
+## Kit de départ (proposé)
+
+Ce que tu donnes à la pionnière au départ. Les lignes marquées *(hypothèse)* sont des propositions à valider.
+
+**Dans l'inventaire de la tortue :**
+
+| Objet | Pourquoi |
+|---|---|
+| *Mining Turtle* nommée `pionniere` | La pioche pour creuser. |
+| 1 établi (*Crafting Table*) | Elle l'équipe elle-même sur son côté libre pour fabriquer ses fours (et plus tard le reste). Une *Crafty Mining Turtle* marche aussi. |
+| 1 poubelle (*Item Trash Can*) | Elle la pose sous elle. |
+| 1 seau vide | Récolte de lave comme carburant. |
+| 1 à 2 piles de sable | Verre pour les premiers ordinateurs. |
+| 16 à 32 bûches *(hypothèse)* | Charbon de bois. Elle en garde 16 au dépôt pour les planches, coffres et établis plus tard. |
+
+Pas besoin de cobblestone : elle garde celle de sa carrière (32 pour 4 fours). Pour tester l'atelier seul, donne-lui 32 cobblestone.
+
+**Autour d'elle, posés par toi pour l'instant** *(hypothèse : plus tard elle fabriquera ses coffres)* :
+
+- un coffre de dépôt **derrière** ;
+- un coffre carburant **au-dessus**, avec 32 charbons ou plus (tortue **et** fours s'y servent) ;
+- un coffre à cuire **à droite** (c'est lui qui active l'atelier) ;
+- **6 cases libres à gauche** pour les fours.
+
+**Le site** : sur ta plage, c'est bon. Rien n'est jamais creusé sous les coffres, la poubelle ou les fours, donc le sable ne tombe pas. Oriente la tortue pour que la carrière (devant elle et vers sa droite) s'éloigne de la rivière, sinon l'eau coule dedans.
+
 ## 2. Installer la base (monde créatif de test)
 
 **Il faut une tortue avec une pioche** : une *Mining Turtle* (ou *Advanced Mining Turtle*). Une tortue sans outil peut avancer dans l'air mais ne peut rien creuser. Le programme vérifie maintenant ça au lancement.
@@ -25,6 +51,15 @@ Pense à donner un nom à la tortue (`label set pionniere`) : une tortue nommée
         [coffre carburant]          <- au-dessus de la tortue (charbon)
 [coffre de dépôt] [TORTUE] → → →    la carrière commence devant elle
                   [poubelle]        <- sous la tortue (mod Trash Cans)
+```
+
+Vue de dessus, sur la couche de la tortue (la carrière part vers le haut du schéma) :
+
+```
+                 ↑ carrière ↑
+[F][F][F][F][ ] [TORTUE] [coffre à cuire]
+ fours        passage    (à sa droite)
+                [coffre de dépôt]
 ```
 
 - Un **coffre derrière** la tortue : elle y dépose ses ressources.
@@ -49,9 +84,36 @@ pionniere 5 5 9
 5. **Lave** : avec un seau vide, elle ramasse les sources de lave et s'en sert comme carburant (1000 unités par seau).
 6. **Redémarrage** : pendant qu'elle creuse, ouvre-la et maintiens **Ctrl+R** (redémarrage), ou quitte le monde et reviens. Elle doit afficher « Reprise du chantier » et continuer sans se perdre. **Ctrl+T** pendant les 3 secondes annule la reprise.
 
+## 5. Atelier de fours (brique 2)
+
+L'atelier s'active tout seul quand il y a un **coffre à cuire à droite** de la tortue. Sans ce coffre, elle fait exactement comme avant.
+
+À chaque passage à la base (retour de carrière ou fin de chantier), elle :
+
+1. vide ses déchets dans la poubelle, comme avant ;
+2. range le **charbon** trouvé dans le **coffre du haut** (elle et les fours s'y servent) ;
+3. met ce qui se cuit dans le **coffre à cuire** : fer et or bruts, sable (jusqu'à un plafond), bûches (au-delà des 16 gardées au dépôt) ;
+4. s'il manque des fours et qu'elle a au moins 8 cobblestone : équipe l'établi, fabrique les fours, puis les pose à sa gauche (cases 2 à 5). Pendant la fabrication, ses autres objets attendent dans le coffre à cuire ;
+5. fait le tour des fours : par **le dessus**, elle remplit l'entrée ; par **un petit tunnel en dessous**, elle récupère les produits et ajoute juste le charbon qu'il faut ;
+6. dépose les produits : lingots et verre au dépôt, charbon de bois dans le coffre du haut.
+
+**Commande `pionniere atelier`** : sans carrière, elle fabrique et pose les fours, puis repasse toutes les 30 s jusqu'à ce que tout soit cuit. Pratique pour cuire le sable du kit. Elle s'arrête seule et dit pourquoi (tout est cuit, plus de charbon, pas assez de cobblestone).
+
+### Tester l'atelier en jeu
+
+1. Fais `maj` (ou `maj pionniere claude/project-thread-8d3b82` pour tester la branche avant la fusion).
+2. Monte la base : coffre derrière, coffre au-dessus avec du charbon, **coffre à droite**, 6 cases libres à gauche.
+3. Donne à la tortue : établi, poubelle, seau, 32 cobblestone, 1 pile de sable, 32 bûches.
+4. Lance `pionniere atelier`. Elle doit équiper l'établi (il disparaît de l'inventaire), fabriquer 4 fours, les poser à sa gauche, puis cuire.
+5. À vérifier : du verre et 16 charbons de bois à la fin (verre au dépôt, charbon de bois dans le coffre du haut), 16 bûches au dépôt, le seau revenu dans la tortue, aucun coffre cassé.
+6. Redémarre-la (Ctrl+R) pendant qu'elle est sous ou sur les fours : elle doit rentrer à la base et continuer.
+7. Ensuite, une petite carrière (`pionniere 5 5 9`) : le fer brut doit passer par les fours.
+
 ## Réglages
 
 En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods entiers jetés, `mekanism` pour l'instant), `GARDER` (ce qu'elle garde sur elle), `JETER_EN_CHANTIER` (`false` par défaut : avec une poubelle, elle garde ses déchets jusqu'au retour ; `true` : elle les jette au sol en chantier, pour moins d'allers-retours), `CIBLE_CARBURANT`, `MARGE_CARBURANT`.
+
+Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A_GARDER` (16), `LIMITE_SABLE` (256 : au-delà, le sable va à la poubelle), `COMBUSTIBLE` (charbon, charbon de bois, bloc de charbon), `ATTENTE_ATELIER` (30 s).
 
 ## Limites connues (à régler dans les prochaines briques)
 
@@ -62,3 +124,4 @@ En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods e
 - Elle s'arrête proprement si elle rencontre la roche-mère (bedrock), puis rentre à la base.
 - Quand elle s'arrête, le message donne la vraie raison (par exemple `creusage refuse : No tool to dig with`).
 - Le coffre de dépôt plein la fait attendre (message toutes les 30 s).
+- **Atelier** : le cuivre n'est pas cuit (inutile pour l'instant, ajoute `minecraft:raw_copper` dans `CUIRE` si besoin). La tortue fait le plein jusqu'à 5000 dans le coffre du haut, donc elle peut vider le charbon avant les fours : garde-le bien rempli, ou baisse `CIBLE_CARBURANT`. Les fours en cours de cuisson continuent sans elle et elle récupère les produits au passage suivant.
