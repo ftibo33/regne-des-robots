@@ -252,7 +252,7 @@ La même disquette sert à tout le monde : l'ordinateur central démarre toujour
 
 Chaque tortue qui porte un **modem sans fil** envoie son état au central : au démarrage, puis **au plus toutes les 30 secondes** pendant qu'elle travaille (rôle, nom, position comptée depuis la base, orientation, carburant, ce qu'elle fait, dernier message). Les messages partent en diffusion sur le protocole rednet `regne`, sans attendre de réponse : **si le central est éteint ou absent, la tortue continue exactement pareil**. Le code est dans `radio.lua`, installé par `maj` sur toutes les tortues et le central (et copié par la disquette sur les tortues neuves).
 
-**La pionnière** n'a que deux côtés : la pioche et l'établi. Elle équipe son modem **à la place de l'établi**, et ne reprend l'établi que le temps de fabriquer quelque chose, puis remet le modem. Elle ne le fait qu'une fois que le central a son propre modem : avant, un modem qu'elle porte sert au central. Si elle porte un modem **et** une perle, elle fabrique un modem neuf pour le central et garde le sien.
+**La pionnière** n'a que deux côtés : la pioche et l'établi. Elle équipe son modem **à la place de l'établi**, et ne reprend l'établi que le temps de fabriquer quelque chose, puis remet le modem. Elle ne le fait qu'une fois que le central a son propre modem : avant, un modem qu'elle porte sert au central. Si elle porte un modem **et** une perle, elle fabrique un modem neuf pour le central et garde le sien. Si elle n'en porte pas, elle en prend un dans le **coffre de dépôt** à son passage à la base, s'il y en a un.
 
 **La fermière** équipe un modem sans fil s'il y en a un dans son inventaire, et s'annonce au démarrage.
 
