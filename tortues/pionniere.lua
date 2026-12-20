@@ -521,6 +521,48 @@ local function inventaire(cote)
   return peripheral.getType(cote) ~= nil
 end
 
+-- A la base (0,0,0) : retrouve l'orientation grace aux coffres, sans GPS.
+-- Le coffre de depot (derriere la base, dir 2) est le seul inventaire
+-- autour de la tortue dont le voisin, en tournant a droite, n'en est pas
+-- un : a sa droite se trouve le passage des fours (vide), alors que le
+-- coffre a cuire (dir 1) a le depot pour voisin. La tortue fait un tour
+-- complet sur elle-meme, revient face a son sens de depart et corrige
+-- etat.dir. Renvoie false si la base n'est pas reconnue.
+local FICHIER_BASE = "base"
+local function calibrer()
+  if etat.x ~= 0 or etat.y ~= 0 or etat.z ~= 0 then return true end
+  local vu = {}
+  for k = 0, 3 do
+    vu[k] = inventaire("front")
+    turtle.turnRight()
+  end
+  local trouve, n = nil, 0
+  for k = 0, 3 do
+    if vu[k] then n = n + 1 end
+    if vu[k] and not vu[(k + 1) % 4] then
+      if trouve then return false end      -- deux candidats : on ne touche a rien
+      trouve = k
+    end
+  end
+  if not trouve then return false end
+  -- Une base qui a eu un coffre a cuire doit en montrer deux : avec un seul
+  -- coffre visible, impossible de savoir lequel manque (fichier « base »).
+  local avecCuire = vu[(trouve + 3) % 4]
+  if avecCuire and not fs.exists(FICHIER_BASE) then
+    local f = fs.open(FICHIER_BASE, "w")
+    f.write("coffre a cuire")
+    f.close()
+  end
+  if n == 1 and fs.exists(FICHIER_BASE) then return false end
+  local dir = (2 - trouve) % 4
+  if dir ~= etat.dir then
+    journal(("Orientation corrigee (%d -> %d)"):format(etat.dir, dir))
+    etat.dir = dir
+    sauver()
+  end
+  return true
+end
+
 local function estBuche(nom)
   return nom:match("^minecraft:.+_log$") ~= nil or nom:match("^minecraft:.+_wood$") ~= nil
 end
@@ -1202,6 +1244,7 @@ local function rentrerSable()
     if ok then ok, err = allerAxe("z", 0) end
     if not ok then return false, err end
   end
+  calibrer()
   orienter(2)
   if not inventaire("front") then
     return false, "pas de coffre de depot derriere moi : je suis perdue"
@@ -1300,6 +1343,7 @@ end
 -- Passage a la base : depot, sable si le stock est bas, puis atelier
 -- s'il existe.
 local function passageBase()
+  calibrer()
   deposer()
   recolterSable()
   if not atelierActif() then return end
@@ -1492,6 +1536,7 @@ if args[1] == "reprendre" then
   etat = charger()
   if not etat then print("Aucun chantier en cours.") return end
   verifierMouvementInterrompu()
+  calibrer()                     -- seulement si elle est a la base
   if etat.type == "atelier" then
     journal("Reprise de l'atelier")
     bouclerAtelier()
@@ -1518,6 +1563,7 @@ if args[1] == "atelier" then
     return
   end
   etat = { x = 0, y = 0, z = 0, dir = 0, type = "atelier", mode = "base" }
+  calibrer()
   sauver()
   installerStartup()
   orienter(1)
@@ -1540,6 +1586,7 @@ if args[1] == "sable" then
   end
   if not aUnePioche() then print("Il me faut une pioche !") return end
   etat = { x = 0, y = 0, z = 0, dir = 0, type = "sable", mode = "base" }
+  calibrer()
   orienter(2)
   if not inventaire("front") then
     print("Pas de coffre de depot derriere moi : place-moi a la base.")
@@ -1585,6 +1632,10 @@ etat = {
   profondeur = math.floor(profondeur),
   etape = 0, mode = "minage",
 }
+-- base deja montee : la carriere part a l'oppose du coffre de depot,
+-- quel que soit le sens dans lequel la tortue a ete laissee
+calibrer()
+orienter(0)
 sauver()
 installerStartup()
 if installerPoubelle() then
