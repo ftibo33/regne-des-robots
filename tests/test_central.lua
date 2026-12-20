@@ -101,7 +101,7 @@ do
   local S = base({ kit = kit })
   local ok, err = sim.lancer(S, PROG, "central")
   verifier(ok, "termine sans erreur " .. tostring(err))
-  local fin = S.sortie[#S.sortie]
+  local fin = S.sortie[#S.sortie - 1]
   verifier(fin:find("3 redstone") ~= nil and fin:find("disquette") ~= nil, "message : " .. fin)
   verifier(S.bloc(0, 0, -2) == nil, "rien de pose")
 end
@@ -130,7 +130,7 @@ do
   local S = base({ kit = KIT, programme = false })
   local ok = sim.lancer(S, PROG, "central")
   verifier(ok, "s'arrete proprement")
-  verifier(S.sortie[#S.sortie]:find("maj") ~= nil, "conseille maj : " .. S.sortie[#S.sortie])
+  verifier(S.sortie[#S.sortie - 1]:find("maj") ~= nil, "conseille maj : " .. S.sortie[#S.sortie - 1])
 end
 
 print("5. carriere puis pionniere central")
@@ -249,6 +249,45 @@ do
   verifier(reg and reg[12] and reg[12].role == "pionniere" and reg[12].x == 3, "tortue 12 notee au registre")
   verifier(envoyes[1] and envoyes[1][1] == 12 and envoyes[1][2].type == "pong", "repond au ping")
   verifier(#envoyes == 1, "ignore les autres protocoles")
+end
+
+print("9. plus de cobblestone apres les fours : elle en mine devant la base")
+do
+  local kit = {}
+  for _, it in ipairs(KIT) do
+    if it[1] == "minecraft:cobblestone" then kit[#kit + 1] = { it[1], 32 } else kit[#kit + 1] = it end
+  end
+  local S = base({ kit = kit })
+  S.depot.inv[3] = { name = "minecraft:glass", count = 6 }
+  local ok, err = sim.lancer(S, PROG, "central")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifierCentral(S, "")
+  local puits = 0
+  for y = -1, -48, -1 do if S.bloc(0, y, 1) == nil then puits = puits + 1 else break end end
+  verifier(puits > 0 and puits < 48, ("puits devant la base : %d blocs"):format(puits))
+  local doubles = 0
+  for i = 2, #S.sortie do if not S.sortie[i]:find("Prochain passage") and S.sortie[i]:find(S.sortie[i - 1], 1, true) then doubles = doubles + 1 end end
+  verifier(doubles == 0, "pas de message en double")
+  if doubles > 0 then for i = 1, #S.sortie do print("     > " .. S.sortie[i]) end end
+end
+
+print("9b. rien a miner (pas de stone sous la base) : le dit et s'arrete")
+do
+  local kit = {}
+  for _, it in ipairs(KIT) do
+    if it[1] == "minecraft:cobblestone" then kit[#kit + 1] = { it[1], 32 } else kit[#kit + 1] = it end
+  end
+  local S = base({ kit = kit, monde = function(x, y, z)
+    if y >= 0 then return nil end
+    if y <= -6 then return { name = "minecraft:bedrock" } end
+    return { name = "minecraft:dirt" } end })
+  S.depot.inv[3] = { name = "minecraft:glass", count = 6 }
+  local ok, err = sim.lancer(S, PROG, "central")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(S.bloc(0, 0, -2) == nil, "rien de pose")
+  local tout = table.concat(S.sortie, " | ")
+  verifier(tout:find("pas de stone dans le puits") ~= nil, "explique : " .. S.sortie[#S.sortie - 1])
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "de retour a la base")
 end
 
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))

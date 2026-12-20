@@ -157,9 +157,9 @@ L'ordinateur central se pose **au sol, juste derrière le coffre de dépôt**, e
 
 **Ce qu'il faut** : 14 *stone*, 1 vitre, 3 redstone et 1 disquette, dans la tortue ou dans le coffre de dépôt (elle va les y chercher, même au fond du coffre).
 
-- La **stone** : elle cuit sa cobblestone dans les fours (après le reste, dans un four libre) tant que le dépôt a moins de **32 stone** (`PIERRE_VOULUE`). Elle garde toujours 8 cobblestone par four qui reste à fabriquer.
+- La **stone** : elle cuit sa cobblestone dans les fours (après le reste, dans un four libre) tant que le dépôt a moins de **32 stone** (`PIERRE_VOULUE`). Elle garde toujours 8 cobblestone par four qui reste à fabriquer. **Si elle n'a plus de cobblestone**, elle va en miner : elle creuse un puits juste devant la base (la première case de la carrière) et prend la stone autour de lui, jusqu'à une pile, 48 blocs de profondeur (`PUITS_MAX`) ou la roche-mère. Le puits reste ouvert et resservira.
 - La **vitre** : elle fabrique 16 vitres avec 6 verres (les 15 en trop vont au dépôt).
-- La **redstone** et la **disquette** : dans le kit.
+- La **redstone** et la **disquette** : dans le kit. Si tu les mets dans la tortue, elle les range au dépôt au premier passage (comme le verre), puis les y reprend au moment de fabriquer : c'est normal.
 
 **Comment ça se passe**, à un passage à la base, quand tout est là :
 
@@ -169,7 +169,7 @@ L'ordinateur central se pose **au sol, juste derrière le coffre de dépôt**, e
 4. au démarrage, l'ordinateur lit la disquette : il se nomme `central`, retient son rôle (`central`), copie ses programmes et lance `central`. Il le refera à chaque démarrage ;
 5. elle note dans son fichier `base_central` que c'est fait, et n'y revient plus.
 
-**Commande `pionniere central`** : fait tout ça tout de suite (fours compris s'il le faut), et attend la cuisson de la stone et du verre en repassant toutes les 30 s. Elle s'arrête seule et dit pourquoi (central posé, redstone ou disquette manquante, plus de cobblestone, plus de charbon). En carrière, elle le fait toute seule à un retour à la base dès que tout est prêt.
+**Commande `pionniere central`** : fait tout ça tout de suite (fours compris s'il le faut), et attend la cuisson de la stone et du verre en repassant toutes les 30 s. Elle s'arrête seule et dit pourquoi (central posé, redstone ou disquette manquante, pas de stone à miner, plus de charbon). En carrière, elle le fait toute seule à un retour à la base dès que tout est prêt.
 
 **Ce que fait le central pour l'instant** : il affiche l'état de la base et tient le **registre des tortues** (qui est là, où, depuis quand elle n'a rien dit ; une tortue muette depuis 5 minutes est marquée `MUETTE`). Le registre a besoin d'un **modem sans fil**, qui demande une perle de l'Ender : sans modem, l'écran dit qu'il attend, et le central le détecte dès qu'on en pose un contre lui (pas sur le dessus : la tortue passe par là). Les tortues ne lui parlent pas encore : ça viendra avec leurs propres modems.
 
@@ -179,7 +179,7 @@ L'ordinateur central se pose **au sol, juste derrière le coffre de dépôt**, e
 
 1. Fusionne la PR, puis tape `maj` dans la tortue (elle reçoit `central.lua` en plus).
 2. Base comme d'habitude, avec l'atelier, et **2 cases libres derrière le coffre de dépôt**.
-3. Mets dans la tortue ou le coffre de dépôt : 4 redstone, 1 disquette, au moins 6 verres (ou du sable), et donne-lui 64 cobblestone si les fours ne sont pas encore faits (32 sinon).
+3. Mets dans la tortue ou le coffre de dépôt : 4 redstone, 1 disquette, au moins 6 verres (ou du sable). Pas besoin de cobblestone : sans elle, elle va en miner devant la base.
 4. Tape `pionniere central`. Elle cuit la stone (quelques minutes), fabrique, part par la gauche, pose le lecteur puis l'ordinateur derrière le dépôt et revient.
 5. À vérifier : l'ordinateur allumé affiche « Ordinateur central », il s'appelle `central` (`label get`), `ls` montre `central.lua`, `maj.lua`, `startup.lua`, `role` ; la disquette est dans le lecteur ; aucun coffre cassé ; la tortue revenue face à la carrière.
 6. Redémarre l'ordinateur (Ctrl+R) : il doit relancer `central` tout seul.
@@ -191,7 +191,7 @@ En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods e
 
 Récolte de sable : `RECOLTE_SABLE` (`false` = jamais de récolte automatique), `SABLE_MIN` (192 : seuil de départ), `RAYON_SABLE` (24 blocs), `PROFONDEUR_SABLE` (3 blocs par colonne), `DESCENTE_MAX` (3 blocs pour trouver le sol), `SABLE_SOUS_EAU` (`false` : la rivière n'est jamais creusée), `CARBURANT_SABLE` (1000). Le plafond est `LIMITE_SABLE` ci-dessous.
 
-Central : `CENTRAL` (`false` = ne le fabrique jamais), `PIERRE_VOULUE` (32 stone gardées au dépôt).
+Central : `CENTRAL` (`false` = ne le fabrique jamais), `PIERRE_VOULUE` (32 stone gardées au dépôt), `PUITS_MAX` (48 : profondeur maximale du puits à cobblestone).
 
 Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A_GARDER` (16), `LIMITE_SABLE` (256 : au-delà, le sable va à la poubelle), `LIMITE_VERRE` (128 : au-delà, le sable n'est plus cuit), `COMBUSTIBLE` (charbon, charbon de bois, bloc de charbon ; en plus, tout item dont le nom contient « coal », comme les blocs de charbon de bois de Mekanism, compte comme combustible et n'est jamais jeté), `ATTENTE_ATELIER` (30 s).
 
