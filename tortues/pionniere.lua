@@ -1973,6 +1973,7 @@ local function bouclerAtelier()
     etat.mode = "base"
     sauver()
   end
+  local dernierMsg
   for _ = 1, 240 do
     passageBase()
     if (etat.fours or 0) == 0 then
@@ -1992,8 +1993,10 @@ local function bouclerAtelier()
       print("coffre du haut, puis relance 'pionniere atelier'.")
       break
     end
-    journal(("Cuisson en cours (%d en attente), prochain passage dans %d s")
-      :format(enAttente, ATTENTE_ATELIER))
+    -- n'ecrit la ligne que si elle change (sinon l'ecran en est plein)
+    local msg = ("Cuisson en cours (%d en attente), passage toutes les %d s")
+      :format(enAttente, ATTENTE_ATELIER)
+    if msg ~= dernierMsg then journal(msg); dernierMsg = msg end
     sleep(ATTENTE_ATELIER)
   end
   orienter(0)
