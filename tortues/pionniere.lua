@@ -212,40 +212,31 @@ local function estIndestructible(sens)
   return ok and (bloc.name == "minecraft:bedrock" or bloc.name == "minecraft:barrier")
 end
 
-local function creuserAvant()
-  recolterLave("avant")
+-- Creuse dans un sens jusqu'a ce que la place soit libre.
+-- Renvoie false et la raison (en clair) si c'est impossible.
+local CREUSER = { avant = turtle.dig, haut = turtle.digUp, bas = turtle.digDown }
+local DETECTER = { avant = turtle.detect, haut = turtle.detectUp, bas = turtle.detectDown }
+
+local function creuser(sens)
+  recolterLave(sens)
   local n = 0
-  while turtle.detect() do
-    if estIndestructible("avant") then return false end
-    turtle.dig()
+  while DETECTER[sens]() do
+    if estIndestructible(sens) then return false, "roche-mere" end
+    local ok, raison = CREUSER[sens]()
+    if not ok and DETECTER[sens]() then
+      -- vraie impossibilite (pas d'outil, zone protegee...) : inutile d'insister
+      return false, "creusage refuse : " .. tostring(raison)
+    end
     n = n + 1
-    if n > ESSAIS_MAX then return false end
-    if turtle.detect() then sleep(0.4) end   -- laisse tomber gravier / sable
+    if n > ESSAIS_MAX then return false, "le bloc revient sans cesse" end
+    if sens ~= "bas" and DETECTER[sens]() then sleep(0.4) end  -- gravier / sable
   end
   return true
 end
 
-local function creuserHaut()
-  recolterLave("haut")
-  local n = 0
-  while turtle.detectUp() do
-    if estIndestructible("haut") then return false end
-    turtle.digUp()
-    n = n + 1
-    if n > ESSAIS_MAX then return false end
-    if turtle.detectUp() then sleep(0.4) end
-  end
-  return true
-end
-
-local function creuserBas()
-  recolterLave("bas")
-  if turtle.detectDown() then
-    if estIndestructible("bas") then return false end
-    turtle.digDown()
-  end
-  return true
-end
+local function creuserAvant() return creuser("avant") end
+local function creuserHaut() return creuser("haut") end
+local function creuserBas() return creuser("bas") end
 
 -- ---------------------------------------------------------------------
 -- Deplacements avec suivi de position.
@@ -282,6 +273,7 @@ local function pas(sens, dx, dy, dz)
   local bouger = ({ avant = turtle.forward, haut = turtle.up, bas = turtle.down })[sens]
   local attaquer = ({ avant = turtle.attack, haut = turtle.attackUp, bas = turtle.attackDown })[sens]
   local creuser = ({ avant = creuserAvant, haut = creuserHaut, bas = creuserBas })[sens]
+  local derniere = "bloque"
   for _ = 1, ESSAIS_MAX do
     if not carburantIllimite() and turtle.getFuelLevel() == 0 then
       refaireLePleinInventaire(1)
@@ -289,19 +281,21 @@ local function pas(sens, dx, dy, dz)
     end
     etat.mouvement = { fuel = turtle.getFuelLevel(), x = etat.x + dx, y = etat.y + dy, z = etat.z + dz }
     sauver()
-    if bouger() then
+    local bouge, raison = bouger()
+    if bouge then
       etat.x, etat.y, etat.z = etat.x + dx, etat.y + dy, etat.z + dz
       etat.mouvement = nil
       sauver()
       return true
     end
     etat.mouvement = nil
-    if not creuser() then
-      return false, "bloc infranchissable"
-    end
+    derniere = "deplacement refuse : " .. tostring(raison)
+    local ok, err = creuser()
+    if not ok then return false, err end
     attaquer()
+    sleep(0.2)
   end
-  return false, "bloque"
+  return false, derniere
 end
 
 local function avancer() return pas("avant", DX[etat.dir], 0, DZ[etat.dir]) end
@@ -501,6 +495,9 @@ local function miner()
     end
     local ok, err = allerA(x, y, z)
     if not ok then
+      if err == "roche-mere" then
+        return terminer("Roche-mere atteinte : le chantier s'arrete ici.")
+      end
       return terminer("Arret du chantier (" .. err .. ")")
     end
     creuserCellule()
@@ -530,6 +527,16 @@ end
   f.close()
 end
 
+-- Verifie que la tortue porte une pioche (Mining Turtle).
+local function aUnePioche()
+  if not turtle.getEquippedLeft then return true end   -- vieille version : on suppose
+  for _, f in ipairs({ turtle.getEquippedLeft, turtle.getEquippedRight }) do
+    local ok, item = pcall(f)
+    if ok and item and item.name and item.name:find("pickaxe") then return true end
+  end
+  return false
+end
+
 local args = { ... }
 
 if args[1] == "annuler" then
@@ -551,6 +558,11 @@ local largeur, longueur, profondeur = tonumber(args[1]), tonumber(args[2]), tonu
 if not (largeur and longueur and profondeur) or largeur < 1 or longueur < 1 or profondeur < 1 then
   print("Usage : pionniere <largeur> <longueur> <profondeur>")
   print("        pionniere reprendre | annuler")
+  return
+end
+if not aUnePioche() then
+  print("Il me faut une pioche ! Utilise une Mining Turtle,")
+  print("ou fabrique une tortue avec une pioche en diamant.")
   return
 end
 if charger() then

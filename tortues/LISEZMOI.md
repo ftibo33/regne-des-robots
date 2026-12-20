@@ -17,6 +17,10 @@ Pense à donner un nom à la tortue (`label set pionniere`) : une tortue nommée
 
 ## 2. Installer la base (monde créatif de test)
 
+**Il faut une tortue avec une pioche** : une *Mining Turtle* (ou *Advanced Mining Turtle*). Une tortue sans outil peut avancer dans l'air mais ne peut rien creuser. Le programme vérifie maintenant ça au lancement.
+
+**Quel monde pour tester ?** Un monde **normal** (type *Default*) en créatif, pas un monde plat. En superflat, la roche-mère est à 4 blocs sous l'herbe : la tortue ne peut creuser qu'une couche, puis s'arrête (`Roche-mere atteinte`). Si tu veux quand même tester en superflat, lance `pionniere 5 5 3`.
+
 ```
         [coffre carburant]          <- au-dessus de la tortue (charbon)
 [coffre de dépôt] [TORTUE] → → →    la carrière commence devant elle
@@ -53,4 +57,5 @@ En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods e
 - Si le carburant est illimité dans la config du serveur, la détection du pas interrompu ne marche pas.
 - Les blocs jetés restent au sol 5 minutes avant de disparaître (un peu de lag sur une grosse carrière).
 - Elle s'arrête proprement si elle rencontre la roche-mère (bedrock), puis rentre à la base.
+- Quand elle s'arrête, le message donne la vraie raison (par exemple `creusage refuse : No tool to dig with`).
 - Le coffre de dépôt plein la fait attendre (message toutes les 30 s).
