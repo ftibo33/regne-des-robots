@@ -144,6 +144,8 @@ local CARBURANT_SABLE = 1000    -- carburant vise avant chaque sortie
 local CENTRAL = true            -- false : ne fabrique pas l'ordinateur central
 local PIERRE_VOULUE = 32        -- stone gardee au depot (cobblestone cuite) :
                                 -- ordinateurs, lecteurs, modems...
+local PUITS_MAX = 48            -- sans cobblestone, elle en mine dans un puits
+                                -- devant la base, jusqu'a cette profondeur
 
 -- Items que la tortue garde sur elle au lieu de les deposer.
 -- Le nombre est le maximum garde ; au-dela, le surplus suit la regle normale.
@@ -1627,6 +1629,44 @@ local function ecrireDisquette()
   return true
 end
 
+-- Sans cobblestone : creuse un puits juste devant la base (0, y, 1), dans
+-- l'emprise de la carriere, et mine la stone autour de lui (les 4 cotes,
+-- stone seulement : rien qui s'effondre) jusqu'a une pile de cobblestone,
+-- PUITS_MAX blocs de profondeur, la roche-mere ou un inventaire plein.
+-- Le puits reste ouvert : il sert de nouveau a la sortie suivante.
+local function minerCobble()
+  local besoin = 2 * PUITS_MAX + MARGE_CARBURANT + 50
+  refaireLePleinBase(besoin, CARBURANT_SABLE)
+  if not carburantIllimite() and turtle.getFuelLevel() < besoin then
+    return false, ("carburant trop bas pour miner (%d / %d)"):format(turtle.getFuelLevel(), besoin)
+  end
+  journal("Pas de cobblestone : je vais en miner devant la base")
+  sortieAtelier()
+  local ok, err = allerAxe("z", 1)
+  local fini = false
+  while ok and not fini do
+    if etat.y <= -2 then
+      for _ = 1, 4 do
+        local x, z = etat.x + DX[etat.dir], etat.z + DZ[etat.dir]
+        local vu, bloc = turtle.inspect()
+        if vu and bloc.name == PIERRE and not estProtege(x, etat.y, z) then turtle.dig() end
+        tournerDroite()
+      end
+    end
+    fini = compterInventaire(estNom(COBBLE)) >= 64 or slotsLibres() < 2
+      or etat.y <= -PUITS_MAX
+    if not fini then
+      ok, err = allerAxe("y", etat.y - 1)
+      if not ok and err == "roche-mere" then ok, err, fini = true, nil, true end
+    end
+  end
+  local n = compterInventaire(estNom(COBBLE))
+  journal(("Cobblestone : %d, retour a la base"):format(n))
+  if not finSortie(ok, err) then return false, "retour du puits impossible" end
+  if n == 0 then return false, "pas de stone dans le puits (" .. tostring(err or "rien") .. ")" end
+  return true
+end
+
 -- Fabrique (si besoin) et pose l'ordinateur central. La tortue doit etre
 -- a la base, atelier en place (etabli et coffre a cuire).
 -- Renvoie true si le central est pose, sinon false, la raison, et
@@ -1667,8 +1707,12 @@ local function installerCentral()
     if etat.cuisson or compterInventaire(estNom(COBBLE)) > reserveCobble() then
       return false, ("stone en cuisson : %d / %d"):format(p, pierre), true
     end
-    return false, ("pas assez de stone : %d / %d, donne-moi de la cobblestone")
-      :format(p, pierre), false
+    local okM, errM = minerCobble()
+    if okM then
+      deposer()
+      return false, ("cobblestone minee, stone a cuire : %d / %d"):format(p, pierre), true
+    end
+    return false, ("pas assez de stone : %d / %d, et %s"):format(p, pierre, errM), false
   end
 
   -- tout est la : on prend au depot ce qui manque sur la tortue
@@ -1945,7 +1989,7 @@ local function bouclerCentral()
       break
     end
     if not etat.centralAttendre then
-      print("Central : " .. tostring(etat.raisonCentral or "rien a faire"))
+      print("Arret. Raison ci-dessus.")
       break
     end
     if etat.sansCombustible then
@@ -1953,8 +1997,7 @@ local function bouclerCentral()
       print("coffre du haut, puis relance 'pionniere central'.")
       break
     end
-    journal(("Central : %s, prochain passage dans %d s")
-      :format(tostring(etat.raisonCentral), ATTENTE_ATELIER))
+    journal(("Prochain passage dans %d s"):format(ATTENTE_ATELIER))
     sleep(ATTENTE_ATELIER)
   end
   orienter(0)
