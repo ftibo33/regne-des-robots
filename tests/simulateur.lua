@@ -6,7 +6,8 @@
 -- opts.monde(x, y, z) : terrain sur mesure (bloc ou nil), sinon plage.
 -- Le sable et le gravier tombent quand on creuse dessous. L'eau ne coule
 -- pas mais se traverse ; l'herbe haute bloque mais se casse sans rien.
--- Limites : recettes : four seulement.
+-- Recettes : four, vitre, ordinateur, lecteur de disquette (grille fixe,
+-- en haut a gauche). Lecteur de disquette et ordinateur : voir periph().
 local M = {}
 
 local CUISSON = {
@@ -16,6 +17,7 @@ local CUISSON = {
   ["minecraft:red_sand"] = "minecraft:glass",
   ["minecraft:oak_log"] = "minecraft:charcoal",
   ["minecraft:birch_log"] = "minecraft:charcoal",
+  ["minecraft:cobblestone"] = "minecraft:stone",
 }
 local VALEUR_FOUR = { ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
   ["minecraft:coal_block"] = 80, ["minecraft:oak_log"] = 1.5, ["minecraft:lava_bucket"] = 100,
@@ -28,7 +30,8 @@ local DROP = {
   ["minecraft:iron_ore"] = "minecraft:raw_iron", ["minecraft:coal_ore"] = "minecraft:coal",
   ["minecraft:gold_ore"] = "minecraft:raw_gold",
 }
-local PILE = { ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1 }
+local PILE = { ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1,
+  ["computercraft:disk"] = 1 }
 local function pile(nom)
   if nom:find("trash_can") or nom:find("pickaxe") then return 1 end
   return PILE[nom] or 64
@@ -69,8 +72,12 @@ function M.nouveau(opts)
 
   local function tic(dt)
     S.actions = S.actions + 1
+    -- une fois arretee, toute action echoue jusqu'au relancement (un
+    -- pcall du programme ne peut pas avaler l'arret)
+    if S.arretee then error("REDEMARRAGE_SIMULE", 0) end
     if S.limiteActions and S.actions >= S.limiteActions then
       S.limiteActions = nil
+      S.arretee = true
       error("REDEMARRAGE_SIMULE", 0)
     end
     S.avancerTemps(dt or 0.4)
@@ -165,6 +172,12 @@ function M.nouveau(opts)
   -- Faces d'inventaire : comportement des cotes d'un four (vanilla)
   local function inserer(b, face, nom, n)
     if b.name:find("trash_can") then return n end
+    if b.name == "computercraft:disk_drive" then
+      if b.inv[1] or nom ~= "computercraft:disk" then return 0 end
+      b.inv[1] = { name = nom, count = 1 }
+      os.execute("mkdir -p " .. S.dossier .. "/disk")
+      return 1
+    end
     if b.name == "minecraft:furnace" then
       local slot
       if face == "haut" then slot = 1
@@ -295,6 +308,7 @@ function M.nouveau(opts)
       if b and not liquide(b) then return false, "Cannot place block here" end
       local nb = { name = it.name }
       if it.name == "minecraft:furnace" then nb.inv = {} end
+      if it.name == "computercraft:disk_drive" then nb.inv = {}; nb.taille = 1 end
       S.poser(x, y, z, nb)
       retirer(T.sel, 1)
       return true
@@ -401,22 +415,40 @@ function M.nouveau(opts)
   turtle.getEquippedRight = function() return T.droite and { name = T.droite, count = 1 } or nil end
   S.turtle = turtle
 
-  -- Etabli : recette du four seulement (8 cobblestone autour du centre)
+  -- Etabli : recettes a grille fixe (cases de l'inventaire)
+  local C, P, V, R = "minecraft:cobblestone", "minecraft:stone", "minecraft:glass", "minecraft:redstone"
+  local RECETTES = {
+    { produit = "minecraft:furnace", n = 1,
+      grille = { [1] = C, [2] = C, [3] = C, [5] = C, [7] = C, [9] = C, [10] = C, [11] = C } },
+    { produit = "minecraft:glass_pane", n = 16,
+      grille = { [1] = V, [2] = V, [3] = V, [5] = V, [6] = V, [7] = V } },
+    { produit = "computercraft:computer_normal", n = 1,
+      grille = { [1] = P, [2] = P, [3] = P, [5] = P, [6] = R, [7] = P, [9] = P,
+                 [10] = "minecraft:glass_pane", [11] = P } },
+    { produit = "computercraft:disk_drive", n = 1,
+      grille = { [1] = P, [2] = P, [3] = P, [5] = P, [6] = R, [7] = P, [9] = P, [10] = R, [11] = P } },
+  }
   local function craft(limite)
     limite = limite or 64
-    local grille = { [1] = 1, [2] = 1, [3] = 1, [5] = 1, [7] = 1, [9] = 1, [10] = 1, [11] = 1 }
-    local m = 64
-    for s = 1, 16 do
-      local it = T.inv[s]
-      if grille[s] then
-        if not it or it.name ~= "minecraft:cobblestone" then return false, "No matching recipes" end
-        m = math.min(m, it.count)
-      elseif it then return false, "No matching recipes" end
+    for _, rec in ipairs(RECETTES) do
+      local m, bon = 64, true
+      for s = 1, 16 do
+        local it, voulu = T.inv[s], rec.grille[s]
+        if voulu then
+          if not it or it.name ~= voulu then bon = false; break end
+          m = math.min(m, it.count)
+        elseif it then bon = false; break end
+      end
+      if bon then
+        m = math.min(m, limite)
+        for s in pairs(rec.grille) do retirer(s, m) end
+        S.fabrique = S.fabrique or {}
+        S.fabrique[rec.produit] = (S.fabrique[rec.produit] or 0) + m
+        ajouter(rec.produit, m * rec.n)
+        return true
+      end
     end
-    m = math.min(m, limite)
-    for s in pairs(grille) do retirer(s, m) end
-    ajouter("minecraft:furnace", m)
-    return true
+    return false, "No matching recipes"
   end
 
   -- peripheral
@@ -434,9 +466,36 @@ function M.nouveau(opts)
     if cote == "right" and T.droite == "minecraft:crafting_table" then return { types = { "workbench" }, craft = craft } end
     if (cote == "left" and T.gauche) or (cote == "right" and T.droite) then return nil end
     local b = blocCote(cote)
+    if b and b.name == "computercraft:computer_normal" then
+      return { types = { "computer" },
+        turnOn = function() b.allume = true end,
+        isOn = function() return b.allume == true end,
+        getID = function() return 7 end }
+    end
+    if b and b.name == "computercraft:disk_drive" then
+      return { types = { "drive" },
+        isDiskPresent = function() return b.inv[1] ~= nil end,
+        getMountPath = function() return b.inv[1] and "disk" or nil end,
+        setDiskLabel = function(l) b.etiquette = l end }
+    end
     if b and b.inv then
       local taille = b.taille or 3
       return { types = { b.name, "inventory" },
+        pushItems = function(vers, de, limite, aCase)
+          local b2 = blocCote(vers)
+          if not (b2 and b2.inv) then error("Target '" .. vers .. "' does not exist") end
+          local it = b.inv[de]
+          if not it then return 0 end
+          local k = math.min(limite or 64, it.count)
+          local cible = b2.inv[aCase]
+          if cible and cible.name ~= it.name then return 0 end
+          k = math.min(k, 64 - (cible and cible.count or 0))
+          if k <= 0 then return 0 end
+          if cible then cible.count = cible.count + k else b2.inv[aCase] = { name = it.name, count = k } end
+          it.count = it.count - k
+          if it.count == 0 then b.inv[de] = nil end
+          return k
+        end,
         list = function()
           local r = {}
           for s = 1, taille do if b.inv[s] then r[s] = { name = b.inv[s].name, count = b.inv[s].count } end end
@@ -473,6 +532,11 @@ function M.nouveau(opts)
   fs.delete = function(n) os.remove(chemin(n)) end
   fs.move = function(a, b) os.rename(chemin(a), chemin(b)) end
   fs.getName = function(n) return n:match("[^/]+$") end
+  fs.combine = function(a, b)
+    local c = (a .. "/" .. b):gsub("/+", "/"):gsub("^/", ""):gsub("/$", "")
+    return c
+  end
+  fs.getDir = function(n) return (n:gsub("^/", ""):match("^(.*)/[^/]*$")) or "" end
   fs.open = function(n, mode)
     local f = io.open(chemin(n), (mode:gsub("b", "")))
     if not f then return nil end
@@ -500,6 +564,7 @@ end
 
 -- Lance un programme Lua dans l'environnement simule. Renvoie ok, err.
 function M.lancer(S, fichier, ...)
+  S.arretee = false
   local env = setmetatable({
     turtle = S.turtle, peripheral = S.peripheral, fs = S.fs, textutils = S.textutils,
     sleep = function(t) S.avancerTemps(t or 0) end,
