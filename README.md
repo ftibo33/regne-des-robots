@@ -50,6 +50,7 @@ tests/
   test_sable.lua  tests de la récolte de sable : lua tests/test_sable.lua
   test_central.lua  tests de l'ordinateur central : lua tests/test_central.lua
   test_radio.lua  tests de la liaison avec le central : lua tests/test_radio.lua
+  test_limites.lua  limites du compilateur de CC:Tweaked (200 locales) : lua tests/test_limites.lua
   test_usine.lua  tests de l'usine à tortues : lua tests/test_usine.lua
 docs/
   ebauche.md      document préliminaire du projet
