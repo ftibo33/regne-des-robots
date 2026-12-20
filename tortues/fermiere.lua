@@ -7,13 +7,12 @@
 --  programme, son role (fichier /role) et son nom.
 --
 --  Pour l'instant : se presente, brule le charbon recu et, si elle a un
---  modem sans fil, se signale au central (registre des tortues).
+--  modem sans fil (equipe ou dans son inventaire), se signale au central
+--  (registre des tortues, radio.lua).
 --  Le cycle de culture des perles (planter les graines d'Ender Tendril,
 --  recolter les perles) arrive dans une prochaine version : 'maj', puis
 --  redemarrer la tortue.
 -- =====================================================================
-
-local PROTOCOLE = "regne"
 
 -- carburant : le charbon donne par la pionniere
 for s = 1, 16 do
@@ -25,18 +24,16 @@ turtle.select(1)
 print(("Fermiere #%d (%s)"):format(os.getComputerID(), os.getComputerLabel() or "sans nom"))
 print("Carburant : " .. tostring(turtle.getFuelLevel()))
 
--- presentation au central, s'il y a un modem sans fil sur la tortue
-local modem = peripheral.find("modem", function(_, p) return p.isWireless() end)
-if modem then
-  rednet.open(peripheral.getName(modem))
-  local central = rednet.lookup(PROTOCOLE, "central")
-  if central then
-    rednet.send(central, { type = "etat", role = "fermiere", label = os.getComputerLabel(),
-      carburant = turtle.getFuelLevel(), mode = "attente" }, PROTOCOLE)
-    print("Signalee au central #" .. central)
-  else
-    print("Central introuvable (modem du central absent ?)")
-  end
+-- presentation au central (radio.lua) : equipe un modem sans fil porte,
+-- puis envoie son etat. Sans modem ni central, elle continue sans.
+local radio
+if fs.exists("/radio.lua") then
+  local ok, r = pcall(dofile, "/radio.lua")
+  if ok and type(r) == "table" then radio = r end
+end
+if radio and (radio.actif() or radio.equiper()) then
+  radio.etat({ role = "fermiere", mode = "attente", message = "je viens de demarrer" }, true)
+  print("Etat envoye au central (registre des tortues).")
 else
   print("Pas de modem sans fil : le central ne me voit pas encore.")
 end

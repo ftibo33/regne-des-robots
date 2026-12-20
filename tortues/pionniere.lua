@@ -199,10 +199,41 @@ local function charger()
   return t
 end
 
+-- Liaison avec le central (radio.lua, installe par maj). Sans le fichier,
+-- ou sans modem, tout continue sans rien envoyer.
+local function chargerRadio()
+  local vide = { etat = function() return false end, equiper = function() return false end,
+    ouvrir = function() return false end, actif = function() return false end }
+  if not fs.exists("/radio.lua") then return vide end
+  local f = fs.open("/radio.lua", "r")
+  local texte = f.readAll()
+  f.close()
+  local fn = load(texte, "@radio.lua", "t", _ENV)
+  if not fn then return vide end
+  local ok, r = pcall(fn)
+  if ok and type(r) == "table" then return r end
+  return vide
+end
+local radio = chargerRadio()
+-- La tortue equipe son modem (a la place de l'etabli) seulement quand le
+-- central a le sien : avant, un modem porte est pour le central.
+local radioPermise = false
+local function remettreModem()
+  if radioPermise then radio.equiper() end
+end
+
+-- Etat envoye au central (au plus toutes les 30 s, sauf force).
+local function signaler(message, force)
+  if not etat then return end
+  radio.etat({ role = "pionniere", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
+    mode = etat.mode or etat.type, message = message }, force)
+end
+
 local function journal(...)
   local msg = table.concat({ ... }, " ")
   print(("[%d,%d,%d] %s"):format(etat and etat.x or 0, etat and etat.y or 0,
     etat and etat.z or 0, msg))
+  signaler(msg)
 end
 
 -- ---------------------------------------------------------------------
@@ -463,6 +494,7 @@ local function pas(sens, dx, dy, dz)
       etat.x, etat.y, etat.z = etat.x + dx, etat.y + dy, etat.z + dz
       etat.mouvement = nil
       sauver()
+      signaler()
       return true
     end
     etat.mouvement = nil
@@ -857,9 +889,16 @@ local function assurerEtabli()
   local slot = trouverItem("minecraft:crafting_table")
   if not slot then return nil, "il me faut un etabli (crafting table)" end
   turtle.select(slot)
-  if turtle.getEquippedLeft and turtle.getEquippedLeft() == nil then
+  local function estModem(it) return it and it.name:find("wireless_modem") ~= nil end
+  local g = turtle.getEquippedLeft and turtle.getEquippedLeft()
+  local d = turtle.getEquippedRight and turtle.getEquippedRight()
+  if g == nil then
     turtle.equipLeft()
-  elseif turtle.getEquippedRight and turtle.getEquippedRight() == nil then
+  elseif d == nil then
+    turtle.equipRight()
+  elseif estModem(g) then
+    turtle.equipLeft()          -- le modem attend dans l'inventaire
+  elseif estModem(d) then
     turtle.equipRight()
   else
     turtle.select(1)
@@ -913,7 +952,7 @@ local function fabriquer(grille, nb, quoi)
         turtle.select(slot)
         turtle.drop(d.count - garder)
         if turtle.getItemCount(slot) > garder then
-          viderTampon(0)
+          viderTampon(0); remettreModem()
           return false, "coffre a cuire plein, fabrication remise"
         end
       end
@@ -942,7 +981,7 @@ local function fabriquer(grille, nb, quoi)
   turtle.select(1)
   local ok, raison = peripheral.call(cote, "craft", nb)
   turtle.select(1)
-  viderTampon(0)
+  viderTampon(0); remettreModem()
   if not ok then return false, ("fabrication de %s refusee (%s)"):format(quoi, tostring(raison)) end
   journal(("Fabrique : %d %s"):format(nb, quoi))
   return true
@@ -1555,6 +1594,7 @@ if turtle then
     if role and fs.exists(fs.combine(d, role .. ".lua")) then
       copier(role .. ".lua")
       copier("maj.lua")
+      copier("radio.lua")
       ecrire("/role", role .. "\n")
       if not fs.exists("/startup.lua") then
         ecrire("/startup.lua", 'shell.run("/' .. role .. '.lua")\n')
@@ -1578,6 +1618,7 @@ if not os.getComputerLabel() then os.setComputerLabel("central") end
 if not fs.exists("/role") then ecrire("/role", "central\n") end
 copier("central.lua")
 copier("maj.lua")
+copier("radio.lua")
 if not fs.exists("/startup.lua") then ecrire("/startup.lua", 'shell.run("/central.lua")\n') end
 shell.run("/central.lua")
 ]==]
@@ -1703,6 +1744,7 @@ local function ecrireDisquette(role)
   end
   if not copier("central.lua") then return false, "ecriture de central.lua impossible" end
   copier("maj.lua")
+  copier("radio.lua")
   if role then
     if not copier(role .. ".lua") then
       return false, "il me manque le programme " .. role .. ".lua : tape 'maj'"
@@ -1791,7 +1833,9 @@ local function installerModem(c)
   local function stock(nom)
     return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
   end
-  local aModem = stock(MODEM) > 0
+  -- avec une perle, elle en fabrique un neuf : un modem deja porte peut
+  -- etre le sien (liaison avec le central)
+  local aModem = stock(MODEM) > 0 and stock(PERLE) == 0
   if not aModem then
     if stock(PERLE) == 0 then
       return false, "il me manque 1 perle de l'Ender (Ender Pearl) pour le modem", false
@@ -1832,9 +1876,11 @@ local function installerModem(c)
     c.modem = true
     ecrireCentral(c)
     journal("Modem sans fil pose contre l'ordinateur central")
+    radioPermise = true
   end
   if not finSortie(ok, err) then return false, "retour du modem impossible", false end
   if not ok then return false, err, false end
+  if radio.equiper() then signaler("modem equipe, je parle au central", true) end
   return true
 end
 
@@ -2403,6 +2449,9 @@ local function aUnePioche()
   end
   return false
 end
+
+radioPermise = not CENTRAL or not CENTRAL_MODEM or centralFini()
+if radioPermise then radio.equiper() end
 
 local args = { ... }
 

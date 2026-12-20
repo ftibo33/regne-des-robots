@@ -403,7 +403,8 @@ function M.nouveau(opts)
       local it = T.inv[T.sel]
       local ancien = T[cote]
       if it then
-        if it.name ~= "minecraft:crafting_table" and it.name ~= "minecraft:diamond_pickaxe" then
+        if it.name ~= "minecraft:crafting_table" and it.name ~= "minecraft:diamond_pickaxe"
+            and it.name ~= "computercraft:wireless_modem_normal" then
           return false, "Not a valid upgrade"
         end
         T[cote] = it.name; retirer(T.sel, 1)
@@ -490,7 +491,11 @@ function M.nouveau(opts)
   local function periph(cote)
     if cote == "left" and T.gauche == "minecraft:crafting_table" then return { types = { "workbench" }, craft = craft } end
     if cote == "right" and T.droite == "minecraft:crafting_table" then return { types = { "workbench" }, craft = craft } end
-    if (cote == "left" and T.gauche) or (cote == "right" and T.droite) then return nil end
+    local equipe = (cote == "left" and T.gauche) or (cote == "right" and T.droite)
+    if equipe == "computercraft:wireless_modem_normal" then
+      return { types = { "modem" }, isWireless = function() return true end }
+    end
+    if equipe then return nil end
     local b = blocCote(cote)
     if b and b.name == "computercraft:computer_normal" then
       return { types = { "computer" },
@@ -549,6 +554,22 @@ function M.nouveau(opts)
     if not p or not p[m] then error("No peripheral / method " .. tostring(m) .. " on " .. c) end
     return p[m](...)
   end
+  peripheral.find = function(t, filtre)
+    for _, c in ipairs({ "top", "bottom", "left", "right", "front", "back" }) do
+      local p = periph(c)
+      if p then
+        local bon = false
+        for _, x in ipairs(p.types) do if x == t then bon = true end end
+        if bon then
+          local w = { _cote = c }
+          for k, v in pairs(p) do if type(v) == "function" then w[k] = v end end
+          if not filtre or filtre(c, w) then return w end
+        end
+      end
+    end
+    return nil
+  end
+  peripheral.getName = function(w) return w._cote end
   peripheral.wrap = function(c)
     local p = periph(c); if not p then return nil end
     local w = {}
@@ -599,6 +620,13 @@ function M.lancer(S, fichier, ...)
   S.arretee = false
   local env = setmetatable({
     turtle = S.turtle, peripheral = S.peripheral, fs = S.fs, textutils = S.textutils,
+    rednet = {
+      open = function(c) S.rednetOuvert = c end,
+      broadcast = function(m, p)
+        if not S.rednetOuvert then error("No open sides") end
+        S.radio = S.radio or {}
+        S.radio[#S.radio + 1] = { msg = m, protocole = p }
+      end },
     sleep = function(t) S.avancerTemps(t or 0) end,
     print = function(...)
       local p = {}
@@ -607,6 +635,7 @@ function M.lancer(S, fichier, ...)
       if os.getenv("VERBEUX") then io.write(table.concat(p, " "), "\n") end
     end,
     shell = { run = function() end },
+    os = setmetatable({ clock = function() return S.temps end }, { __index = os }),
   }, { __index = _G })
   -- S.reglages = { NOM = valeur } remplace « local NOM = ... » dans le
   -- programme (pour accelerer certains tests)
