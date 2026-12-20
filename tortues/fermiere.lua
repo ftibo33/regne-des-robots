@@ -49,6 +49,10 @@ local ATTENTE = 1800        -- s entre deux tournees
 local CARBURANT_MIN = 400   -- sous ce niveau, elle va au coffre carburant
 local CARBURANT_VISE = 1500
 local COBBLE_GARDE = 64     -- pour boucher un plafond creux
+-- Ce qu'elle garde en creusant (motifs du nom) : deposes au coffre de
+-- depot avec les perles. Le reste des gravats est jete dans la salle.
+local UTILES = { "raw_", "_ore", "diamond", "redstone", "lapis", "emerald",
+  "quartz", "amethyst", "ingot", "nugget" }
 
 local FICHIER_ETAT = "etat_fermiere"
 local FICHIER_FERME = "ferme"
@@ -327,14 +331,22 @@ local function creuserTout(sens)
   return false
 end
 
+local function estUtile(nom)
+  for _, m in ipairs(UTILES) do
+    if nom:find(m, 1, true) then return true end
+  end
+  return false
+end
+
 -- Jette les blocs creuses (garde COBBLE_GARDE cobblestone, graines,
--- charbon et perles), par piles, dans l'allee.
+-- charbon, perles et minerais), par piles, dans l'allee.
 local function jeterGravats()
   local cobble = 0
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
     if d then
       local garder = estGraine(d.name) or estCharbon(d.name) or d.name:find("pearl")
+        or estUtile(d.name)
       if d.name == COBBLE then
         garder = cobble < COBBLE_GARDE
         cobble = cobble + d.count

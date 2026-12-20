@@ -286,7 +286,7 @@ La liane d'Ender Tendril se plante **sous** un bloc et pousse vers le bas, lente
 ```
 
 1. Au premier démarrage, dans le berceau, elle se tourne vers le lecteur de disquette pour connaître son orientation.
-2. Elle sort par la droite (x = 1, en surface elle ne coupe que l'herbe et les fleurs), creuse un puits en (1, y, -5) jusqu'à y = -14, puis la salle : une allée et 8 colonnes de 9 blocs. Elle bouche le plafond avec de la cobblestone s'il est creux. Les gravats sont jetés par piles dans la salle (ils disparaissent en 5 minutes).
+2. Elle sort par la droite (x = 1, en surface elle ne coupe que l'herbe et les fleurs), creuse un puits en (1, y, -5) jusqu'à y = -14, puis la salle : une allée et 8 colonnes de 9 blocs. Elle bouche le plafond avec de la cobblestone s'il est creux. Elle garde les minerais (fer, or, cuivre bruts, diamants, redstone, lapis, émeraudes...) et le charbon, et dépose les minerais au coffre de dépôt avec les perles ; le reste des gravats est jeté par piles dans la salle (il disparaît en 5 minutes).
 3. Elle plante une graine sous le plafond de chaque colonne (4 avec les 4 graines du kit), en se mettant juste dessous puis en s'écartant.
 4. Toutes les **30 minutes**, elle passe dans l'allée et regarde le bas de chaque colonne. Quand une liane touche le sol, elle note l'heure ; **2 heures après**, elle la casse, ramasse ce qui tombe (perles, graines) et replante.
 5. Après une récolte, elle monte déposer les perles dans le **coffre de dépôt**, par son côté droit (depuis (1, 0, -1)). Elle garde une graine par colonne ; les graines en trop vont au dépôt.
