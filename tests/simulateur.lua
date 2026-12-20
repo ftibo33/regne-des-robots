@@ -15,9 +15,11 @@ local CUISSON = {
   ["minecraft:birch_log"] = "minecraft:charcoal",
 }
 local VALEUR_FOUR = { ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
-  ["minecraft:coal_block"] = 80, ["minecraft:oak_log"] = 1.5, ["minecraft:lava_bucket"] = 100 }
+  ["minecraft:coal_block"] = 80, ["minecraft:oak_log"] = 1.5, ["minecraft:lava_bucket"] = 100,
+  ["mekanism:block_charcoal"] = 80 }
 local VALEUR_TORTUE = { ["minecraft:coal"] = 80, ["minecraft:charcoal"] = 80,
-  ["minecraft:coal_block"] = 800, ["minecraft:oak_log"] = 15, ["minecraft:lava_bucket"] = 1000 }
+  ["minecraft:coal_block"] = 800, ["minecraft:oak_log"] = 15, ["minecraft:lava_bucket"] = 1000,
+  ["mekanism:block_charcoal"] = 800 }
 local DROP = {
   ["minecraft:stone"] = "minecraft:cobblestone", ["minecraft:grass_block"] = "minecraft:dirt",
   ["minecraft:iron_ore"] = "minecraft:raw_iron", ["minecraft:coal_ore"] = "minecraft:coal",
