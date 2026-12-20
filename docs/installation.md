@@ -1,0 +1,208 @@
+# Procédure d'installation d'une nouvelle partie
+
+Ce document décrit, dans l'ordre, comment démarrer une partie du *Règne des robots* : le jeu et ses mods, le monde, le choix du site, la base, le kit de départ de la pionnière et ses programmes. Le détail du fonctionnement de la pionnière est dans [tortues/LISEZMOI.md](../tortues/LISEZMOI.md).
+
+Les noms d'objets sont donnés en anglais, comme dans le jeu.
+
+---
+
+## 1. Installer le jeu et les mods (CurseForge)
+
+Crée un profil CurseForge **Minecraft 1.21.1** avec le chargeur **NeoForge**, puis ajoute les mods suivants.
+
+| Mod | Version testée | Rôle |
+|---|---|---|
+| NeoForge | 21.1.268 | Chargeur de mods |
+| CC:Tweaked | 1.122.0 | Tortues et ordinateurs. **Pas sur CurseForge** pour 1.21.1 : à prendre sur Modrinth et à glisser dans le dossier `mods` du profil |
+| Advanced Peripherals | 0.7.62b | Chunky Turtle (charge les chunks autour de la tortue), détecteurs |
+| Mekanism | 10.7.19 | Base perso (jetpack) ; les tortues jettent ses minerais pour l'instant |
+| Trash Cans (SuperMartijn642) | dernière 1.21.1 | Poubelle sous la tortue à la base |
+| Ender Tendril | dernière NeoForge 1.21.1 (Modrinth) | Perles de l'Ender sans mobs (modem sans fil) |
+| JEI (Just Enough Items) | dernière 1.21.1 | Recettes, aide pour toi seulement |
+| spark | 1.10.97 (**version 1.21.1**, pas 1.21.11 qui fait planter) | Profilage du lag |
+| Chunky | 1.4.23 | Prégénération du monde (facultatif) |
+
+Le jeu tourne **en anglais** : les programmes reconnaissent les objets par leur identifiant (`minecraft:sand`, etc.), donc la langue n'a pas d'effet sur eux, mais ce document utilise les noms anglais.
+
+Vérifie que le HTTP de CC:Tweaked est activé (il l'est par défaut) : `http.enabled = true` dans `config/computercraft-server.toml` du monde.
+
+## 2. Créer le monde
+
+1. **Nouveau monde**, type **Default** (pas superflat : la roche-mère y est à 4 blocs et la carrière s'arrête tout de suite).
+2. Mode de jeu au choix (créatif pour tester, survie pour la vraie partie), **commandes activées**.
+3. **Difficulté : Paisible** (Peaceful). Décidé : pas de mobs.
+4. Graine du monde (à noter pour pouvoir recréer le même monde) :
+
+   **Graine : `____________________`**
+
+5. Une fois dans le monde, tape ces commandes :
+
+```
+/difficulty peaceful
+/gamerule doTraderSpawning false
+/gamerule keepInventory true
+```
+
+- `doTraderSpawning false` : le marchand ambulant et ses lamas apparaissent même en Paisible ; ils gêneraient les tortues.
+- `keepInventory true` : si tu meurs (chute, lave, noyade), tu gardes ton inventaire.
+
+6. *(Facultatif)* Prégénère le monde autour de la future base avec Chunky, pour éviter le lag quand les tortues s'éloignent : `/chunky center <x> <z>`, `/chunky radius 1000`, `/chunky start`.
+
+## 3. Choisir le site de la base
+
+Cherche une **plaine près d'une rivière**. Dans le chunk de la base ou les chunks voisins, il faut :
+
+| Ressource | Pourquoi | Où |
+|---|---|---|
+| **Sable** | Verre pour les ordinateurs (la tortue le récolte seule jusqu'à 24 blocs de la base) | Plage de la rivière, à moins de 24 blocs |
+| **Bois** | Charbon de bois, planches, coffres, établis | Quelques arbres proches |
+| **Eau** | Obsidienne (eau sur lave) pour plus tard, source d'eau infinie | La rivière |
+
+Conseils :
+
+- **Oriente la tortue pour que la carrière s'éloigne de la rivière.** La carrière part **devant** la tortue et **vers sa droite** : si la rivière est de ce côté, l'eau coule dedans.
+- Ne construis rien **à moins de 24 blocs** de la base à la hauteur juste au-dessus des coffres (la couche de voyage de la tortue) : elle creuse ce qui la gêne sur cette couche.
+- Le sol sous la base doit être plat sur environ 8 blocs de large (fours à gauche, coffre à cuire à droite).
+
+### Source d'eau infinie (idée, pas encore utilisée par les programmes)
+
+Avec **2 seaux d'eau**, creuse un trou de **2 × 2** d'un bloc de profondeur et verse un seau dans deux coins opposés : les 4 cases deviennent des sources, et on peut y puiser sans fin. Place-la **derrière et à gauche** de la base, hors de la carrière, par exemple à 4 ou 5 blocs derrière la tortue et 3 ou 4 blocs vers sa gauche, loin des fours. La tortue ne creuse jamais une colonne où il y a de l'eau, donc la source ne la gêne pas.
+
+## 4. Noter la base
+
+Une fois l'emplacement de la tortue choisi, appuie sur **F3** et note :
+
+- les **coordonnées** de la case de la tortue : `X = ______  Y = ______  Z = ______`
+- la **direction** vers laquelle elle regarde (la carrière) : `______` (North, South, East ou West)
+
+Puis place ton point de réapparition près de la base, pour ne pas te retrouver loin des tortues :
+
+```
+/spawnpoint @s <x> <y> <z>
+```
+
+(ou dors dans un lit posé à côté de la base). Pour revenir à la base de n'importe où : `/tp @s <x> <y+1> <z>`.
+
+## 5. Disposition de la base
+
+La tortue est au centre. Coordonnées relatives à la tortue : x vers sa droite, y vers le haut, z devant elle.
+
+**En coupe (de côté) :**
+
+```
+                 [coffre carburant]          y = +1 : au-dessus de la tortue
+[coffre de dépôt][     TORTUE     ] -> -> -> y =  0 : la carrière commence devant elle
+                 [    poubelle    ]          y = -1 : sous la tortue
+```
+
+**Vue de dessus, sur la couche de la tortue (y = 0)** :
+
+```
+                       ↑ carrière (devant et vers la droite) ↑
+
+ x = -5  -4  -3  -2  -1    0          +1
+    [F] [F] [F] [F] [ ] [TORTUE]  [coffre à cuire]      z =  0
+                        [coffre de dépôt]                z = -1
+                        [ordinateur central]             z = -2
+                        [lecteur de disquette]           z = -3
+```
+
+| Élément | Position | Qui le pose |
+|---|---|---|
+| Coffre de dépôt | derrière la tortue (0, 0, -1) | toi |
+| Coffre carburant (charbon) | au-dessus de la tortue (0, +1, 0) | toi, avec du charbon dedans |
+| Poubelle (*Item Trash Can*) | sous la tortue (0, -1, 0) | la tortue, si elle l'a dans son inventaire |
+| Coffre à cuire | à droite de la tortue (+1, 0, 0) | toi (c'est lui qui active l'atelier) |
+| 4 fours | à gauche, x = -2 à -5 | la tortue, avec sa cobblestone |
+| Passage | à gauche, x = -1 | **laisser vide** |
+| Ordinateur central | derrière le coffre de dépôt (0, 0, -2) | la tortue (programme en cours d'écriture) |
+| Lecteur de disquette | derrière l'ordinateur (0, 0, -3) | la tortue (programme en cours d'écriture) |
+| Carrière | devant (z ≥ 1) et vers la droite (x ≥ 0) | la tortue |
+
+Laisse **libres** : les 6 cases à gauche de la tortue, la couche juste au-dessus des fours (elle y passe pour remplir les fours) et la couche juste en dessous (elle y creuse un tunnel pour vider les fours), ainsi que les cases derrière le coffre de dépôt.
+
+Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en place : à la base, elle fait un tour sur elle-même et retrouve son orientation grâce aux coffres.
+
+## 6. Kit de départ de la pionnière
+
+**La tortue elle-même :** une **Mining Turtle** (ou Advanced Mining Turtle), c'est-à-dire avec une pioche. Une Crafty Mining Turtle marche aussi.
+
+**Dans son inventaire :**
+
+| Objet | Quantité | Pourquoi |
+|---|---|---|
+| Crafting Table | 1 | Elle l'équipe sur son côté libre pour fabriquer fours, ordinateur, etc. (inutile si Crafty Mining Turtle) |
+| Item Trash Can | 1 | Elle la pose sous elle et y vide ses déchets |
+| Bucket (seau vide) | 1 | Récolte la lave comme carburant |
+| Sand | 1 à 2 piles (64 à 128) | Verre pour les premiers ordinateurs |
+| Logs (bûches, n'importe quel bois) | 16 à 32 | Charbon de bois ; elle en garde 16 au dépôt pour les planches et coffres |
+| Redstone Dust | 4 | Ordinateur central et lecteur de disquette |
+| Floppy Disk | 1 | Transmettre les programmes aux nouvelles tortues |
+| Graines d'Ender Tendril | quelques-unes | Future culture de perles de l'Ender (modem sans fil) |
+
+Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pour les 4 fours).
+
+**Dans le coffre carburant (au-dessus) :** 32 charbons ou plus. C'est sa seule source de carburant au départ : elle s'y sert toute seule, même avec un réservoir vide. La tortue **et** les fours s'y servent. Elle fait le plein jusqu'à 5000 unités, donc garde ce coffre bien rempli au début.
+
+**Ce que tu poses toi-même (pour l'instant) :** coffre de dépôt derrière, coffre carburant au-dessus, coffre à cuire à droite. Plus tard, elle fabriquera ses coffres.
+
+## 7. Installer les programmes
+
+### Préparation de la tortue
+
+1. Pose la tortue à sa place, ouvre-la (clic droit).
+2. Donne-lui un nom, pour qu'elle garde ses fichiers et son carburant si on la casse :
+   ```
+   label set pionniere
+   ```
+
+Pas besoin de lui donner du charbon ni de taper `refuel all` : avant de partir de la base, elle fait le plein elle-même dans le coffre du haut, même avec un réservoir vide.
+
+### Téléchargement
+
+Une seule commande installe `maj` et les programmes de la pionnière :
+
+```
+wget run https://raw.githubusercontent.com/ftibo33/regne-des-robots/main/tortues/maj.lua pionniere
+```
+
+Ensuite, après chaque fusion d'une PR, tape juste :
+
+```
+maj
+```
+
+`maj` ne touche jamais à `startup.lua` ni aux fichiers d'état : un chantier en cours reprend normalement. Pour tester une branche avant la fusion : `maj pionniere <nom-de-la-branche>`.
+
+### En dépannage : glisser-déposer
+
+Si la tortue n'a pas accès à Internet (HTTP désactivé), télécharge `tortues/pionniere.lua` et `tortues/maj.lua` depuis GitHub (bouton *Download raw file*), ouvre la tortue dans Minecraft et fais glisser les fichiers depuis l'explorateur Windows sur sa fenêtre. CC:Tweaked les copie tout seul. Tape `ls` pour vérifier.
+
+## 8. Lancer la pionnière
+
+Toutes les commandes se tapent dans la tortue.
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `pionniere <largeur> <longueur> <profondeur>` | Nouveau chantier de carrière : `<largeur>` vers la droite, `<longueur>` devant, `<profondeur>` vers le bas (sa couche comprise). Exemple de test : `pionniere 5 5 9` |
+| `pionniere reprendre` | Reprend le chantier en cours (automatique au redémarrage grâce à `startup.lua`) |
+| `pionniere annuler` | Oublie le chantier en cours (elle ne rentre pas : ramène-la à la base si elle est ailleurs) |
+| `pionniere atelier` | Sans carrière : fabrique et pose les 4 fours, puis cuit (verre, charbon de bois, lingots) jusqu'à ce que tout soit cuit |
+| `pionniere sable` | Récolte du sable autour de la base jusqu'à 256, tout de suite |
+| `pionniere sable oublier` | Pareil, mais revisite aussi les colonnes déjà notées sans sable |
+| `maj` | Met les programmes à jour depuis GitHub |
+| `maj disquette` | Prépare une disquette d'installation pour une tortue neuve (lecteur de disquette à côté) |
+
+**Ctrl+T** maintenu arrête un programme. Au redémarrage, la tortue attend 3 secondes avant de reprendre son chantier : **Ctrl+T** pendant ce temps annule la reprise.
+
+### Ordre conseillé au premier démarrage
+
+1. `pionniere 5 5 9` : une petite carrière. Elle pose la poubelle, creuse, et ramène de la cobblestone et les premiers minerais. À son retour, comme le coffre à cuire est là, elle équipe l'établi, fabrique et pose les 4 fours, y met le sable du kit et les bûches, puis part chercher du sable si le stock baisse.
+2. `pionniere atelier` : finit la cuisson sans creuser (repasse toutes les 30 s jusqu'à ce que tout soit cuit). Pour tester l'atelier sans carrière, donne-lui 32 cobblestone.
+3. Agrandis ensuite la carrière (par exemple `pionniere 16 16 40`).
+
+## 9. Avant le 24/7
+
+- **Chunky Turtle** (Advanced Peripherals) sur la pionnière, pour qu'elle continue de travailler quand tu t'éloignes : sans elle, la tortue s'arrête quand son chunk se décharge et reprend quand tu reviens.
+- Choisir la machine qui fera tourner le serveur 24/7 (pas encore décidé).
+- Garde ce document à jour : graine, coordonnées de la base et liste des mods.
