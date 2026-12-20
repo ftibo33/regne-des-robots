@@ -6,8 +6,9 @@
 -- opts.monde(x, y, z) : terrain sur mesure (bloc ou nil), sinon plage.
 -- Le sable et le gravier tombent quand on creuse dessous. L'eau ne coule
 -- pas mais se traverse ; l'herbe haute bloque mais se casse sans rien.
--- Recettes : four, vitre, ordinateur, lecteur de disquette (grille fixe,
--- en haut a gauche). Lecteur de disquette et ordinateur : voir periph().
+-- Recettes : four, vitre, ordinateur, lecteur de disquette, modem, et pour
+-- l'usine : planches, batons, coffre, pioche, tortue, Mining Turtle (grille
+-- fixe, en haut a gauche). Lecteur de disquette et ordinateur : voir periph().
 local M = {}
 
 local CUISSON = {
@@ -32,7 +33,7 @@ local DROP = {
   ["minecraft:gold_ore"] = "minecraft:raw_gold",
 }
 local PILE = { ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1,
-  ["computercraft:disk"] = 1 }
+  ["computercraft:disk"] = 1, ["computercraft:turtle_normal"] = 1 }
 local function pile(nom)
   if nom:find("trash_can") or nom:find("pickaxe") then return 1 end
   return PILE[nom] or 64
@@ -310,6 +311,7 @@ function M.nouveau(opts)
       local nb = { name = it.name }
       if it.name == "minecraft:furnace" then nb.inv = {} end
       if it.name == "computercraft:disk_drive" then nb.inv = {}; nb.taille = 1 end
+      if it.name == "computercraft:turtle_normal" then nb.inv = {}; nb.taille = 16 end
       S.poser(x, y, z, nb)
       retirer(T.sel, 1)
       return true
@@ -431,6 +433,25 @@ function M.nouveau(opts)
                  [9] = P, [10] = P, [11] = P } },
     { produit = "computercraft:disk_drive", n = 1,
       grille = { [1] = P, [2] = P, [3] = P, [5] = P, [6] = R, [7] = P, [9] = P, [10] = R, [11] = P } },
+    -- usine a tortues
+    { produit = "minecraft:oak_planks", n = 4, grille = { [1] = "minecraft:oak_log" } },
+    { produit = "minecraft:birch_planks", n = 4, grille = { [1] = "minecraft:birch_log" } },
+    { produit = "minecraft:stick", n = 4, grille = { [1] = "minecraft:oak_planks", [5] = "minecraft:oak_planks" } },
+    { produit = "minecraft:stick", n = 4, grille = { [1] = "minecraft:birch_planks", [5] = "minecraft:birch_planks" } },
+    { produit = "minecraft:chest", n = 1, grille = { [1] = "minecraft:oak_planks", [2] = "minecraft:oak_planks",
+      [3] = "minecraft:oak_planks", [5] = "minecraft:oak_planks", [7] = "minecraft:oak_planks",
+      [9] = "minecraft:oak_planks", [10] = "minecraft:oak_planks", [11] = "minecraft:oak_planks" } },
+    { produit = "minecraft:chest", n = 1, grille = { [1] = "minecraft:birch_planks", [2] = "minecraft:birch_planks",
+      [3] = "minecraft:birch_planks", [5] = "minecraft:birch_planks", [7] = "minecraft:birch_planks",
+      [9] = "minecraft:birch_planks", [10] = "minecraft:birch_planks", [11] = "minecraft:birch_planks" } },
+    { produit = "minecraft:diamond_pickaxe", n = 1, grille = { [1] = "minecraft:diamond",
+      [2] = "minecraft:diamond", [3] = "minecraft:diamond", [6] = "minecraft:stick", [10] = "minecraft:stick" } },
+    { produit = "computercraft:turtle_normal", n = 1, grille = { [1] = "minecraft:iron_ingot",
+      [2] = "minecraft:iron_ingot", [3] = "minecraft:iron_ingot", [5] = "minecraft:iron_ingot",
+      [6] = "computercraft:computer_normal", [7] = "minecraft:iron_ingot", [9] = "minecraft:iron_ingot",
+      [10] = "minecraft:chest", [11] = "minecraft:iron_ingot" } },
+    { produit = "computercraft:turtle_normal", n = 1, mineuse = true,
+      grille = { [1] = "computercraft:turtle_normal", [2] = "minecraft:diamond_pickaxe" } },
   }
   local function craft(limite)
     limite = limite or 64
@@ -447,7 +468,8 @@ function M.nouveau(opts)
         m = math.min(m, limite)
         for s in pairs(rec.grille) do retirer(s, m) end
         S.fabrique = S.fabrique or {}
-        S.fabrique[rec.produit] = (S.fabrique[rec.produit] or 0) + m
+        local cle = rec.mineuse and "mining_turtle" or rec.produit
+        S.fabrique[cle] = (S.fabrique[cle] or 0) + m
         ajouter(rec.produit, m * rec.n)
         return true
       end
@@ -475,6 +497,12 @@ function M.nouveau(opts)
         turnOn = function() b.allume = true end,
         isOn = function() return b.allume == true end,
         getID = function() return 7 end }
+    end
+    if b and b.name == "computercraft:turtle_normal" then
+      return { types = { "turtle" },
+        turnOn = function() b.allume = true end,
+        isOn = function() return b.allume == true end,
+        getID = function() return 12 end }
     end
     if b and b.name == "computercraft:disk_drive" then
       return { types = { "drive" },
