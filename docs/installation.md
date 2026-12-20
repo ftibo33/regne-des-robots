@@ -33,7 +33,7 @@ Vérifie que le HTTP de CC:Tweaked est activé (il l'est par défaut) : `http.en
 3. **Difficulté : Paisible** (Peaceful). Décidé : pas de mobs.
 4. Graine du monde (à noter pour pouvoir recréer le même monde) :
 
-   **Graine : `____________________`**
+   **Graine : `Claude AI`** (graine texte, à taper telle quelle, avec la majuscule et l'espace)
 
 5. Une fois dans le monde, tape ces commandes :
 
@@ -73,6 +73,7 @@ Avec **2 seaux d'eau**, creuse un trou de **2 × 2** d'un bloc de profondeur et 
 Une fois l'emplacement de la tortue choisi, appuie sur **F3** et note :
 
 - les **coordonnées** de la case de la tortue : `X = ______  Y = ______  Z = ______`
+  (monde de test « Claude AI » : base vers **X = -2254, Y = 65, Z = 3331**, biome *sparse_jungle*, près d'une rivière et d'une plage ; à préciser une fois la tortue posée)
 - la **direction** vers laquelle elle regarde (la carrière) : `______` (North, South, East ou West)
 
 Puis place ton point de réapparition près de la base, pour ne pas te retrouver loin des tortues :
