@@ -76,6 +76,18 @@ do
   print(("     duree simulee %.0f s, charbon restant %d"):format(S.temps, compte(S.carbu.inv, "minecraft:coal")))
 end
 
+print("1b. blocs de charbon de bois de Mekanism dans le coffre du haut")
+do
+  local S = base({ kit = KIT })
+  S.carbu.inv[1] = { name = "mekanism:block_charcoal", count = 8 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(compte(S.depot.inv, "minecraft:glass") >= 128, "le sable est cuit (" .. compte(S.depot.inv, "minecraft:glass") .. " verres)")
+  verifier(tout(S, "mekanism:block_charcoal") > 0 and tout(S, "mekanism:block_charcoal") < 8,
+    "blocs utilises, pas jetes (" .. tout(S, "mekanism:block_charcoal") .. " restants)")
+  verifier(S.sortie[#S.sortie - 1]:find("Tout est cuit") ~= nil, "message de fin : " .. S.sortie[#S.sortie - 1])
+end
+
 print("2. pas assez de cobblestone")
 do
   local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 5 } } })

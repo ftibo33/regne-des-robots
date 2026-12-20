@@ -159,7 +159,7 @@ end
 
 if not manifeste.roles[role] then
   print("Role inconnu : " .. role)
-  print("Tape « maj roles » pour la liste.")
+  print("Tape 'maj roles' pour la liste.")
   return
 end
 

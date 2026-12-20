@@ -77,12 +77,27 @@ local CUIRE_BUCHES = true       -- buches -> charbon de bois
 local BUCHES_A_GARDER = 16      -- buches laissees dans le coffre de depot
                                 -- (planches, coffres, etablis plus tard)
 -- Combustibles des fours, avec le nombre d'items cuits par unite.
+-- En plus de cette liste, tout item dont le nom contient « coal » ou
+-- « charcoal » compte (blocs de charbon de bois de Mekanism, etc.) :
+-- 80 items par bloc (nom avec « block »), 8 sinon.
 -- Le charbon trouve (et le charbon de bois produit) va dans le coffre
 -- carburant au-dessus de la base : tortue et fours s'y servent.
 local COMBUSTIBLE = {
   ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
   ["minecraft:coal_block"] = 80,
 }
+
+-- Items cuits par unite de ce combustible, ou nil si ce n'en est pas un.
+local function valeurFour(nom)
+  if COMBUSTIBLE[nom] then return COMBUSTIBLE[nom] end
+  local court = nom:match(":(.+)$") or nom
+  if court:find("ore") then return nil end           -- minerai de charbon
+  if court:find("coal") then                         -- coal, charcoal...
+    return court:find("block") and 80 or 8
+  end
+  return nil
+end
+local function estCombustible(nom) return valeurFour(nom) ~= nil end
 
 -- Items que la tortue garde sur elle au lieu de les deposer.
 -- Le nombre est le maximum garde ; au-dela, le surplus suit la regle normale.
@@ -164,6 +179,7 @@ end
 -- ---------------------------------------------------------------------
 local function estAJeter(nom)
   if JETER[nom] then return true end
+  if estCombustible(nom) then return false end   -- jamais le charbon
   local mod = nom:match("^([^:]+):")
   return mod ~= nil and JETER_MODS[mod] == true
 end
@@ -509,7 +525,7 @@ local function deposer()
   if inventaire("top") then
     for slot = 1, 16 do
       local d = turtle.getItemDetail(slot)
-      if d and COMBUSTIBLE[d.name] then
+      if d and estCombustible(d.name) then
         turtle.select(slot)
         turtle.dropUp()   -- si le coffre est plein, il ira au depot
       end
@@ -824,17 +840,17 @@ local function servirFour()
   if not ok or type(contenu) ~= "table" then return false, false end
   local entree, comb = contenu[1], contenu[2]
   local aCuire = entree and entree.count or 0
-  local couvert = comb and comb.count * (COMBUSTIBLE[comb.name] or 8) or 0
+  local couvert = comb and comb.count * (valeurFour(comb.name) or 8) or 0
   local manque = aCuire - couvert
   for slot = 1, 16 do
     if manque <= 0 then break end
     local d = turtle.getItemDetail(slot)
-    if d and COMBUSTIBLE[d.name] and (comb == nil or comb.name == d.name) then
-      local unites = math.min(d.count, math.ceil(manque / COMBUSTIBLE[d.name]))
+    if d and estCombustible(d.name) and (comb == nil or comb.name == d.name) then
+      local unites = math.min(d.count, math.ceil(manque / valeurFour(d.name)))
       turtle.select(slot)
       turtle.dropUp(unites)
       local pose = d.count - turtle.getItemCount(slot)
-      manque = manque - pose * COMBUSTIBLE[d.name]
+      manque = manque - pose * valeurFour(d.name)
       if pose > 0 then comb = comb or { name = d.name } end
     end
   end
@@ -855,14 +871,14 @@ local function tournee()
   -- combustible pour ce qu'on apporte (plus un par four, pour ce qui est
   -- deja dedans), pris dans le coffre carburant. Le reste y retourne.
   local besoin = math.ceil(aCuire / 8) + n
-    - compterInventaire(function(nm) return COMBUSTIBLE[nm] ~= nil end)
+    - compterInventaire(estCombustible)
   if besoin > 0 and inventaire("top") then
     for slot = 1, 16 do
       if turtle.getItemCount(slot) == 0 then
         turtle.select(slot)
         if turtle.suckUp(math.min(besoin, 64)) then
           local d = turtle.getItemDetail(slot)
-          if not COMBUSTIBLE[d.name] then turtle.dropUp() end
+          if not estCombustible(d.name) then turtle.dropUp() end
         end
         break
       end
@@ -899,7 +915,7 @@ local function tournee()
   end
   finSortie(ok, err)
   -- vraiment a court seulement si le coffre du haut n'a plus de charbon
-  if sansCombustible and (compterDans("top", function(nm) return COMBUSTIBLE[nm] ~= nil end) or 0) > 0 then
+  if sansCombustible and (compterDans("top", estCombustible) or 0) > 0 then
     sansCombustible = false
   end
   etat.cuisson = encore
@@ -976,7 +992,7 @@ local function terminer(message)
     print("Chantier termine. Etat efface.")
   else
     print("Impossible de rentrer : " .. tostring(err))
-    print("L'etat est garde ; corrige puis tape « pionniere reprendre ».")
+    print("L'etat est garde ; corrige puis tape 'pionniere reprendre'.")
   end
 end
 
@@ -1080,7 +1096,7 @@ local function bouclerAtelier()
     end
     if etat.sansCombustible then
       print("Les fours manquent de charbon : mets-en dans le")
-      print("coffre du haut, puis relance « pionniere atelier ».")
+      print("coffre du haut, puis relance 'pionniere atelier'.")
       break
     end
     journal(("Cuisson en cours (%d en attente), prochain passage dans %d s")
@@ -1108,7 +1124,7 @@ end
 if args[1] == "atelier" then
   if charger() then
     print("Un chantier est deja en cours : l'atelier tourne a")
-    print("chaque retour a la base. Sinon « pionniere annuler ».")
+    print("chaque retour a la base. Sinon 'pionniere annuler'.")
     return
   end
   etat = { x = 0, y = 0, z = 0, dir = 0, type = "atelier", mode = "base" }
@@ -1137,7 +1153,7 @@ if not aUnePioche() then
 end
 if charger() then
   print("Un chantier est deja en cours.")
-  print("Tape « pionniere reprendre » ou « pionniere annuler ».")
+  print("Tape 'pionniere reprendre' ou 'pionniere annuler'.")
   return
 end
 
