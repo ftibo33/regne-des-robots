@@ -2,41 +2,646 @@
 --  fermiere.lua : tortue fermiere (perles de l'Ender, Ender Tendril)
 --  Projet « Le regne des robots »  (CC:Tweaked 1.122, Minecraft 1.21.1)
 --
---  Fabriquee par la pionniere (`pionniere tortue`) et posee derriere le
---  lecteur de disquette du central. La disquette lui a installe ce
---  programme, son role (fichier /role) et son nom.
+--  Fabriquee par la pionniere (`pionniere tortue`) et posee dans le
+--  berceau, derriere le lecteur de disquette du central. La disquette lui
+--  a installe ce programme, son role et son nom ; la pionniere lui a
+--  donne du charbon et les graines d'Ender Tendril du depot.
 --
---  Pour l'instant : se presente, brule le charbon recu et, si elle a un
---  modem sans fil (equipe ou dans son inventaire), se signale au central
---  (registre des tortues, radio.lua).
---  Le cycle de culture des perles (planter les graines d'Ender Tendril,
---  recolter les perles) arrive dans une prochaine version : 'maj', puis
---  redemarrer la tortue.
+--  La liane d'Ender Tendril se plante SOUS un bloc et pousse vers le bas
+--  (lentement : quelques heures). Une fleur tous les 4 blocs ; chaque
+--  fleur mure donne une perle. En cassant un bloc, toute la liane tombe ;
+--  le bloc du bas rend toujours sa graine.
+--
+--  La ferme est sous terre, derriere la base (rien n'y passe : ni la
+--  carriere, devant, ni la recolte de sable, en surface) :
+--
+--    vue de dessus, coordonnees de la base (x : droite, z : avant)
+--      z = -4   [berceau] (1,0,-4) : passage vers le puits
+--      z = -5             [puits]  descend en x = 1 jusqu'au plancher
+--      z = -6   [L]       [allee]  [L]
+--      z = -8   [L]       [allee]  [L]      L : lianes en x = 0 et x = 2
+--      ...                                   (NB_RANGS rangs)
+--    vue de cote : plafond (roche) en PLANCHER + HAUTEUR, la liane pend
+--    de dessous jusqu'au plancher, la tortue roule dans l'allee (x = 1).
+--
+--  Cycle : tous les ATTENTE secondes, elle passe devant chaque liane au
+--  niveau du plancher. Liane arrivee au sol depuis MATURITE secondes :
+--  elle la casse, ramasse perles et graines, et replante. Emplacement
+--  vide : elle plante si elle a une graine. Apres une recolte, elle monte
+--  deposer les perles au coffre de depot (par le cote droit, en
+--  (1,0,-1)) et refait le plein au coffre carburant (depuis (1,1,0)).
+--
+--  Usage :
+--      fermiere            lance (ou reprend) la ferme ; startup.lua le
+--                          fait a chaque demarrage
+--      fermiere etat       ce qu'elle sait de ses lianes
+--      fermiere recolter   recolte tout de suite les lianes au sol
 -- =====================================================================
 
--- carburant : le charbon donne par la pionniere
-for s = 1, 16 do
-  local it = turtle.getItemDetail(s)
-  if it and it.name:find("coal") then turtle.select(s); turtle.refuel() end
+-- ---------------------------------------------------------------------
+-- Reglages
+-- ---------------------------------------------------------------------
+local PLANCHER = -14        -- couche ou roule la tortue dans la salle (y)
+local HAUTEUR = 9           -- longueur des lianes (fleurs a 4 et 8 blocs)
+local NB_RANGS = 4          -- rangs de 2 lianes : 8 lianes
+local MATURITE = 7200       -- s apres l'arrivee au sol avant de recolter
+local ATTENTE = 1800        -- s entre deux tournees
+local CARBURANT_MIN = 400   -- sous ce niveau, elle va au coffre carburant
+local CARBURANT_VISE = 1500
+local COBBLE_GARDE = 64     -- pour boucher un plafond creux
+
+local FICHIER_ETAT = "etat_fermiere"
+local FICHIER_FERME = "ferme"
+local X_ALLEE = 1
+local Z_PUITS = -5
+local HAUT_LIANE = PLANCHER + HAUTEUR - 1   -- case de la graine
+local COBBLE = "minecraft:cobblestone"
+
+local DX = { [0] = 0, 1, 0, -1 }
+local DZ = { [0] = 1, 0, -1, 0 }
+
+local etat
+
+-- Lianes : x = 0 et x = 2, z = -6, -8, ...
+local LIANES = {}
+for i = 1, NB_RANGS do
+  local z = Z_PUITS - 1 - 2 * (i - 1)
+  for _, x in ipairs({ 0, 2 }) do
+    LIANES[#LIANES + 1] = { x = x, z = z, cle = x .. "," .. z }
+  end
 end
-turtle.select(1)
+local Z_FOND = LIANES[#LIANES].z
 
-print(("Fermiere #%d (%s)"):format(os.getComputerID(), os.getComputerLabel() or "sans nom"))
-print("Carburant : " .. tostring(turtle.getFuelLevel()))
+-- ---------------------------------------------------------------------
+-- Fichiers
+-- ---------------------------------------------------------------------
+local function lireTable(nom)
+  local chemin = nom
+  if not fs.exists(chemin) and fs.exists(nom .. ".tmp") then chemin = nom .. ".tmp" end
+  if not fs.exists(chemin) then return nil end
+  local f = fs.open(chemin, "r")
+  local t = textutils.unserialize(f.readAll())
+  f.close()
+  return type(t) == "table" and t or nil
+end
 
--- presentation au central (radio.lua) : equipe un modem sans fil porte,
--- puis envoie son etat. Sans modem ni central, elle continue sans.
+local function ecrireTable(nom, t)
+  local f = fs.open(nom .. ".tmp", "w")
+  f.write(textutils.serialize(t))
+  f.close()
+  if fs.exists(nom) then fs.delete(nom) end
+  fs.move(nom .. ".tmp", nom)
+end
+
+local function sauver() ecrireTable(FICHIER_ETAT, etat) end
+local function lireFerme() return lireTable(FICHIER_FERME) or { lianes = {}, perles = 0, recoltes = 0 } end
+local function ecrireFerme(f) ecrireTable(FICHIER_FERME, f) end
+
+local function maintenant() return math.floor(os.epoch("utc") / 1000) end
+
+-- ---------------------------------------------------------------------
+-- Radio (registre du central), facultative
+-- ---------------------------------------------------------------------
 local radio
 if fs.exists("/radio.lua") then
   local ok, r = pcall(dofile, "/radio.lua")
   if ok and type(r) == "table" then radio = r end
 end
-if radio and (radio.actif() or radio.equiper()) then
-  radio.etat({ role = "fermiere", mode = "attente", message = "je viens de demarrer" }, true)
-  print("Etat envoye au central (registre des tortues).")
-else
-  print("Pas de modem sans fil : le central ne me voit pas encore.")
+
+local function signaler(message, force)
+  if not radio then return end
+  pcall(radio.etat, { role = "fermiere", x = etat and etat.x, y = etat and etat.y,
+    z = etat and etat.z, dir = etat and etat.dir, mode = etat and etat.mode,
+    message = message }, force)
 end
 
-print("Mon cycle de culture des perles arrive dans une")
-print("prochaine version : tape 'maj' puis redemarre-moi.")
+local function journal(msg)
+  print(("[%d,%d,%d] %s"):format(etat and etat.x or 0, etat and etat.y or 0,
+    etat and etat.z or 0, msg))
+  signaler(msg)
+end
+
+-- ---------------------------------------------------------------------
+-- Inventaire
+-- ---------------------------------------------------------------------
+local function estGraine(nom) return nom:find("tendril") ~= nil and nom:find("seed") ~= nil end
+local function estLiane(nom) return nom:find("tendril") ~= nil end
+local function estCharbon(nom) return nom:find("coal") ~= nil and not nom:find("ore") end
+
+local function compter(test)
+  local n = 0
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d and test(d.name) then n = n + d.count end
+  end
+  return n
+end
+
+local function trouver(test)
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d and test(d.name) then return s end
+  end
+  return nil
+end
+
+local function bruler(cible)
+  for s = 1, 16 do
+    if turtle.getFuelLevel() == "unlimited" or turtle.getFuelLevel() >= cible then break end
+    local d = turtle.getItemDetail(s)
+    if d and estCharbon(d.name) then
+      turtle.select(s)
+      while turtle.getFuelLevel() < cible and turtle.getItemCount(s) > 0 do
+        if not turtle.refuel(1) then break end
+      end
+    end
+  end
+  turtle.select(1)
+end
+
+local function carburant()
+  local f = turtle.getFuelLevel()
+  if f == "unlimited" then return math.huge end
+  return f
+end
+
+-- ---------------------------------------------------------------------
+-- Deplacements (coordonnees de la base, comptees pas a pas)
+-- ---------------------------------------------------------------------
+-- Pres de la base (coffres, fours, central, berceau), elle ne creuse
+-- que l'herbe et les fleurs ; ailleurs, tout sauf les blocs CC:Tweaked
+-- (tortues, ordinateurs) et les lianes.
+local function presDeLaBase(x, y, z)
+  return y >= -1 and y <= 1 and x >= -7 and x <= 2 and z >= -4 and z <= 1
+end
+local function estHerbe(nom)
+  if nom:find("grass_block") then return false end
+  for _, m in ipairs({ "short_grass", "tall_grass", "fern", "flower", "tulip", "poppy",
+      "dandelion", "orchid", "allium", "bluet", "daisy", "lily_of", "bush", "vine", "sapling" }) do
+    if nom:find(m, 1, true) then return true end
+  end
+  return false
+end
+local function peutCreuser(x, y, z, nom)
+  if nom:find("^computercraft:") or estLiane(nom) or nom == "minecraft:bedrock" then return false end
+  if presDeLaBase(x, y, z) then return estHerbe(nom) end
+  return true
+end
+
+local BOUGER = { avant = turtle.forward, haut = turtle.up, bas = turtle.down }
+local INSPECTER = { avant = turtle.inspect, haut = turtle.inspectUp, bas = turtle.inspectDown }
+local CREUSER = { avant = turtle.dig, haut = turtle.digUp, bas = turtle.digDown }
+
+-- Un quart de tour a la fois, sauve apres chacun (reprise apres arret).
+local function tourner(d)
+  while etat.dir ~= d do
+    if (d - etat.dir) % 4 == 3 then
+      turtle.turnLeft(); etat.dir = (etat.dir + 3) % 4
+    else
+      turtle.turnRight(); etat.dir = (etat.dir + 1) % 4
+    end
+    sauver()
+  end
+end
+
+local function pas(sens, dx, dy, dz)
+  local nx, ny, nz = etat.x + dx, etat.y + dy, etat.z + dz
+  for _ = 1, 40 do
+    if carburant() == 0 then
+      bruler(1)
+      if carburant() == 0 then return false, "panne de carburant" end
+    end
+    etat.mouvement = { fuel = turtle.getFuelLevel(), x = nx, y = ny, z = nz }
+    sauver()
+    if BOUGER[sens]() then
+      etat.x, etat.y, etat.z, etat.mouvement = nx, ny, nz, nil
+      sauver()
+      return true
+    end
+    etat.mouvement = nil
+    local vu, bloc = INSPECTER[sens]()
+    if vu then
+      if bloc.name:find("^computercraft:") then
+        sleep(2)                 -- une tortue : elle va passer
+      elseif peutCreuser(nx, ny, nz, bloc.name) then
+        CREUSER[sens]()
+        sleep(0.2)               -- sable, gravier qui tombent
+      else
+        return false, ("bloc interdit en %d,%d,%d : %s"):format(nx, ny, nz, bloc.name)
+      end
+    else
+      sleep(0.5)                 -- une creature, un item...
+    end
+  end
+  return false, ("bloque en allant en %d,%d,%d"):format(nx, ny, nz)
+end
+
+local function axe(a, cible)
+  while true do
+    local v = etat[a]
+    if v == cible then return true end
+    local ok, err
+    if a == "y" then
+      if cible > v then ok, err = pas("haut", 0, 1, 0) else ok, err = pas("bas", 0, -1, 0) end
+    else
+      local d
+      if a == "x" then d = cible > v and 1 or 3 else d = cible > v and 0 or 2 end
+      tourner(d)
+      ok, err = pas("avant", DX[d], 0, DZ[d])
+    end
+    if not ok then return false, err end
+  end
+end
+
+-- Chemins : l'allee x = 1 relie tout. En surface (y >= 0) on roule en
+-- y = 0 ; sous terre au plancher ; on passe de l'un a l'autre par le
+-- puits (1, y, -5).
+local function allerA(x, y, z)
+  -- au-dessus du coffre a cuire (plein) : d'abord reculer en z = -1
+  if etat.y >= 1 and etat.z > -1 then
+    local ok, err = axe("z", -1)
+    if not ok then return false, err end
+  end
+  local ok, err = axe("x", X_ALLEE)
+  local ici, la = etat.y < 0, y < 0
+  if ok and (ici ~= la or etat.z ~= z) then
+    if ici then
+      ok, err = axe("y", PLANCHER)
+      if ok and la then ok, err = axe("z", z)
+      elseif ok then
+        ok, err = axe("z", Z_PUITS)
+        if ok then ok, err = axe("y", 0) end
+        if ok then ok, err = axe("z", z) end
+      end
+    else
+      ok, err = axe("y", 0)
+      if ok and not la then ok, err = axe("z", z)
+      elseif ok then
+        ok, err = axe("z", Z_PUITS)
+        if ok then ok, err = axe("y", PLANCHER) end
+        if ok then ok, err = axe("z", z) end
+      end
+    end
+  end
+  if ok then ok, err = axe("y", y) end
+  if ok then ok, err = axe("x", x) end
+  return ok, err
+end
+
+-- Un pas interrompu par un arret : le carburant a baisse de 1 ?
+local function verifierMouvement()
+  local m = etat.mouvement
+  if not m then return end
+  if turtle.getFuelLevel() == m.fuel - 1 then
+    etat.x, etat.y, etat.z = m.x, m.y, m.z
+  end
+  etat.mouvement = nil
+  sauver()
+end
+
+-- Au berceau : le lecteur de disquette est devant (+z). Elle tourne
+-- jusqu'a le voir et en deduit son orientation.
+local function calibrerBerceau()
+  for k = 0, 3 do
+    if peripheral.getType("front") == "drive" then
+      etat.dir = 0
+      sauver()
+      return true
+    end
+    if k < 3 then turtle.turnRight() end
+  end
+  return false
+end
+
+-- ---------------------------------------------------------------------
+-- Construction de la salle
+-- ---------------------------------------------------------------------
+local function creuserTout(sens)
+  for _ = 1, 20 do
+    local vu, bloc = INSPECTER[sens]()
+    if not vu then return true end
+    if bloc.name:find("^computercraft:") or estLiane(bloc.name) then return false end
+    if not CREUSER[sens]() then return false end
+    sleep(0.2)
+  end
+  return false
+end
+
+-- Jette les blocs creuses (garde COBBLE_GARDE cobblestone, graines,
+-- charbon et perles), par piles, dans l'allee.
+local function jeterGravats()
+  local cobble = 0
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d then
+      local garder = estGraine(d.name) or estCharbon(d.name) or d.name:find("pearl")
+      if d.name == COBBLE then
+        garder = cobble < COBBLE_GARDE
+        cobble = cobble + d.count
+      end
+      if not garder then turtle.select(s); turtle.drop() end
+    end
+  end
+  turtle.select(1)
+end
+
+local function libres()
+  local n = 0
+  for s = 1, 16 do if turtle.getItemCount(s) == 0 then n = n + 1 end end
+  return n
+end
+
+local function construire()
+  journal("Je creuse la salle de la ferme")
+  for z = Z_PUITS, Z_FOND, -1 do
+    local ok, err = allerA(X_ALLEE, PLANCHER, z)
+    if not ok then return false, err end
+    local rang = false
+    for _, l in ipairs(LIANES) do if l.z == z then rang = true end end
+    if rang then
+      for y = PLANCHER, HAUT_LIANE - 1 do
+        ok, err = allerA(X_ALLEE, y, z)
+        if not ok then return false, err end
+        tourner(3); creuserTout("avant")
+        tourner(1); creuserTout("avant")
+        if libres() < 3 then jeterGravats() end
+      end
+      for _, x in ipairs({ 0, 2 }) do
+        ok, err = allerA(x, HAUT_LIANE - 1, z)
+        if ok then ok, err = axe("y", HAUT_LIANE) end
+        if not ok then return false, err end
+        -- plafond : il faut un bloc plein au-dessus de la graine
+        local vu, bloc = turtle.inspectUp()
+        if not vu or bloc.name:find("water") or bloc.name:find("lava") then
+          local s = trouver(function(n) return n == COBBLE end)
+          if s then turtle.select(s); turtle.placeUp(); turtle.select(1) end
+        end
+        ok, err = axe("y", HAUT_LIANE - 1)
+        if not ok then return false, err end
+      end
+      ok, err = allerA(X_ALLEE, PLANCHER, z)
+      if not ok then return false, err end
+    end
+    if libres() < 3 then jeterGravats() end
+  end
+  jeterGravats()
+  local f = lireFerme()
+  f.construite = true
+  ecrireFerme(f)
+  journal("Salle de la ferme prete")
+  return true
+end
+
+-- ---------------------------------------------------------------------
+-- Lianes
+-- ---------------------------------------------------------------------
+local function planter(l)
+  local s = trouver(estGraine)
+  if not s then return false, "plus de graine" end
+  local ok, err = allerA(l.x, HAUT_LIANE - 1, l.z)
+  if not ok then return false, err end
+  local vu, bloc = turtle.inspectUp()
+  local pose = vu and estLiane(bloc.name)
+  if not pose then
+    if vu then creuserTout("haut") end
+    turtle.select(s)
+    pose = turtle.placeUp()
+    turtle.select(1)
+  end
+  ok, err = allerA(X_ALLEE, PLANCHER, l.z)   -- s'ecarte : la liane pousse ici
+  if not pose then return false, "la graine ne prend pas (plafond ?)" end
+  journal("Graine plantee en " .. l.cle)
+  return ok, err
+end
+
+-- Ramasse ce qui est tombe devant elle (la liane cassee).
+local function ramasser()
+  local pris = 0
+  for _ = 1, 5 do
+    sleep(1)
+    while turtle.suck() do pris = pris + 1 end
+  end
+  return pris
+end
+
+local function recolter(l)
+  local ok, err = allerA(X_ALLEE, PLANCHER, l.z)
+  if not ok then return false, err end
+  tourner(l.x < X_ALLEE and 3 or 1)
+  local avant = compter(function(n) return not estGraine(n) and not estCharbon(n) and n ~= COBBLE end)
+  local vu, bloc = turtle.inspect()
+  if vu and estLiane(bloc.name) then turtle.dig() end
+  ramasser()
+  local apres = compter(function(n) return not estGraine(n) and not estCharbon(n) and n ~= COBBLE end)
+  local f = lireFerme()
+  f.perles = (f.perles or 0) + (apres - avant)
+  f.recoltes = (f.recoltes or 0) + 1
+  ecrireFerme(f)
+  journal(("Recolte en %s : %d perle(s)"):format(l.cle, apres - avant))
+  return true
+end
+
+-- Ce que la tortue voit de la liane depuis l'allee, au plancher.
+local function regarder(l)
+  local ok, err = allerA(X_ALLEE, PLANCHER, l.z)
+  if not ok then return nil, err end
+  tourner(l.x < X_ALLEE and 3 or 1)
+  local vu, bloc = turtle.inspect()
+  if vu and estLiane(bloc.name) then return bloc end
+  return false
+end
+
+-- ---------------------------------------------------------------------
+-- Depot et carburant
+-- ---------------------------------------------------------------------
+local function aDeposer()
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d and not estGraine(d.name) and not estCharbon(d.name) and d.name ~= COBBLE then
+      return true
+    end
+  end
+  return compter(estGraine) > #LIANES
+end
+
+-- Depot : par le cote droit du coffre de depot, depuis (1, 0, -1).
+local function deposer()
+  local ok, err = allerA(1, 0, -1)
+  if not ok then return false, err end
+  tourner(3)
+  local graines = 0
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d then
+      local n = 0
+      if estGraine(d.name) then
+        local garde = math.max(0, math.min(d.count, #LIANES - graines))
+        graines = graines + garde
+        n = d.count - garde
+      elseif not estCharbon(d.name) and d.name ~= COBBLE then
+        n = d.count
+      end
+      if n > 0 then turtle.select(s); turtle.drop(n) end
+    end
+  end
+  turtle.select(1)
+  journal("Perles deposees au coffre de depot")
+  return true
+end
+
+-- Carburant : coffre du haut de la base (0, 1, 0), depuis (1, 1, 0).
+local function refaireLePlein()
+  if carburant() >= CARBURANT_MIN then return true end
+  bruler(CARBURANT_VISE)
+  if carburant() >= CARBURANT_MIN then return true end
+  local ok, err = allerA(1, 0, -1)
+  if ok then ok, err = axe("y", 1) end
+  if ok then ok, err = axe("z", 0) end
+  if not ok then return false, err end
+  tourner(3)
+  local slot
+  for s = 1, 16 do if turtle.getItemCount(s) == 0 then slot = s; break end end
+  if slot then
+    turtle.select(slot)
+    local n = math.ceil((CARBURANT_VISE - carburant()) / 80)
+    if turtle.suck(math.min(64, n)) then
+      local d = turtle.getItemDetail(slot)
+      if d and estCharbon(d.name) then bruler(CARBURANT_VISE)
+      else turtle.drop() end
+      if turtle.getItemCount(slot) > 0 then turtle.drop() end
+    end
+    turtle.select(1)
+  end
+  journal("Carburant : " .. tostring(turtle.getFuelLevel()))
+  return carburant() >= CARBURANT_MIN
+end
+
+-- ---------------------------------------------------------------------
+-- Tournee
+-- ---------------------------------------------------------------------
+local function tournee(forcer)
+  local f = lireFerme()
+  f.lianes = f.lianes or {}
+  local recolte = false
+  for _, l in ipairs(LIANES) do
+    local s = f.lianes[l.cle] or {}
+    local bloc, err = regarder(l)
+    if bloc == nil then return false, err end
+    local t = maintenant()
+    if bloc then
+      s.vu = { name = bloc.name, state = bloc.state }
+      if not s.sol then
+        s.sol = t
+        s.plante = s.plante or t
+        journal("Liane " .. l.cle .. " arrivee au sol")
+      end
+      if forcer or t - s.sol >= MATURITE then
+        f.lianes[l.cle] = s
+        ecrireFerme(f)
+        recolter(l)
+        f = lireFerme()
+        s = {}
+        recolte = true
+      end
+    elseif s.sol then
+      s = {}                -- cassee ou recoltee a la main
+    end
+    if not s.plante and compter(estGraine) > 0 then
+      local ok = planter(l)
+      if ok then s.plante = t end
+    end
+    f.lianes[l.cle] = s
+    ecrireFerme(f)
+  end
+  return true, recolte
+end
+
+local function garer()
+  return allerA(X_ALLEE, PLANCHER, Z_PUITS)
+end
+
+local function boucle(forcer)
+  while true do
+    etat.mode = "tournee"
+    sauver()
+    if carburant() < CARBURANT_MIN then
+      local ok, err = refaireLePlein()
+      if not ok then journal("Carburant : " .. tostring(err or "plus de charbon au coffre du haut")) end
+    end
+    local f = lireFerme()
+    if not f.construite then
+      local ok, err = construire()
+      if not ok then
+        journal("Construction impossible : " .. tostring(err))
+        garer()
+        return
+      end
+    end
+    local ok, res = tournee(forcer)
+    if not ok then journal("Tournee interrompue : " .. tostring(res)) end
+    if aDeposer() then
+      deposer()
+      refaireLePlein()
+    end
+    garer()
+    etat.mode = "attente"
+    sauver()
+    if forcer then return end
+    signaler(("%d graine(s), prochaine tournee dans %d min"):format(compter(estGraine),
+      math.floor(ATTENTE / 60)), true)
+    sleep(ATTENTE)
+  end
+end
+
+-- ---------------------------------------------------------------------
+-- Demarrage
+-- ---------------------------------------------------------------------
+local args = { ... }
+
+if args[1] == "etat" then
+  local f = lireFerme()
+  local t = maintenant()
+  print(("Ferme %s, %d recolte(s), %d perle(s)"):format(f.construite and "construite" or "a construire",
+    f.recoltes or 0, f.perles or 0))
+  for _, l in ipairs(LIANES) do
+    local s = (f.lianes or {})[l.cle] or {}
+    local txt = "vide"
+    if s.sol then
+      txt = ("au sol depuis %d min"):format(math.floor((t - s.sol) / 60))
+    elseif s.plante then
+      txt = ("plantee il y a %d min"):format(math.floor((t - s.plante) / 60))
+    end
+    print(("  %-6s %s"):format(l.cle, txt))
+    if s.vu and s.vu.state then
+      local p = {}
+      for k, v in pairs(s.vu.state) do p[#p + 1] = k .. "=" .. tostring(v) end
+      if #p > 0 then print("         " .. table.concat(p, " ")) end
+    end
+  end
+  return
+end
+
+-- carburant donne par la pionniere
+bruler(CARBURANT_VISE)
+print(("Fermiere #%d (%s), carburant %s"):format(os.getComputerID(),
+  os.getComputerLabel() or "sans nom", tostring(turtle.getFuelLevel())))
+if radio and (radio.actif() or radio.equiper()) then
+  print("Modem sans fil : j'envoie mon etat au central.")
+end
+
+etat = lireTable(FICHIER_ETAT)
+if etat then
+  verifierMouvement()
+else
+  -- premier demarrage : elle est dans le berceau
+  etat = { x = 0, y = 0, z = -4, dir = 0, mode = "depart" }
+  if not calibrerBerceau() then
+    print("Je ne vois pas le lecteur de disquette : pose-moi dans")
+    print("le berceau (derriere le lecteur du central), puis relance.")
+    return
+  end
+  sauver()
+  journal(("Depart du berceau avec %d graine(s)"):format(compter(estGraine)))
+end
+signaler("demarrage", true)
+boucle(args[1] == "recolter")

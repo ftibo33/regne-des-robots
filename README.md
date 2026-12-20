@@ -13,7 +13,7 @@ L'ébauche complète du projet est dans [docs/ebauche.md](docs/ebauche.md). Pour
 | 1. Tortue pionnière : carrière, tri, retour à la base, reprise après redémarrage | Brique 1 validée en jeu ; mise à jour par `maj` |
 | 2. Machines primitives (fours, transformation des ressources) | Atelier de 4 fours et récolte du sable de surface validés en jeu |
 | 3. Ordinateur central | Fabriqué et posé par la pionnière, programme `central` (registre des tortues, actif avec un modem sans fil) ; testé au simulateur, à tester en jeu |
-| 4. Usine à tortues | `pionniere tortue` : la pionnière fabrique une Mining Turtle et la pose derrière le lecteur, la disquette l'installe (rôle `fermiere`) ; testé au simulateur, à tester en jeu. Cycle de culture des perles à faire |
+| 4. Usine à tortues | `pionniere tortue` : la pionnière fabrique une Mining Turtle et la pose derrière le lecteur, la disquette l'installe (rôle `fermiere`) ; validé en jeu le 20 déc. La fermière cultive les perles d'Ender Tendril dans une salle sous la base ; testé au simulateur, à tester en jeu |
 | 5. Constellation GPS | À faire |
 | 6. Récolte des ressources | À faire |
 | 7. Tortues de relève | À faire |
@@ -42,7 +42,7 @@ tortues/
   pionniere.lua   tortue pionnière : carrière, atelier de fours, sable, ordinateur central, usine à tortues
   central.lua     ordinateur central : écran de la base et registre des tortues
   radio.lua       liaison des tortues avec le central (état envoyé par rednet)
-  fermiere.lua    tortue fermière (perles de l'Ender), fabriquée par l'usine ; cycle de culture à venir
+  fermiere.lua    tortue fermière : culture des perles d'Ender Tendril sous la base
   LISEZMOI.md     kit de départ, installation, test et limites connues de la pionnière
 tests/
   simulateur.lua  imitation de tortue CC:Tweaked pour tester hors du jeu
@@ -52,6 +52,7 @@ tests/
   test_radio.lua  tests de la liaison avec le central : lua tests/test_radio.lua
   test_limites.lua  limites du compilateur de CC:Tweaked (200 locales) : lua tests/test_limites.lua
   test_usine.lua  tests de l'usine à tortues : lua tests/test_usine.lua
+  test_fermiere.lua  tests de la fermière : lua tests/test_fermiere.lua
 docs/
   ebauche.md      document préliminaire du projet
   installation.md procédure d'installation d'une nouvelle partie

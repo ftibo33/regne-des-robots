@@ -417,6 +417,9 @@ K.CREUSER = { avant = turtle.dig, haut = turtle.digUp, bas = turtle.digDown }
 K.DETECTER = { avant = turtle.detect, haut = turtle.detectUp, bas = turtle.detectDown }
 
 local function creuser(sens)
+  -- jamais une autre tortue (ni une machine CC:Tweaked) : elle passera
+  local vu, bloc = K.INSPECTER[sens]()
+  if vu and bloc.name:find("^computercraft:") then sleep(1) return true end
   recolterLave(sens)
   local n = 0
   while K.DETECTER[sens]() do
@@ -1242,7 +1245,7 @@ end
 -- tortue, coffres, ordinateur central et son lecteur (z = -2, -3), avec
 -- une case de marge tout autour.
 local function dansBase(x, z)
-  return x >= -2 - NB_FOURS and x <= 2 and z >= -4 and z <= 1
+  return x >= -2 - NB_FOURS and x <= 2 and z >= -6 and z <= 1   -- avec l'entree de la ferme
 end
 
 -- Colonnes a visiter : anneaux carres de rayon 1, 2, ... RAYON_SABLE,
@@ -1829,6 +1832,26 @@ end
 -- qui le detecte tout seul (registre des tortues actif).
 K.MODEM = "computercraft:wireless_modem_normal"
 K.PERLE = "minecraft:ender_pearl"
+-- Perle a utiliser : une vraie perle de l'Ender d'abord, sinon une perle
+-- de liane (Ender Tendril, recoltee par la fermiere ; la recette du modem
+-- accepte toute perle du tag ender_pearls). Devant : le coffre de depot.
+function K.chercherPerle()
+  local function tendril(nom) return nom:find("tendril") and nom:find("pearl") end
+  if compterInventaire(estNom(K.PERLE)) + (compterDans("front", estNom(K.PERLE)) or 0) > 0 then
+    return K.PERLE
+  end
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d and tendril(d.name) then return d.name end
+  end
+  local ok, contenu = pcall(peripheral.call, "front", "list")
+  if ok and type(contenu) == "table" then
+    for _, it in pairs(contenu) do
+      if tendril(it.name) then return it.name end
+    end
+  end
+  return K.PERLE
+end
 K.GRILLE_MODEM = { [1] = K.PIERRE, [2] = K.PIERRE, [3] = K.PIERRE,
                        [5] = K.PIERRE, [6] = K.PERLE, [7] = K.PIERRE,
                        [9] = K.PIERRE, [10] = K.PIERRE, [11] = K.PIERRE }
@@ -1840,17 +1863,20 @@ local function installerModem(c)
   end
   -- avec une perle, elle en fabrique un neuf : un modem deja porte peut
   -- etre le sien (liaison avec le central)
-  local aModem = stock(K.MODEM) > 0 and stock(K.PERLE) == 0
+  local perle = K.chercherPerle()
+  local aModem = stock(K.MODEM) > 0 and stock(perle) == 0
   if not aModem then
-    if stock(K.PERLE) == 0 then
+    if stock(perle) == 0 then
       return false, "il me manque 1 perle de l'Ender (Ender Pearl) pour le modem", false
     end
     local okP, raisonP, attendreP = assurerPierre(8, stock(K.PIERRE))
     if not okP then return false, raisonP, attendreP end
-    if not (avoir(K.PERLE, 1) and avoir(K.PIERRE, 8)) then
+    if not (avoir(perle, 1) and avoir(K.PIERRE, 8)) then
       return false, "je n'arrive pas a prendre la perle et la stone au depot", false
     end
-    local ok, err = fabriquer(K.GRILLE_MODEM, 1, "modem sans fil")
+    local grille = {}
+    for c, n in pairs(K.GRILLE_MODEM) do grille[c] = (n == K.PERLE) and perle or n end
+    local ok, err = fabriquer(grille, 1, "modem sans fil")
     if not ok then return false, err, false end
   elseif not avoir(K.MODEM, 1) then
     return false, "je n'arrive pas a prendre le modem au depot", false
@@ -2003,6 +2029,10 @@ end
 -- ---------------------------------------------------------------------
 K.ROLE_TORTUE = "fermiere"     -- role par defaut des tortues fabriquees
 K.CHARBON_TORTUE = 16          -- charbons donnes a la tortue neuve
+-- Dotation par role : items du depot donnes a la tortue neuve (motif du nom)
+K.DOTATION = {
+  fermiere = { "tendril_seed" },   -- graines d'Ender Tendril, toutes
+}
 K.Z_BERCEAU = -4
 K.TORTUE = "computercraft:turtle_normal"
 K.FER = "minecraft:iron_ingot"
@@ -2070,6 +2100,24 @@ local function choisirBois(stock, n)
 end
 
 -- Prend n charbons dans le coffre du haut (pour la tortue neuve).
+function K.estDotation(role, nom)
+  for _, motif in ipairs(K.DOTATION[role] or {}) do
+    if nom:find(motif, 1, true) then return true end
+  end
+  return false
+end
+
+-- Prend la dotation du role au depot (toutes les piles).
+function K.prendreDotation(role)
+  if not K.DOTATION[role] then return end
+  for nom, n in pairs(contenuDepot()) do
+    if K.estDotation(role, nom) then
+      local manque = n - compterInventaire(estNom(nom))
+      if manque > 0 then prendreDuDepot(nom, manque) end
+    end
+  end
+end
+
 local function prendreCharbon(n)
   for _ = 1, 8 do
     local a = compterInventaire(estCombustible)
@@ -2204,6 +2252,7 @@ local function fabriquerTortue(role)
     end
   end
   prendreCharbon(K.CHARBON_TORTUE)
+  K.prendreDotation(role)
 
   -- par le couloir des fours, au-dessus du lecteur, puis du berceau
   sortieAtelier()
@@ -2236,20 +2285,28 @@ local function fabriquerTortue(role)
     end
   end
   if ok then
-    local slot = trouverItem("minecraft:charcoal") or trouverItem("minecraft:coal")
+    -- charbon (sur plusieurs cases s'il le faut), puis la dotation du role
+    local reste = K.CHARBON_TORTUE
     for s = 1, 16 do
-      if slot then break end
       local d = turtle.getItemDetail(s)
-      if d and estCombustible(d.name) then slot = s end
+      if reste > 0 and d and estCombustible(d.name) then
+        turtle.select(s)
+        local k = math.min(reste, d.count)
+        if turtle.dropDown(k) then reste = reste - k end
+      end
     end
-    if slot then
-      turtle.select(slot)
-      turtle.dropDown(math.min(K.CHARBON_TORTUE, turtle.getItemCount(slot)))
-      turtle.select(1)
+    for s = 1, 16 do
+      local d = turtle.getItemDetail(s)
+      if d and K.estDotation(role, d.name) then turtle.select(s); turtle.dropDown() end
     end
+    turtle.select(1)
     pcall(peripheral.call, "bottom", "turnOn")
-    local okId, n = pcall(peripheral.call, "bottom", "getID")
-    id = okId and n or nil
+    -- une tortue neuve n'a son numero qu'une fois demarree
+    for _ = 1, 20 do
+      local okId, n = pcall(peripheral.call, "bottom", "getID")
+      if okId and type(n) == "number" and n >= 0 then id = n; break end
+      sleep(0.25)
+    end
     u.enPose = nil
     u.equipee = nil
     u.nees = (u.nees or 0) + 1
