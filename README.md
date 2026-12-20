@@ -41,6 +41,7 @@ tortues/
   manifeste.lua   liste des fichiers à installer, par rôle de tortue
   pionniere.lua   tortue pionnière : carrière, atelier de fours, sable, ordinateur central, usine à tortues
   central.lua     ordinateur central : écran de la base et registre des tortues
+  radio.lua       liaison des tortues avec le central (état envoyé par rednet)
   fermiere.lua    tortue fermière (perles de l'Ender), fabriquée par l'usine ; cycle de culture à venir
   LISEZMOI.md     kit de départ, installation, test et limites connues de la pionnière
 tests/
@@ -48,6 +49,7 @@ tests/
   test_atelier.lua  tests de l'atelier : lua tests/test_atelier.lua
   test_sable.lua  tests de la récolte de sable : lua tests/test_sable.lua
   test_central.lua  tests de l'ordinateur central : lua tests/test_central.lua
+  test_radio.lua  tests de la liaison avec le central : lua tests/test_radio.lua
   test_usine.lua  tests de l'usine à tortues : lua tests/test_usine.lua
 docs/
   ebauche.md      document préliminaire du projet

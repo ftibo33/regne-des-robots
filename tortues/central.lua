@@ -94,14 +94,21 @@ local function afficher()
   if #ids == 0 then
     print("Aucune tortue enregistree.")
   else
-    print("Tortues :")
+    local muettes = 0
+    for _, t in pairs(registre) do
+      if maintenant() - (t.vu or 0) > SILENCE_MAX * 1000 then muettes = muettes + 1 end
+    end
+    print(("Tortues : %d, dont %d muette(s)"):format(#ids, muettes))
     for _, id in ipairs(ids) do
       local t = registre[id]
       local age = maintenant() - (t.vu or 0)
       local muette = age > SILENCE_MAX * 1000
       local pos = t.x and ("[%d,%d,%d]"):format(t.x, t.y or 0, t.z or 0) or ""
-      print(("#%d %s %s %s il y a %s%s"):format(id, t.role or "?", t.mode or "",
-        pos, duree(age), muette and "  MUETTE" or ""))
+      local carb = t.carburant and (" carb " .. tostring(t.carburant)) or ""
+      print(("#%d %s %s %s%s"):format(id, t.label or t.role or "?", t.mode or "", pos, carb):sub(1, larg))
+      local suite = muette and ("  MUETTE depuis " .. duree(age))
+        or ("  il y a " .. duree(age) .. (t.message and (" : " .. t.message) or ""))
+      print(suite:sub(1, larg))
     end
   end
 end
@@ -110,9 +117,10 @@ local function traiter(id, msg)
   if type(msg) ~= "table" then return end
   if msg.type == "etat" then
     local t = registre[id] or {}
-    for _, k in ipairs({ "role", "label", "x", "y", "z", "dir", "carburant", "mode" }) do
+    for _, k in ipairs({ "role", "label", "x", "y", "z", "dir", "carburant", "mode", "message" }) do
       if msg[k] ~= nil then t[k] = msg[k] end
     end
+    t.message = msg.message
     t.vu = maintenant()
     registre[id] = t
     ecrireRegistre()

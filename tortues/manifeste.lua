@@ -6,6 +6,8 @@
 {
   communs = {
     { source = "tortues/maj.lua", dest = "maj.lua" },
+    -- liaison avec le central (rednet), utilisee par toutes les tortues
+    { source = "tortues/radio.lua", dest = "radio.lua" },
   },
   roles = {
     pionniere = {

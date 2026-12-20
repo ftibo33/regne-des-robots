@@ -31,6 +31,7 @@ Ce que tu donnes à la pionnière au départ. Les lignes marquées *(hypothèse)
 | 4 redstone (*Redstone Dust*) | Ordinateur central (1) et son lecteur de disquette (2). Sa carrière ne descend pas assez bas pour en trouver. |
 | 1 disquette (*Floppy Disk*) | Elle y écrit les programmes du central. |
 | 1 perle de l'Ender (*Ender Pearl*) | Modem sans fil du central (8 stone + 1 perle). Pas d'*Eye of Ender* : la recette veut une vraie perle. |
+| 1 modem sans fil (*Wireless Modem*) *(facultatif)* | Le sien, pour parler au central (section 9). Elle l'équipe à la place de l'établi une fois le central équipé. |
 | 64 cobblestone | 32 pour les fours, le reste cuit en *stone* pour l'ordinateur et le lecteur. Inutile si elle commence par une carrière. |
 | 16 à 32 bûches *(hypothèse)* | Charbon de bois. Elle en garde 16 au dépôt pour les planches, coffres et établis plus tard. |
 
@@ -246,6 +247,26 @@ La même disquette sert à tout le monde : l'ordinateur central démarre toujour
    - l'ordinateur central toujours en central après un Ctrl+R ;
    - aucun coffre cassé, la pionnière revenue face à la carrière.
 5. Ctrl+R sur la tortue neuve : elle relance `fermiere` sans se réinstaller.
+
+## 9. Registre des tortues (liaison avec le central)
+
+Chaque tortue qui porte un **modem sans fil** envoie son état au central : au démarrage, puis **au plus toutes les 30 secondes** pendant qu'elle travaille (rôle, nom, position comptée depuis la base, orientation, carburant, ce qu'elle fait, dernier message). Les messages partent en diffusion sur le protocole rednet `regne`, sans attendre de réponse : **si le central est éteint ou absent, la tortue continue exactement pareil**. Le code est dans `radio.lua`, installé par `maj` sur toutes les tortues et le central (et copié par la disquette sur les tortues neuves).
+
+**La pionnière** n'a que deux côtés : la pioche et l'établi. Elle équipe son modem **à la place de l'établi**, et ne reprend l'établi que le temps de fabriquer quelque chose, puis remet le modem. Elle ne le fait qu'une fois que le central a son propre modem : avant, un modem qu'elle porte sert au central. Si elle porte un modem **et** une perle, elle fabrique un modem neuf pour le central et garde le sien.
+
+**La fermière** équipe un modem sans fil s'il y en a un dans son inventaire, et s'annonce au démarrage.
+
+**L'écran du central** montre le nombre de tortues, les muettes (rien reçu depuis 5 minutes), et pour chacune : nom, activité, position, carburant, puis depuis quand on a de ses nouvelles et son dernier message.
+
+### Tester le registre en jeu
+
+1. Fusionne la PR, puis `maj` dans la tortue **et sur l'ordinateur central**, et redémarre le central (Ctrl+R).
+2. Donne à la pionnière un *Wireless Modem* (fabriqué à la main, ou par elle avec une deuxième perle : voir section 7).
+3. Lance une commande, par exemple `pionniere atelier`. Au démarrage, l'établi doit passer dans son inventaire et le modem à sa place.
+4. Sur l'écran du central : la pionnière apparaît, avec sa position et son carburant, et se met à jour toutes les 30 s environ.
+5. Si l'atelier doit fabriquer (fours manquants), elle remet l'établi le temps de fabriquer, puis le modem.
+6. Casse le modem du central (ou éteins le central) pendant qu'elle travaille : elle doit continuer sans broncher.
+7. Laisse-la arrêtée plus de 5 minutes : le central la marque `MUETTE`.
 
 ## Réglages
 
