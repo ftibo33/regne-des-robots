@@ -138,9 +138,28 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Logs (bûches, n'importe quel bois) | 16 à 32 | Charbon de bois ; elle en garde 16 au dépôt pour les planches et coffres |
 | Redstone Dust | 4 | Ordinateur central et lecteur de disquette |
 | Floppy Disk | 1 | Transmettre les programmes aux nouvelles tortues |
-| Graines d'Ender Tendril | quelques-unes | Future culture de perles de l'Ender (modem sans fil) |
+| Ender Pearl | 16 (une pile) | Une perle par modem sans fil (8 pierres + 1 perle) : ordinateur central, pionnière, 4 hôtes GPS, les premières tortues, plus une réserve. Voir plus bas |
+| Graines d'Ender Tendril | 4 | Culture de perles de l'Ender pour la suite : la tortue les plantera (programme à venir) |
+| Eye of Ender | 2 *(facultatif)* | Chunky Turtle : il faut un œil de l'Ender par contrôleur de chunk, et en Paisible on ne peut pas en fabriquer (pas de poudre de blaze). Voir plus bas |
 
 Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pour les 4 fours).
+
+### Pourquoi ces quantités de perles
+
+En Paisible, aucun Enderman : les seules perles sont celles du kit, puis celles de la culture d'Ender Tendril, qui pousse lentement. Le kit doit donc couvrir les premiers modems sans fil, avant que la culture produise :
+
+| Besoin | Perles |
+|---|---|
+| Ordinateur central | 1 |
+| Pionnière | 1 |
+| Constellation GPS (4 ordinateurs au minimum pour trianguler) | 4 |
+| Premières tortues fabriquées par l'usine (5 ou 6 prévues) | 6 |
+| Réserve (casse, perte, test) | 4 |
+| **Total** | **16** |
+
+Le modem sans fil normal (*Wireless Modem*) accepte n'importe quelle perle de l'Ender (tag `c:ender_pearls`). L'*Ender Modem* (portée illimitée) demande un œil de l'Ender, donc il est hors de portée en Paisible.
+
+**Chunky Turtle** : le contrôleur de chunk d'Advanced Peripherals se fabrique avec 4 lingots de fer, 4 redstone et **1 œil de l'Ender**. Un œil demande une perle **et de la poudre de blaze**, impossible à obtenir sans mobs. Les tortues ne pourront donc pas en fabriquer : si tu veux des Chunky Turtles, il faut les yeux dans le kit (2 : la pionnière et une tortue de relève). Sans eux, la solution de repli est `/forceload` sur les chunks de la base.
 
 **Dans le coffre carburant (au-dessus) :** 32 charbons ou plus. C'est sa seule source de carburant au départ : elle s'y sert toute seule, même avec un réservoir vide. La tortue **et** les fours s'y servent. Elle fait le plein jusqu'à 5000 unités, donc garde ce coffre bien rempli au début.
 
