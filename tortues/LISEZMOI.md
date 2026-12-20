@@ -30,6 +30,7 @@ Ce que tu donnes à la pionnière au départ. Les lignes marquées *(hypothèse)
 | 1 à 2 piles de sable | Verre pour les premiers ordinateurs. |
 | 4 redstone (*Redstone Dust*) | Ordinateur central (1) et son lecteur de disquette (2). Sa carrière ne descend pas assez bas pour en trouver. |
 | 1 disquette (*Floppy Disk*) | Elle y écrit les programmes du central. |
+| 1 perle de l'Ender (*Ender Pearl*) | Modem sans fil du central (8 stone + 1 perle). Pas d'*Eye of Ender* : la recette veut une vraie perle. |
 | 64 cobblestone | 32 pour les fours, le reste cuit en *stone* pour l'ordinateur et le lecteur. Inutile si elle commence par une carrière. |
 | 16 à 32 bûches *(hypothèse)* | Charbon de bois. Elle en garde 16 au dépôt pour les planches, coffres et établis plus tard. |
 
@@ -173,7 +174,7 @@ L'ordinateur central se pose **au sol, juste derrière le coffre de dépôt**, e
 
 **Commande `pionniere central`** : fait tout ça tout de suite (fours compris s'il le faut), et attend la cuisson de la stone et du verre en repassant toutes les 30 s. Elle s'arrête seule et dit pourquoi (central posé, redstone ou disquette manquante, pas de stone à miner, plus de charbon). En carrière, elle le fait toute seule à un retour à la base dès que tout est prêt.
 
-**Ce que fait le central pour l'instant** : il affiche l'état de la base et tient le **registre des tortues** (qui est là, où, depuis quand elle n'a rien dit ; une tortue muette depuis 5 minutes est marquée `MUETTE`). Le registre a besoin d'un **modem sans fil**, qui demande une perle de l'Ender : sans modem, l'écran dit qu'il attend, et le central le détecte dès qu'on en pose un contre lui (pas sur le dessus : la tortue passe par là). Les tortues ne lui parlent pas encore : ça viendra avec leurs propres modems.
+**Ce que fait le central pour l'instant** : il affiche l'état de la base et tient le **registre des tortues** (qui est là, où, depuis quand elle n'a rien dit ; une tortue muette depuis 5 minutes est marquée `MUETTE`). Le registre a besoin d'un **modem sans fil** : la tortue le fabrique (8 stone + 1 perle de l'Ender) juste après avoir posé l'ordinateur, dans la même sortie si elle a la perle, et le pose contre **le côté gauche de l'ordinateur** (vu depuis la tortue à la base), en passant par le sol à côté de lui. Pas sur le dessus : la couche juste au-dessus des coffres sert de passage. L'ordinateur le détecte tout seul et ouvre rednet. Sans perle, elle pose quand même l'ordinateur et dit qu'il manque la perle ; quand tu en mets une dans la tortue ou le dépôt, `pionniere central` (ou un simple retour à la base) pose le modem. Les tortues ne lui parlent pas encore : ça viendra avec leurs propres modems.
 
 **Mettre à jour le central** : sur l'ordinateur, tape `maj` (il a retenu son rôle). Pour le refaire de zéro, casse l'ordinateur et le lecteur, puis dans la tortue `delete base_central`.
 
@@ -187,13 +188,21 @@ L'ordinateur central se pose **au sol, juste derrière le coffre de dépôt**, e
 6. Redémarre l'ordinateur (Ctrl+R) : il doit relancer `central` tout seul.
 7. Redémarre la tortue (Ctrl+R) pendant qu'elle est derrière la base : elle doit rentrer et finir.
 
+### Tester le modem du central en jeu
+
+1. Fusionne la PR, puis `maj` dans la tortue.
+2. Mets **1 perle de l'Ender** dans la tortue (ou le dépôt). Pour la stone, rien à faire : elle en cuit ou en mine.
+3. Tape `pionniere central`. Si l'ordinateur est déjà posé, elle ne refait que le modem : fabrication, sortie par la gauche, passage derrière la base, descente sur le sol à gauche de l'ordinateur, pose du modem, retour.
+4. À vérifier : le modem est collé au côté de l'ordinateur (pas posé par terre) ; l'écran du central passe à « Modem : … (rednet ouvert) » sans redémarrer ; aucun coffre cassé ; la tortue revenue face à la carrière.
+5. Sur l'ordinateur, `peripheral.getNames()` dans `lua` doit lister le côté du modem.
+
 ## Réglages
 
 En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods entiers jetés, `mekanism` pour l'instant), `GARDER` (ce qu'elle garde sur elle), `JETER_EN_CHANTIER` (`false` par défaut : avec une poubelle, elle garde ses déchets jusqu'au retour ; `true` : elle les jette au sol en chantier, pour moins d'allers-retours), `CIBLE_CARBURANT`, `MARGE_CARBURANT`.
 
 Récolte de sable : `RECOLTE_SABLE` (`false` = jamais de récolte automatique), `SABLE_MIN` (192 : seuil de départ), `RAYON_SABLE` (24 blocs), `PROFONDEUR_SABLE` (3 blocs par colonne), `DESCENTE_MAX` (3 blocs pour trouver le sol), `SABLE_SOUS_EAU` (`false` : la rivière n'est jamais creusée), `CARBURANT_SABLE` (1000). Le plafond est `LIMITE_SABLE` ci-dessous.
 
-Central : `CENTRAL` (`false` = ne le fabrique jamais), `PIERRE_VOULUE` (32 stone gardées au dépôt), `PUITS_MAX` (48 : profondeur maximale du puits à cobblestone).
+Central : `CENTRAL` (`false` = ne le fabrique jamais), `CENTRAL_MODEM` (`false` = pas de modem), `PIERRE_VOULUE` (32 stone gardées au dépôt), `PUITS_MAX` (48 : profondeur maximale du puits à cobblestone).
 
 Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A_GARDER` (16), `LIMITE_SABLE` (256 : au-delà, le sable va à la poubelle), `LIMITE_VERRE` (128 : au-delà, le sable n'est plus cuit), `COMBUSTIBLE` (charbon, charbon de bois, bloc de charbon ; en plus, tout item dont le nom contient « coal », comme les blocs de charbon de bois de Mekanism, compte comme combustible et n'est jamais jeté), `ATTENTE_ATELIER` (30 s).
 

@@ -54,6 +54,7 @@ local KIT = {
   { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 64 },
   { "minecraft:sand", 64 }, { "minecraft:oak_log", 32 },
   { "minecraft:redstone", 4 }, { "computercraft:disk", 1 },
+  { "minecraft:ender_pearl", 1 },
 }
 
 local function verifierCentral(S, quoi)
@@ -67,6 +68,9 @@ local function verifierCentral(S, quoi)
   verifier(lireFichier(S.dossier .. "/disk/central.lua") == central, quoi .. "central.lua sur la disquette")
   verifier(lireFichier(S.dossier .. "/disk/startup.lua") ~= nil, quoi .. "startup.lua sur la disquette")
   verifier(S.fs.exists("base_central"), quoi .. "fichier base_central ecrit")
+  local modem = S.bloc(-1, 0, -2)
+  verifier(modem and modem.name == "computercraft:wireless_modem_normal",
+    quoi .. "modem sans fil pose contre l'ordinateur (-1,0,-2)")
   verifier(not S.casse, quoi .. "aucun coffre, four ou poubelle casse")
   verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, quoi .. "de retour a la base")
 end
@@ -83,13 +87,34 @@ do
   verifier((S.fabrique or {})["minecraft:glass_pane"] == 1, "vitres fabriquees une fois")
   verifier(compte(S.depot.inv, "minecraft:glass_pane") == 15, "15 vitres en trop au depot")
   verifier(compte(S.depot.inv, "minecraft:redstone") == 1, "1 redstone restante au depot")
-  verifier(S.sortie[#S.sortie - 1]:find("Ordinateur central pose") ~= nil,
-    "message de fin : " .. tostring(S.sortie[#S.sortie - 1]))
+  verifier(S.sortie[#S.sortie - 2]:find("Ordinateur central pose") ~= nil
+    and S.sortie[#S.sortie]:find("Modem") ~= nil,
+    "message de fin : " .. tostring(S.sortie[#S.sortie - 2]) .. " / " .. tostring(S.sortie[#S.sortie]))
   verifier(not S.fs.exists("etat_pionniere"), "etat efface")
   print(("     duree simulee %.0f s, stone au depot %d"):format(S.temps, compte(S.depot.inv, "minecraft:stone")))
   local ok2 = sim.lancer(S, PROG, "central")
   verifier(ok2 and S.sortie[#S.sortie]:find("delete base_central") ~= nil, "relance : deja pose")
   S1 = S
+end
+
+print("1b. central deja pose sans modem, perle ajoutee ensuite")
+do
+  local kit = {}
+  for _, it in ipairs(KIT) do
+    if it[1] ~= "minecraft:ender_pearl" then kit[#kit + 1] = it end
+  end
+  local S = base({ kit = kit })
+  local ok, err = sim.lancer(S, PROG, "central")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(S.bloc(0, 0, -2) and S.bloc(0, 0, -2).allume, "ordinateur pose et allume")
+  verifier(S.bloc(-1, 0, -2) == nil, "pas de modem sans perle")
+  local tout = table.concat(S.sortie, " | ")
+  verifier(tout:find("perle de l'Ender") ~= nil, "demande une perle de l'Ender")
+  S.depot.inv[20] = { name = "minecraft:ender_pearl", count = 1 }
+  local ok2, err2 = sim.lancer(S, PROG, "central")
+  verifier(ok2, "relance sans erreur " .. tostring(err2))
+  verifierCentral(S, "")
+  verifier((S.fabrique or {})["computercraft:computer_normal"] == 1, "un seul ordinateur fabrique")
 end
 
 print("2. sans redstone ni disquette : le dit et s'arrete")
