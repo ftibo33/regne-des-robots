@@ -978,10 +978,6 @@ local function ecrireSabliere(s)
   f.close()
 end
 
-local function estSableOuVerre(nom)
-  return estSable(nom) or nom == "minecraft:glass"
-end
-
 -- Zone de la base, jamais creusee : fours (x = -2..-1-NB_FOURS), passage,
 -- tortue, coffres, avec une case de marge tout autour.
 local function dansBase(x, z)
@@ -1004,14 +1000,21 @@ local function colonnesSable()
   return l
 end
 
--- Stock de sable et de verre dans les coffres (nil si pas de depot)
+-- Sable et verre dans les coffres : { sable, verre, texte } (nil si le
+-- coffre de depot est illisible). Le texte detaille par coffre.
 local function stockSable()
   orienter(2)
-  local n = compterDans("front", estSableOuVerre)
-  if n == nil then return nil end
+  local sd = compterDans("front", estSable)
+  local vd = compterDans("front", estNom("minecraft:glass"))
+  if sd == nil or vd == nil then return nil end
   orienter(1)
-  if inventaire("front") then n = n + (compterDans("front", estSableOuVerre) or 0) end
-  return n
+  local sc, vc = 0, 0
+  if inventaire("front") then
+    sc = compterDans("front", estSable) or 0
+    vc = compterDans("front", estNom("minecraft:glass")) or 0
+  end
+  return { sable = sd + sc, verre = vd + vc,
+    texte = ("depot %d sable %d verre, a cuire %d sable %d verre"):format(sd, vd, sc, vc) }
 end
 
 local function estLiquide(nom)
@@ -1148,17 +1151,23 @@ local function finSable(ok, err)
   deposer()
 end
 
--- Recolte le sable si le stock est bas (ou toujours avec force = true,
--- jusqu'au plafond). La tortue doit etre a la base. Renvoie true si elle
--- est sortie. Les colonnes sans sable sont notees dans le fichier
--- « sabliere » et sautees ensuite ; oublier = true les revisite toutes.
+-- Recolte le sable si le stock est bas. La tortue doit etre a la base.
+-- En automatique, le stock compte sable + verre (sinon toute la plage
+-- finirait en verre). Avec force = true (commande « pionniere sable »),
+-- seul le sable compte et elle remplit jusqu'au plafond.
+-- Renvoie true si elle est sortie, sinon false et la raison.
+-- Les colonnes sans sable sont notees dans le fichier « sabliere » et
+-- sautees ensuite ; oublier = true les revisite toutes.
 local function recolterSable(force, oublier)
-  if not RECOLTE_SABLE then return false end
-  if etat.x ~= 0 or etat.y ~= 0 or etat.z ~= 0 then return false end
-  local stock = stockSable()
-  if not stock then return false end
-  if not force and stock >= SABLE_MIN then return false end
-  if stock >= LIMITE_SABLE then return false end
+  if not RECOLTE_SABLE and not force then return false, "RECOLTE_SABLE = false" end
+  if etat.x ~= 0 or etat.y ~= 0 or etat.z ~= 0 then return false, "pas a la base" end
+  local s = stockSable()
+  if not s then return false, "coffre de depot illisible derriere moi" end
+  local stock = force and s.sable or (s.sable + s.verre)
+  if not force and stock >= SABLE_MIN then return false, "stock suffisant" end
+  if stock >= LIMITE_SABLE then
+    return false, ("stock au plafond : %d / %d (%s)"):format(stock, LIMITE_SABLE, s.texte)
+  end
   local sab = lireSabliere()
   if oublier then sab.vides = {}; ecrireSabliere(sab) end
   local cols = {}
@@ -1166,24 +1175,23 @@ local function recolterSable(force, oublier)
     if not sab.vides[c[1] .. "," .. c[2]] then cols[#cols + 1] = c end
   end
   if #cols == 0 then
-    if force then
-      print(("Plus de sable connu dans un rayon de %d."):format(RAYON_SABLE))
-    end
-    return false
+    return false, ("plus de sable connu dans un rayon de %d"):format(RAYON_SABLE)
   end
   -- complete sans attendre jusqu'a CARBURANT_SABLE (le charbon du coffre
   -- du haut sert aussi aux fours : on n'en prend pas plus)
   refaireLePleinBase(0, CARBURANT_SABLE)
   local besoin = 4 * RAYON_SABLE + 2 * (DESCENTE_MAX + PROFONDEUR_SABLE) + MARGE_CARBURANT
   if not carburantIllimite() and turtle.getFuelLevel() < besoin then
-    journal("Sable : pas assez de carburant pour sortir")
-    return false
+    local r = ("carburant trop bas : %d, il faut %d (charbon dans le coffre du haut)")
+      :format(turtle.getFuelLevel(), besoin)
+    journal("Sable : " .. r)
+    return false, r
   end
 
   etat.modeAvantSable = etat.mode
   etat.mode = "sable"
   sauver()
-  journal(("Recolte de sable : stock %d / %d"):format(stock, LIMITE_SABLE))
+  journal(("Recolte de sable : stock %d / %d (%s)"):format(stock, LIMITE_SABLE, s.texte))
   local ok, err = allerAxe("z", 1)       -- sortie par l'avant
   if ok then ok, err = allerAxe("y", HAUT) end
   -- les colonnes les plus proches d'abord, en spirale
@@ -1463,8 +1471,9 @@ if args[1] == "sable" then
   installerStartup()
   installerPoubelle()
   deposer()
-  if not recolterSable(true, true) then
-    print(("Pas de recolte : stock deja au plafond (%d) ou carburant trop bas."):format(LIMITE_SABLE))
+  local sorti, raison = recolterSable(true, true)
+  if not sorti then
+    print("Pas de recolte : " .. tostring(raison) .. ".")
   else
     print("Recolte de sable terminee.")
   end

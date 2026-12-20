@@ -124,7 +124,7 @@ Comment elle s'y prend :
 7. **Retour sans GPS** : elle compte ses pas, revient par la couche y = 1, redescend devant la base et **vérifie que le coffre de dépôt est bien derrière elle**. S'il n'y est pas, elle s'arrête et affiche « je suis perdue » plutôt que de creuser au hasard. Ramène-la alors à la base, face à la carrière, et tape `pionniere reprendre`.
 8. Les colonnes **sans sable** sont notées dans le fichier `sabliere` de la tortue et sautées ensuite : quand la plage est épuisée, elle ne fait plus de tournée inutile.
 
-**Commande `pionniere sable`** : récolte tout de suite jusqu'au plafond, sans attendre que le stock baisse, et revisite **toutes** les colonnes (elle oublie celles notées sans sable). Utile après avoir ajouté du sable autour, ou pour tester.
+**Commande `pionniere sable`** : récolte tout de suite jusqu'à **256 sables** (ici, le verre ne compte pas), sans attendre que le stock baisse, et revisite **toutes** les colonnes (elle oublie celles notées sans sable). Utile après avoir ajouté du sable autour, ou pour tester. Si elle ne sort pas, elle dit pourquoi, avec les chiffres : sable et verre trouvés dans chaque coffre, ou carburant actuel et carburant nécessaire.
 
 Elle laisse des trous de 3 blocs dans la plage. Si l'eau de la rivière y coule, ce n'est pas grave pour la base : la zone autour des coffres et des fours n'est jamais creusée.
 
