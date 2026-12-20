@@ -64,6 +64,7 @@ end
 print("1. pionniere atelier avec le kit")
 do
   local S = base({ kit = KIT, monde = prairie })
+  S.reglages = { RAYON_SABLE = 6 }   -- pas de sable : tour complet court
   local ok, err = sim.lancer(S, PROG, "atelier")
   verifier(ok, "termine sans erreur " .. tostring(err))
   local fours = 0
@@ -88,6 +89,7 @@ end
 print("1b. blocs de charbon de bois de Mekanism dans le coffre du haut")
 do
   local S = base({ monde = prairie, kit = KIT })
+  S.reglages = { RAYON_SABLE = 6 }
   S.carbu.inv[1] = { name = "mekanism:block_charcoal", count = 8 }
   local ok, err = sim.lancer(S, PROG, "atelier")
   verifier(ok, "termine sans erreur " .. tostring(err))
@@ -174,6 +176,18 @@ do
   local dansFours = tout(S, "minecraft:sand") - stocke - compte(S.t.inv, "minecraft:sand")
   verifier(stocke <= 256 and stocke + dansFours < 400, ("sable stocke : %d (plafond 256), %d dans les fours, le reste a la poubelle"):format(stocke, dansFours))
   verifier(not S.casse, "aucun coffre, four ou poubelle casse")
+end
+
+print("7. plafond de verre : au-dela de 128 verres, le sable reste du sable")
+do
+  local S = base({ monde = prairie, charbon = 64, kit = { { "minecraft:crafting_table", 1 },
+    { "minecraft:cobblestone", 32 }, { "minecraft:sand", 64 }, { "minecraft:sand", 64 },
+    { "minecraft:sand", 64 }, { "minecraft:sand", 64 } } })
+  S.reglages = { RAYON_SABLE = 6 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine " .. tostring(err))
+  verifier(compte(S.depot.inv, "minecraft:glass") == 128, ("128 verres au depot (%d)"):format(compte(S.depot.inv, "minecraft:glass")))
+  verifier(compte(S.depot.inv, "minecraft:sand") == 128, ("128 sables gardes au depot (%d)"):format(compte(S.depot.inv, "minecraft:sand")))
 end
 
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))

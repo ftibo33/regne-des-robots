@@ -292,7 +292,7 @@ function M.nouveau(opts)
       if not it then return false, "No items to place" end
       local b = S.bloc(x, y, z)
       if it.name == "minecraft:bucket" then return false end
-      if b then return false, "Cannot place block here" end
+      if b and not liquide(b) then return false, "Cannot place block here" end
       local nb = { name = it.name }
       if it.name == "minecraft:furnace" then nb.inv = {} end
       S.poser(x, y, z, nb)
@@ -511,7 +511,17 @@ function M.lancer(S, fichier, ...)
     end,
     shell = { run = function() end },
   }, { __index = _G })
-  local f = assert(loadfile(fichier, "t", env))
+  -- S.reglages = { NOM = valeur } remplace « local NOM = ... » dans le
+  -- programme (pour accelerer certains tests)
+  local fh = assert(io.open(fichier, "r"))
+  local texte = fh:read("a")
+  fh:close()
+  for nom, v in pairs(S.reglages or {}) do
+    local n
+    texte, n = texte:gsub("\nlocal " .. nom .. " = [^\n]-(%s*%-%-)", "\nlocal " .. nom .. " = " .. tostring(v) .. "%1", 1)
+    assert(n == 1, "reglage introuvable : " .. nom)
+  end
+  local f = assert(load(texte, "@" .. fichier, "t", env))
   return pcall(f, ...)
 end
 

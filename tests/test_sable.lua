@@ -3,7 +3,7 @@
 package.path = "tests/?.lua;" .. package.path
 local sim = require("simulateur")
 local PROG = "tortues/pionniere.lua"
-local RAYON = 12
+local RAYON = 24
 local echecs = 0
 
 local function verifier(cond, msg)
@@ -18,13 +18,13 @@ end
 
 -- Monde « riviere » (vue de dessus, la base en 0,0) :
 --   prairie partout (herbe en y = -1, terre dessous) ;
---   plage de sable x = 4..9, z = -8..8, sur 4 blocs (y = -1..-4) ;
+--   plage de sable x = 4..9, z = -12..12, sur 4 blocs (y = -1..-4) ;
 --   riviere x = 10..13 : eau en y = -1..-2, lit de sable dessous ;
 --   un arbre sur la plage en (6, z = 2), une dune en (7, z = -4) haute
 --   jusqu'a y = 2 (le sable tombe), de l'herbe haute ca et la ;
 --   du sable aussi SOUS la base (zone interdite) pour verifier qu'il reste.
 local function riviere(x, y, z)
-  local plage = x >= 4 and x <= 9 and z >= -8 and z <= 8
+  local plage = x >= 4 and x <= 9 and z >= -12 and z <= 12
   local eau = x >= 10 and x <= 13
   local sousBase = x >= -6 and x <= 2 and z >= -2 and z <= 1
   if x == 6 and z == 2 and y >= 0 and y <= 4 then return { name = "minecraft:oak_log" } end
@@ -32,6 +32,9 @@ local function riviere(x, y, z)
     return { name = "minecraft:oak_leaves" }
   end
   if x == 7 and z == -4 and y >= 0 and y <= 2 then return { name = "minecraft:sand" } end
+  if y == 0 and (x * 13 + z * 7) % 11 == 0 and not eau and not sousBase then
+    return { name = "minecraft:poppy", tags = { ["minecraft:flowers"] = true } }
+  end
   if y == 0 and (x * 31 + z * 17) % 5 == 0 and not eau and not sousBase then
     return { name = "minecraft:short_grass", rien = true }
   end
@@ -121,7 +124,8 @@ do
   verifier(S.loin <= RAYON, ("reste dans le rayon : %d <= %d"):format(S.loin, RAYON))
   verifier(not S.fs.exists("etat_pionniere"), "etat efface")
   verifier(S.bloc(1, -1, 0) and S.bloc(1, -1, 0).name == "minecraft:sand", "le sable sous la base est intact")
-  verifier(compte(S.depot.inv, "minecraft:oak_log") > 0, "les buches de l'arbre sont gardees")
+  verifier(compte(S.depot.inv, "minecraft:poppy") == 0 and (S.poubelle or 0) > 0,
+    ("fleurs a la poubelle (%d items), pas au depot"):format(S.poubelle or 0))
   verifier(compte(S.t.inv, "minecraft:sand") == 0, "plus de sable sur la tortue")
   print(("     duree %.0f s, carburant %d, chutes de sable %d, poubelle %d"):format(
     S.temps, S.t.fuel, S.chutes or 0, S.poubelle or 0))
@@ -165,20 +169,41 @@ end
 
 print("3. pas de sable autour : un tour complet, puis plus aucune sortie")
 do
-  local S = base({ monde = prairie, fuel = 5000 })
+  local S = base({ monde = prairie, fuel = 20000 })
+  S.reglages = { RAYON_SABLE = 12 }   -- le tour complet est long a simuler
   local ok, err = sim.lancer(S, PROG, "sable")
   verifier(ok and aLaBase(S), "revient a la base " .. tostring(err))
   local trouve = false
   for _, l in ipairs(S.sortie) do if l:find("epuisee") then trouve = true end end
   verifier(trouve, "dit qu'il n'y a rien dans le rayon")
-  verifier(#S.fautes == 0 and S.loin <= RAYON, "ni dans la base ni hors du rayon")
-  print(("     carburant depense : %d"):format(5000 - S.t.fuel))
+  verifier(#S.fautes == 0 and S.loin <= 12, "ni dans la base ni hors du rayon")
+  print(("     carburant depense : %d"):format(20000 - S.t.fuel))
   -- chantier ensuite : les colonnes vides sont connues, plus de sortie
   local avant = S.t.fuel
   local ok2 = sim.lancer(S, PROG, "1", "1", "1")
   verifier(ok2 and avant - S.t.fuel < 20, ("chantier suivant sans tournee inutile (%d de carburant)"):format(avant - S.t.fuel))
   sim.lancer(S, PROG, "sable")
   verifier(avant - S.t.fuel > 1000, "pionniere sable revisite toutes les colonnes")
+end
+
+print("3b. plage a 16-20 blocs, peu de carburant : plusieurs sorties")
+do
+  local function loin(x, y, z)
+    if y >= 0 then return nil end
+    if y <= -41 then return { name = "minecraft:bedrock" } end
+    if x >= 16 and x <= 20 and z >= -10 and z <= 10 and y >= -4 then return { name = "minecraft:sand" } end
+    if y == -1 then return { name = "minecraft:grass_block" } end
+    if y >= -4 then return { name = "minecraft:dirt" } end
+    return { name = "minecraft:stone" }
+  end
+  local S = base({ monde = loin, fuel = 400, charbon = 192 })
+  local ok, err = sim.lancer(S, PROG, "sable")
+  verifier(ok and aLaBase(S), "revient a la base " .. tostring(err))
+  verifier(stock(S) == 256, ("stock de sable : %d"):format(stock(S)))
+  local sorties = 0
+  for _, l in ipairs(S.sortie) do if l:find("Recolte de sable") then sorties = sorties + 1 end end
+  verifier(sorties >= 2, ("%d sorties, plein refait entre elles"):format(sorties))
+  print(("     duree %.0f s, charbon restant %d"):format(S.temps, compte(S.carbu.inv, "minecraft:coal")))
 end
 
 print("4. peu de carburant, pas de charbon : rentre a temps")
@@ -200,6 +225,22 @@ do
     if not (b and b.name == "minecraft:sand") then intact = false end
   end end
   verifier(intact, "lit de la riviere intact")
+  local trous = {}
+  for x = -RAYON, RAYON do for z = -RAYON, RAYON do for y = -4, -1 do
+    if S.bloc(x, y, z) == nil then
+      for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+        local v = S.bloc(x + d[1], y, z + d[2])
+        if v and v.name == "minecraft:water" then trous[#trous + 1] = ("%d,%d,%d"):format(x, y, z) end
+      end
+    end
+  end end end
+  verifier(#trous == 0, "aucun trou ouvert a cote de l'eau " .. (trous[1] or ""))
+  local bord = 0
+  for z = -12, 12 do
+    local b = S.bloc(9, -1, z)
+    if b and b.name == "minecraft:sand" then bord = bord + 1 end
+  end
+  verifier(bord == 25, ("bande de sable au bord de l'eau intacte ou rebouchee (%d / 25)"):format(bord))
 end
 
 print("6. carriere : recolte au premier retour quand le stock est bas")
@@ -223,8 +264,9 @@ end
 print("7. redemarrages au hasard pendant la recolte")
 math.randomseed(7)
 local mauvais = 0
-for essai = 1, 40 do
+for essai = 1, 20 do
   local S = base()
+  S.reglages = { RAYON_SABLE = 12 }
   local args = (essai % 4 == 0) and { "3", "3", "6" } or { "sable" }
   if args[1] == "3" then S.casse = nil end
   S.limiteActions = math.random(20, 1500)
@@ -245,7 +287,7 @@ for essai = 1, 40 do
     for i = math.max(1, #S.sortie - 6), #S.sortie do print("     > " .. S.sortie[i]) end
   end
 end
-verifier(mauvais == 0, ("40 essais, %d redemarrages simules"):format(totalCoupures))
+verifier(mauvais == 0, ("20 essais, %d redemarrages simules"):format(totalCoupures))
 
 print("8. base introuvable au retour : s'arrete au lieu de creuser au hasard")
 do

@@ -56,6 +56,20 @@ local JETER = {
   ["minecraft:andesite"] = true, ["minecraft:calcite"] = true,
   ["minecraft:netherrack"] = true, ["minecraft:dripstone_block"] = true,
   ["minecraft:pointed_dripstone"] = true,
+  -- vegetation ramassee en surface (recolte de sable). Les pousses
+  -- d'arbre (saplings), graines et pommes sont gardees : replantation
+  -- et fermes plus tard.
+  ["minecraft:dandelion"] = true, ["minecraft:poppy"] = true,
+  ["minecraft:blue_orchid"] = true, ["minecraft:allium"] = true,
+  ["minecraft:azure_bluet"] = true, ["minecraft:red_tulip"] = true,
+  ["minecraft:orange_tulip"] = true, ["minecraft:white_tulip"] = true,
+  ["minecraft:pink_tulip"] = true, ["minecraft:oxeye_daisy"] = true,
+  ["minecraft:cornflower"] = true, ["minecraft:lily_of_the_valley"] = true,
+  ["minecraft:sunflower"] = true, ["minecraft:lilac"] = true,
+  ["minecraft:rose_bush"] = true, ["minecraft:peony"] = true,
+  ["minecraft:short_grass"] = true, ["minecraft:tall_grass"] = true,
+  ["minecraft:fern"] = true, ["minecraft:large_fern"] = true,
+  ["minecraft:dead_bush"] = true,
 }
 -- Mods dont TOUS les items sont jetes (pour l'instant : Mekanism)
 local JETER_MODS = { ["mekanism"] = true }
@@ -76,6 +90,9 @@ local CUIRE = {
 -- le sable trouve va a la poubelle : une base sur une plage en trouve
 -- beaucoup trop.
 local LIMITE_SABLE = 256
+-- Plafond de verre au depot : au-dela, le sable n'est plus cuit et reste
+-- en sable au depot (sable du coffre a cuire compris dans le calcul).
+local LIMITE_VERRE = 128
 local CUIRE_BUCHES = true       -- buches -> charbon de bois
 local BUCHES_A_GARDER = 16      -- buches laissees dans le coffre de depot
                                 -- (planches, coffres, etablis plus tard)
@@ -109,12 +126,12 @@ local function estCombustible(nom) return valeurFour(nom) ~= nil end
 local RECOLTE_SABLE = true      -- false : jamais de recolte automatique
 local SABLE_MIN = 192           -- sort recolter sous ce stock (sable + verre)
                                 -- et remplit jusqu'a LIMITE_SABLE
-local RAYON_SABLE = 12          -- distance max a la base (en blocs, carre)
+local RAYON_SABLE = 24          -- distance max a la base (en blocs, carre)
 local PROFONDEUR_SABLE = 3      -- blocs de sable creuses par colonne, au plus
 local DESCENTE_MAX = 3          -- blocs d'air (ou d'herbe) descendus pour
                                 -- trouver le sol, depuis la couche y = 1
 local SABLE_SOUS_EAU = false    -- true : creuse aussi le sable sous l'eau
-local CARBURANT_SABLE = 600     -- carburant vise avant une recolte
+local CARBURANT_SABLE = 1000    -- carburant vise avant chaque sortie
 
 -- Items que la tortue garde sur elle au lieu de les deposer.
 -- Le nombre est le maximum garde ; au-dela, le surplus suit la regle normale.
@@ -507,6 +524,8 @@ local function estBuche(nom)
   return nom:match("^minecraft:.+_log$") ~= nil or nom:match("^minecraft:.+_wood$") ~= nil
 end
 
+local function estNom(nom) return function(n) return n == nom end end
+
 local function estSable(nom)
   return nom == "minecraft:sand" or nom == "minecraft:red_sand"
 end
@@ -554,9 +573,14 @@ local function deposer()
   orienter(2)
   local buches = compterDans("front", estBuche) or BUCHES_A_GARDER
   local sable = compterDans("front", estSable) or 0
+  local verre = compterDans("front", estNom("minecraft:glass")) or LIMITE_VERRE
   orienter(1)
   local aTampon = inventaire("front")
-  if aTampon then sable = sable + (compterDans("front", estSable) or 0) end
+  if aTampon then
+    local enAttente = compterDans("front", estSable) or 0
+    sable = sable + enAttente
+    verre = verre + enAttente     -- deviendra du verre
+  end
 
   -- Sable au-dela du plafond : a la poubelle (ou devant, sans poubelle)
   for slot = 1, 16 do
@@ -583,6 +607,9 @@ local function deposer()
           local manque = math.max(0, BUCHES_A_GARDER - buches)
           n = math.max(0, d.count - manque)
           buches = buches + (d.count - n)
+        elseif estSable(d.name) then
+          n = math.min(d.count, math.max(0, LIMITE_VERRE - verre))
+          verre = verre + n             -- le reste du sable va au depot
         end
         if n > 0 then
           turtle.select(slot)
@@ -667,7 +694,6 @@ local function compterInventaire(test)
   return n
 end
 
-local function estNom(nom) return function(n) return n == nom end end
 
 -- Atelier actif s'il y a un coffre a cuire a droite de la base.
 local function atelierActif()
@@ -1082,12 +1108,44 @@ local function sableDoitRentrer(cx, cz)
   return turtle.getFuelLevel() < besoin
 end
 
+-- Y a-t-il de l'eau a cote de la tortue (4 cotes) ? Elle fait un tour
+-- complet sur elle-meme et revient dans le meme sens.
+local function eauAutour()
+  local eau = false
+  for _ = 1, 4 do
+    local vu, bloc = turtle.inspect()
+    if vu and estLiquide(bloc.name) then eau = true end
+    tournerDroite()
+  end
+  return eau
+end
+
+-- Rebouche le trou sous la tortue (sable repris, sinon cobblestone, terre)
+local function reboucherDessous()
+  for _, test in ipairs({ estSable, estNom(COBBLE), estNom("minecraft:dirt") }) do
+    for slot = 1, 16 do
+      local d = turtle.getItemDetail(slot)
+      if d and test(d.name) then
+        turtle.select(slot)
+        local pose = turtle.placeDown()
+        turtle.select(1)
+        if pose then return true end
+      end
+    end
+  end
+  return false
+end
+
 -- Dans la colonne courante (sur la couche de voyage) : descend jusqu'au
--- sol, creuse le sable, remonte. Renvoie le nombre de sables, ok, err.
+-- sol, creuse le sable, remonte. Apres chaque bloc creuse, elle descend
+-- dans le trou (l'eau ne peut pas y entrer tant qu'elle y est) et regarde
+-- autour : s'il y a de l'eau a cote, elle remonte et rebouche aussitot,
+-- pour ne pas ouvrir un passage a la riviere.
+-- Renvoie le nombre de sables, ok, err, et true si l'eau etait voisine.
 local function creuserColonne()
   local avant = compterInventaire(estSable)
   local ok, err = true, nil
-  local sec = true
+  local sec, voisine = true, false
   while etat.y > HAUT - DESCENTE_MAX do
     local vu, bloc = turtle.inspectDown()
     if vu and estLiquide(bloc.name) then
@@ -1100,18 +1158,26 @@ local function creuserColonne()
     if not ok then break end
   end
   if ok and (sec or SABLE_SOUS_EAU) then
-    for k = 1, PROFONDEUR_SABLE do
+    for _ = 1, PROFONDEUR_SABLE do
       local vu, bloc = turtle.inspectDown()
       if not (vu and estSable(bloc.name)) then break end
       ok, err = creuserBas()
-      if not ok or k == PROFONDEUR_SABLE then break end
+      if not ok then break end
       ok, err = descendre()
       if not ok then break end
+      if not SABLE_SOUS_EAU and eauAutour() then
+        voisine = true
+        ok, err = monter()
+        if ok and not reboucherDessous() then
+          journal("Sable : eau voisine, rien pour reboucher")
+        end
+        break
+      end
     end
   end
   local ok2, err2 = allerAxe("y", HAUT)
   if not ok2 then ok, err = false, err2 end
-  return compterInventaire(estSable) - avant, ok, err
+  return compterInventaire(estSable) - avant, ok, err, voisine
 end
 
 -- Rentre a la base depuis n'importe quelle case de la recolte, puis
@@ -1202,10 +1268,10 @@ local function recolterSable(force, oublier)
     if sableDoitRentrer(c[1], c[2]) then break end
     ok, err = voyager(c[1], c[2])
     if not ok then break end
-    local n
-    n, ok, err = creuserColonne()
+    local n, voisine
+    n, ok, err, voisine = creuserColonne()
     trouve = trouve + n
-    if ok and n == 0 then
+    if ok and (n == 0 or voisine) then
       sab.vides[c[1] .. "," .. c[2]] = true
       ecrireSabliere(sab)
     end
@@ -1216,6 +1282,9 @@ local function recolterSable(force, oublier)
   end
   journal(("Sable : %d recolte(s), retour a la base"):format(trouve))
   finSable(ok, err)
+  -- rentree pour le carburant ou la place, apres avoir avance : on
+  -- vide, on refait le plein et on repart (les colonnes vides sont notees)
+  if ok and i > 1 and i <= #cols then recolterSable(force) end
   return true
 end
 
