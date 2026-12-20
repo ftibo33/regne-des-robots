@@ -1,4 +1,4 @@
-# Tortue pionnière : carrière (brique 1), atelier de fours (brique 2), récolte de sable (brique 3)
+# Tortue pionnière : carrière (brique 1), atelier de fours (brique 2), récolte de sable (brique 3), ordinateur central (brique 4)
 
 Programme de la tortue : `pionniere.lua` (il crée lui-même `startup.lua`).
 
@@ -28,16 +28,20 @@ Ce que tu donnes à la pionnière au départ. Les lignes marquées *(hypothèse)
 | 1 poubelle (*Item Trash Can*) | Elle la pose sous elle. |
 | 1 seau vide | Récolte de lave comme carburant. |
 | 1 à 2 piles de sable | Verre pour les premiers ordinateurs. |
+| 4 redstone (*Redstone Dust*) | Ordinateur central (1) et son lecteur de disquette (2). Sa carrière ne descend pas assez bas pour en trouver. |
+| 1 disquette (*Floppy Disk*) | Elle y écrit les programmes du central. |
+| 64 cobblestone | 32 pour les fours, le reste cuit en *stone* pour l'ordinateur et le lecteur. Inutile si elle commence par une carrière. |
 | 16 à 32 bûches *(hypothèse)* | Charbon de bois. Elle en garde 16 au dépôt pour les planches, coffres et établis plus tard. |
 
-Pas besoin de cobblestone : elle garde celle de sa carrière (32 pour 4 fours). Pour tester l'atelier seul, donne-lui 32 cobblestone.
+Si elle commence par une carrière, elle garde la cobblestone qu'elle creuse (une pile sur elle). Pour tester l'atelier ou le central sans carrière, donne-lui 64 cobblestone.
 
 **Autour d'elle, posés par toi pour l'instant** *(hypothèse : plus tard elle fabriquera ses coffres)* :
 
 - un coffre de dépôt **derrière** ;
 - un coffre carburant **au-dessus**, avec 32 charbons ou plus (tortue **et** fours s'y servent) ;
 - un coffre à cuire **à droite** (c'est lui qui active l'atelier) ;
-- **6 cases libres à gauche** pour les fours.
+- **6 cases libres à gauche** pour les fours ;
+- **2 cases libres derrière le coffre de dépôt** (au sol) pour l'ordinateur central et son lecteur.
 
 **Le site** : sur ta plage, c'est bon. Rien n'est jamais creusé sous les coffres, la poubelle ou les fours, donc le sable ne tombe pas. Oriente la tortue pour que la carrière (devant elle et vers sa droite) s'éloigne de la rivière, sinon l'eau coule dedans.
 
@@ -73,7 +77,7 @@ Vue de dessus, sur la couche de la tortue (la carrière part vers le haut du sch
 ```
 pionniere 5 5 9
 ```
-= 5 blocs de large (vers la droite), 5 de long (devant), 9 de profondeur (sa propre couche comprise). Commence petit pour le test. Autres commandes : `pionniere reprendre`, `pionniere annuler`, `pionniere atelier` (section 5) et `pionniere sable` (section 6).
+= 5 blocs de large (vers la droite), 5 de long (devant), 9 de profondeur (sa propre couche comprise). Commence petit pour le test. Autres commandes : `pionniere reprendre`, `pionniere annuler`, `pionniere atelier` (section 5), `pionniere sable` (section 6) et `pionniere central` (section 7).
 
 ## 4. Ce qu'il faut tester
 
@@ -140,11 +144,54 @@ Elle laisse des trous de 3 blocs dans la plage, jamais collés à l'eau. Les fle
 6. Relance-la et maintiens **Ctrl+R** pendant qu'elle est sur la plage : elle doit rentrer à la base, puis reprendre la récolte.
 7. Ensuite, vide le sable des coffres et lance une petite carrière (`pionniere 5 5 9`) : au premier retour à la base, elle doit partir chercher du sable avant de retourner creuser.
 
+## 7. Ordinateur central (brique 4)
+
+Vue de côté (la carrière est à droite du schéma) :
+
+```
+ y=1     ·        ·       ·              <- la tortue passe ici
+ y=0  [lecteur] [ORDI] [dépôt] [TORTUE] → carrière
+```
+
+L'ordinateur central se pose **au sol, juste derrière le coffre de dépôt**, et son **lecteur de disquette juste derrière lui**. La tortue y va par le couloir des fours (la case libre à sa gauche), monte d'un cran et passe au-dessus. Ces deux cases sont protégées (jamais creusées) et la récolte de sable ne touche pas à la zone.
+
+**Ce qu'il faut** : 14 *stone*, 1 vitre, 3 redstone et 1 disquette, dans la tortue ou dans le coffre de dépôt (elle va les y chercher, même au fond du coffre).
+
+- La **stone** : elle cuit sa cobblestone dans les fours (après le reste, dans un four libre) tant que le dépôt a moins de **32 stone** (`PIERRE_VOULUE`). Elle garde toujours 8 cobblestone par four qui reste à fabriquer.
+- La **vitre** : elle fabrique 16 vitres avec 6 verres (les 15 en trop vont au dépôt).
+- La **redstone** et la **disquette** : dans le kit.
+
+**Comment ça se passe**, à un passage à la base, quand tout est là :
+
+1. elle fabrique les vitres, le lecteur de disquette et l'ordinateur avec son établi (comme pour les fours, ses autres objets attendent dans le coffre à cuire) ;
+2. elle pose le lecteur, y met la disquette et y écrit trois fichiers : `central.lua` (elle le porte sur elle, `maj` le lui installe), `maj.lua` et un `startup.lua` ;
+3. elle pose l'ordinateur et l'allume ;
+4. au démarrage, l'ordinateur lit la disquette : il se nomme `central`, retient son rôle (`central`), copie ses programmes et lance `central`. Il le refera à chaque démarrage ;
+5. elle note dans son fichier `base_central` que c'est fait, et n'y revient plus.
+
+**Commande `pionniere central`** : fait tout ça tout de suite (fours compris s'il le faut), et attend la cuisson de la stone et du verre en repassant toutes les 30 s. Elle s'arrête seule et dit pourquoi (central posé, redstone ou disquette manquante, plus de cobblestone, plus de charbon). En carrière, elle le fait toute seule à un retour à la base dès que tout est prêt.
+
+**Ce que fait le central pour l'instant** : il affiche l'état de la base et tient le **registre des tortues** (qui est là, où, depuis quand elle n'a rien dit ; une tortue muette depuis 5 minutes est marquée `MUETTE`). Le registre a besoin d'un **modem sans fil**, qui demande une perle de l'Ender : sans modem, l'écran dit qu'il attend, et le central le détecte dès qu'on en pose un contre lui (pas sur le dessus : la tortue passe par là). Les tortues ne lui parlent pas encore : ça viendra avec leurs propres modems.
+
+**Mettre à jour le central** : sur l'ordinateur, tape `maj` (il a retenu son rôle). Pour le refaire de zéro, casse l'ordinateur et le lecteur, puis dans la tortue `delete base_central`.
+
+### Tester le central en jeu
+
+1. Fusionne la PR, puis tape `maj` dans la tortue (elle reçoit `central.lua` en plus).
+2. Base comme d'habitude, avec l'atelier, et **2 cases libres derrière le coffre de dépôt**.
+3. Mets dans la tortue ou le coffre de dépôt : 4 redstone, 1 disquette, au moins 6 verres (ou du sable), et donne-lui 64 cobblestone si les fours ne sont pas encore faits (32 sinon).
+4. Tape `pionniere central`. Elle cuit la stone (quelques minutes), fabrique, part par la gauche, pose le lecteur puis l'ordinateur derrière le dépôt et revient.
+5. À vérifier : l'ordinateur allumé affiche « Ordinateur central », il s'appelle `central` (`label get`), `ls` montre `central.lua`, `maj.lua`, `startup.lua`, `role` ; la disquette est dans le lecteur ; aucun coffre cassé ; la tortue revenue face à la carrière.
+6. Redémarre l'ordinateur (Ctrl+R) : il doit relancer `central` tout seul.
+7. Redémarre la tortue (Ctrl+R) pendant qu'elle est derrière la base : elle doit rentrer et finir.
+
 ## Réglages
 
 En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods entiers jetés, `mekanism` pour l'instant), `GARDER` (ce qu'elle garde sur elle), `JETER_EN_CHANTIER` (`false` par défaut : avec une poubelle, elle garde ses déchets jusqu'au retour ; `true` : elle les jette au sol en chantier, pour moins d'allers-retours), `CIBLE_CARBURANT`, `MARGE_CARBURANT`.
 
 Récolte de sable : `RECOLTE_SABLE` (`false` = jamais de récolte automatique), `SABLE_MIN` (192 : seuil de départ), `RAYON_SABLE` (24 blocs), `PROFONDEUR_SABLE` (3 blocs par colonne), `DESCENTE_MAX` (3 blocs pour trouver le sol), `SABLE_SOUS_EAU` (`false` : la rivière n'est jamais creusée), `CARBURANT_SABLE` (1000). Le plafond est `LIMITE_SABLE` ci-dessous.
+
+Central : `CENTRAL` (`false` = ne le fabrique jamais), `PIERRE_VOULUE` (32 stone gardées au dépôt).
 
 Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A_GARDER` (16), `LIMITE_SABLE` (256 : au-delà, le sable va à la poubelle), `LIMITE_VERRE` (128 : au-delà, le sable n'est plus cuit), `COMBUSTIBLE` (charbon, charbon de bois, bloc de charbon ; en plus, tout item dont le nom contient « coal », comme les blocs de charbon de bois de Mekanism, compte comme combustible et n'est jamais jeté), `ATTENTE_ATELIER` (30 s).
 

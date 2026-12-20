@@ -10,6 +10,12 @@
   roles = {
     pionniere = {
       { source = "tortues/pionniere.lua", dest = "pionniere.lua" },
+      -- la pionniere porte le programme du central et le lui transmet
+      -- par disquette quand elle le pose
+      { source = "tortues/central.lua", dest = "central.lua" },
+    },
+    central = {
+      { source = "tortues/central.lua", dest = "central.lua" },
     },
   },
 }

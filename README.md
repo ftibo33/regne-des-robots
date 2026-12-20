@@ -11,8 +11,8 @@ L'ébauche complète du projet est dans [docs/ebauche.md](docs/ebauche.md).
 | Étape | État |
 |---|---|
 | 1. Tortue pionnière : carrière, tri, retour à la base, reprise après redémarrage | Brique 1 validée en jeu ; mise à jour par `maj` |
-| 2. Machines primitives (fours, transformation des ressources) | Atelier de 4 fours validé en jeu ; récolte du sable de surface autour de la base écrite, testée au simulateur, à tester en jeu |
-| 3. Ordinateur central | À faire |
+| 2. Machines primitives (fours, transformation des ressources) | Atelier de 4 fours et récolte du sable de surface validés en jeu |
+| 3. Ordinateur central | Fabriqué et posé par la pionnière, programme `central` (registre des tortues, actif avec un modem sans fil) ; testé au simulateur, à tester en jeu |
 | 4. Usine à tortues | À faire |
 | 5. Constellation GPS | À faire |
 | 6. Récolte des ressources | À faire |
@@ -39,12 +39,14 @@ Monde en difficulté Paisible (pas de mobs). Le jeu tourne en anglais, donc les 
 tortues/
   maj.lua         met à jour les programmes d'une tortue depuis GitHub
   manifeste.lua   liste des fichiers à installer, par rôle de tortue
-  pionniere.lua   tortue pionnière : carrière (brique 1) et atelier de fours (brique 2)
+  pionniere.lua   tortue pionnière : carrière, atelier de fours, sable, ordinateur central
+  central.lua     ordinateur central : écran de la base et registre des tortues
   LISEZMOI.md     kit de départ, installation, test et limites connues de la pionnière
 tests/
   simulateur.lua  imitation de tortue CC:Tweaked pour tester hors du jeu
   test_atelier.lua  tests de l'atelier : lua tests/test_atelier.lua
   test_sable.lua  tests de la récolte de sable : lua tests/test_sable.lua
+  test_central.lua  tests de l'ordinateur central : lua tests/test_central.lua
 docs/
   ebauche.md      document préliminaire du projet
 ```
