@@ -24,6 +24,7 @@ local VALEUR_FOUR = { ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
   ["mekanism:block_charcoal"] = 80 }
 local VALEUR_TORTUE = { ["minecraft:coal"] = 80, ["minecraft:charcoal"] = 80,
   ["minecraft:coal_block"] = 800, ["minecraft:oak_log"] = 15, ["minecraft:lava_bucket"] = 1000,
+  ["minecraft:crafting_table"] = 15, ["minecraft:chest"] = 15, ["minecraft:oak_planks"] = 15,
   ["mekanism:block_charcoal"] = 800 }
 local DROP = {
   ["minecraft:stone"] = "minecraft:cobblestone", ["minecraft:grass_block"] = "minecraft:dirt",
