@@ -208,5 +208,22 @@ do
   verifier(compte(S.depot.inv, "minecraft:iron_ingot") == 5, "le fer, lui, est cuit")
 end
 
+print("9. depart avec une seule pile de charbon : les fours en gardent assez")
+do
+  local S = base({ monde = prairie, charbon = 64, fuel = 0, kit = {
+    { "trashcans:item_trash_can", 1 }, { "minecraft:bucket", 1 }, { "minecraft:crafting_table", 1 },
+    { "minecraft:sand", 64 }, { "minecraft:sand", 64 }, { "minecraft:oak_log", 32 } } })
+  S.reglages = { RAYON_SABLE = 4 }
+  local ok, err = sim.lancer(S, PROG, "5", "5", "9")
+  verifier(ok, "carriere terminee " .. tostring(err))
+  local ok2 = sim.lancer(S, PROG, "atelier")
+  local manque = false
+  for _, l in ipairs(S.sortie) do if l:find("manquent de charbon") then manque = true end end
+  verifier(ok2 and not manque, "pas de panne de charbon aux fours")
+  verifier(compte(S.depot.inv, "minecraft:glass") == 128, ("128 verres (%d)"):format(compte(S.depot.inv, "minecraft:glass")))
+  print(("     carburant tortue %d, charbon + charbon de bois au coffre du haut : %d"):format(S.t.fuel,
+    compte(S.carbu.inv, "minecraft:coal") + compte(S.carbu.inv, "minecraft:charcoal")))
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
