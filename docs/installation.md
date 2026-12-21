@@ -111,7 +111,7 @@ La tortue est au centre. Coordonnées relatives à la tortue : x vers sa droite,
 
 | Élément | Position | Qui le pose |
 |---|---|---|
-| Coffre de dépôt | derrière la tortue (0, 0, -1) | toi |
+| Coffre de dépôt | derrière la tortue (0, 0, -1) ; un **coffre double** (qui prend aussi (1, 0, -1)) marche : la fermière et la bûcheronne y déposent de face | toi |
 | Coffre carburant (charbon) | au-dessus de la tortue (0, +1, 0) | toi, avec du charbon dedans |
 | Poubelle (*Item Trash Can*) | sous la tortue (0, -1, 0) | la tortue, si elle l'a dans son inventaire |
 | Coffre à cuire | à droite de la tortue (+1, 0, 0) | toi (c'est lui qui active l'atelier) |

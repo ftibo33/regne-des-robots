@@ -192,5 +192,20 @@ for essai = 1, 25 do
 end
 print(("  25 essais faits, %d redemarrages simules"):format(total))
 
+print("6. depot double : un coffre occupe (1, 0, -1)")
+do
+  local S = base()
+  local cote = S.coffre(1, 0, -1)
+  S.t.fuel = 0
+  S.fin = 30 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier((S.recoltes or 0) >= 4, ("lianes recoltees : %d"):format(S.recoltes or 0))
+  verifier(compte(cote.inv, nom(PERLE)) > 0, ("perles dans le coffre voisin : %d"):format(compte(cote.inv, nom(PERLE))))
+  verifier(compte(S.carbu.inv, nom("minecraft:charcoal")) < 64, "a pris du charbon au coffre du haut")
+  verifier(S.t.fuel > 0, "jamais en panne : " .. S.t.fuel)
+  verifier(S.bloc(1, 0, -1) and S.bloc(1, 0, -1).name == "minecraft:chest" and not S.casse, "coffre intact")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)

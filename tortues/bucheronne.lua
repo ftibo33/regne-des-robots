@@ -292,9 +292,11 @@ end
 -- Chemins en surface (y = 0) : on ne marche que dans la voie x = 3 et
 -- dans les couloirs d'acces, jamais sur une case d'arbre.
 local function allerA(x, z)
-  -- au-dessus du coffre a cuire (plein) : reculer d'abord en z = -1
+  -- au-dessus du coffre a cuire (plein) : reculer d'abord en z = -1, puis
+  -- redescendre en x = 2 (la case (1, 0, -1) peut etre prise par un coffre)
   if etat.y >= 1 and etat.z > -1 then
     local ok, err = axe("z", -1)
+    if ok then ok, err = axe("x", 2) end
     if not ok then return false, err end
   end
   local ok, err = axe("y", 0)
@@ -532,10 +534,29 @@ end
 
 -- Depot : par le cote droit du coffre de depot, depuis (1, 0, -1).
 -- Renvoie le nombre de buches qu'il contient ensuite (nil si illisible).
-local function deposer()
+-- Si un coffre occupe (1, 0, -1) (grand coffre du depot, ou coffre pose a
+-- cote), elle depose dans ce coffre depuis (2, 0, -1).
+local function versLeDepot()
   local ok, err = allerA(1, -1)
+  if ok then tourner(3); return true end
+  if etat.x == 2 and etat.y == 0 and etat.z == -1 then
+    tourner(3)
+    local okL, contenu = pcall(peripheral.call, "front", "list")
+    if okL and type(contenu) == "table" then
+      if not etat.coffreCote then
+        etat.coffreCote = true
+        sauver()
+        journal("Un coffre occupe (1,0,-1) : je depose dedans depuis (2,0,-1)")
+      end
+      return true
+    end
+  end
+  return false, err
+end
+
+local function deposer()
+  local ok, err = versLeDepot()
   if not ok then return nil, err end
-  tourner(3)
   jeterGravats()
   local pousses = 0
   for s = 1, 16 do
@@ -573,8 +594,12 @@ local function refaireLePlein()
   bruler(CARBURANT_VISE)
   if carburant() >= CARBURANT_MIN then return true end
   local ok, err = allerA(1, -1)
+  if not ok and etat.x == 2 and etat.z == -1 and etat.y == 0 then
+    ok, err = true, nil              -- coffre en (1, 0, -1) : on monte en x = 2
+  end
   if ok then ok, err = axe("y", 1) end
   if ok then ok, err = axe("z", 0) end
+  if ok then ok, err = axe("x", 1) end
   if not ok then return false, err end
   tourner(3)
   local slot
@@ -663,6 +688,7 @@ local function boucle()
       refaireLePlein()
     end
     garer()
+    jeterGravats()          -- terre en trop, cailloux : jetes au parking
     etat.mode = "attente"
     sauver()
     signaler(("%d buche(s) au depot, %d pousse(s) sur moi, prochaine tournee dans %d min")
