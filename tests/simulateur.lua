@@ -415,7 +415,8 @@ function M.nouveau(opts)
       local ancien = T[cote]
       if it then
         if it.name ~= "minecraft:crafting_table" and it.name ~= "minecraft:diamond_pickaxe"
-            and it.name ~= "computercraft:wireless_modem_normal" then
+            and it.name ~= "computercraft:wireless_modem_normal"
+            and it.name ~= "advancedperipherals:chunk_controller" then
           return false, "Not a valid upgrade"
         end
         T[cote] = it.name; retirer(T.sel, 1)

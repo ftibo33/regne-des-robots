@@ -181,6 +181,7 @@ local GARDER = {
   ["computercraft:disk"] = 1,       -- disquette d'installation du central
   ["computercraft:wireless_modem_normal"] = 1, -- modem du central, pas encore pose
   ["minecraft:ender_pearl"] = 1,    -- pour le modem du central
+  ["advancedperipherals:chunk_controller"] = 1, -- Chunky Turtle, pendant l'etabli
 }
 
 -- ---------------------------------------------------------------------
@@ -228,6 +229,7 @@ local radio = chargerRadio()
 -- central a le sien : avant, un modem porte est pour le central.
 local radioPermise = false
 local function remettreModem()
+  if radio.restaurer then radio.restaurer() end   -- Chunky Turtle : d'abord
   if radioPermise then radio.equiper() end
 end
 
@@ -922,7 +924,11 @@ local function assurerEtabli()
   local slot = trouverItem("minecraft:crafting_table")
   if not slot then return nil, "il me faut un etabli (crafting table)" end
   turtle.select(slot)
-  local function estModem(it) return it and it.name:find("wireless_modem") ~= nil end
+  -- modem, ou controleur de chunks (Chunky Turtle) : remplacables le temps
+  -- de fabriquer ; remettreModem() les remet ensuite
+  local function estModem(it)
+    return it and (it.name:find("wireless_modem") ~= nil or it.name:find("chunk", 1, true) ~= nil)
+  end
   local g = turtle.getEquippedLeft and turtle.getEquippedLeft()
   local d = turtle.getEquippedRight and turtle.getEquippedRight()
   if g == nil then

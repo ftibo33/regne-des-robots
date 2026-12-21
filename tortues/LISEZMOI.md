@@ -104,6 +104,10 @@ pionniere base
 
 Test : `lua tests/test_base.lua`. À prévoir plus tard : une tortue d'atelier dédiée (le code de passage à la base, `passageBase`, reste séparé du minage), et un minage qui change de direction ou de niveau pour limiter la distance au retour.
 
+### Chunky Turtle (pionnière)
+
+Avec un contrôleur de chunks (Advanced Peripherals) équipé à côté de la pioche, aucun côté n'est libre. `radio.lua` gère alors le modem : il reste dans l'inventaire (gardé par `GARDER`), et toutes les 5 minutes (`INTERVALLE_CHUNKY`) la tortue l'échange contre le contrôleur, envoie son état, puis remet le contrôleur (`R.restaurer`). Pour fabriquer, l'établi prend la place du contrôleur, qui revient ensuite (`remettreModem`). Le central considère une tortue muette après 15 minutes (`SILENCE_MAX`). Sans contrôleur, comportement inchangé. La base est chargée par `/forceload` (docs/installation.md, section 4). Test : `lua tests/test_radio.lua` (cas 7).
+
 ## 4. Ce qu'il faut tester
 
 1. **Minage et tri** : elle creuse 3 couches à la fois, jette terre, gravier, pierre, andésite, etc. et **tout ce qui vient de Mekanism**, garde une pile de cobblestone sur elle, dépose le reste (charbon, fer, sable, diamants…).

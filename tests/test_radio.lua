@@ -132,5 +132,23 @@ do
   verifier(S.t.gauche ~= MODEM and S.t.droite ~= MODEM, "modem pas equipe")
 end
 
+print("7. Chunky Turtle (controleur + pioche) : modem dans l'inventaire, echange pour parler")
+do
+  local CHUNK = "advancedperipherals:chunk_controller"
+  local S = base({ kit = KIT, centralFini = true })
+  S.t.gauche = CHUNK
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  local fours = 0
+  for i = 2, 5 do local b = S.bloc(-i, 0, 0); if b and b.name == "minecraft:furnace" then fours = fours + 1 end end
+  verifier(fours == 4, "4 fours fabriques malgre les deux cotes pris (" .. fours .. ")")
+  verifier(S.t.gauche == CHUNK and S.t.droite == "minecraft:diamond_pickaxe", "controleur et pioche equipes a la fin")
+  verifier(compte(S.t.inv, MODEM) == 1, "modem toujours dans l'inventaire")
+  verifier(compte(S.t.inv, "minecraft:crafting_table") == 1, "etabli dans l'inventaire")
+  local n = #(S.radio or {})
+  verifier(n >= 1, ("etat envoye au central : %d"):format(n))
+  verifier(n < 40, "echanges espaces (" .. n .. ")")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
