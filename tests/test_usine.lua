@@ -117,11 +117,13 @@ do
   local S = base()
   S.depot.inv[25] = { name = "minecraft:oak_sapling", count = 12 }
   S.depot.inv[26] = { name = "minecraft:birch_sapling", count = 3 }
+  S.depot.inv[27] = { name = "minecraft:dirt", count = 8 }
   local ok, err = sim.lancer(S, PROG, "tortue", "bucheronne")
   verifier(ok, "termine sans erreur " .. tostring(err))
   local t = S.bloc(0, 0, -4)
   verifier(t and t.name == "computercraft:turtle_normal" and t.allume, "tortue posee et allumee")
   verifier(t and compte(t.inv, "minecraft:oak_sapling") == 12, "12 pousses de chene donnees")
+  verifier(t and compte(t.inv, "minecraft:dirt") == 8, "8 terres donnees")
   verifier(compte(S.depot.inv, "minecraft:birch_sapling") == 3, "les autres pousses restent au depot")
   verifier((lireFichier(S.dossier .. "/disk/role_tortue") or ""):find("bucheronne") ~= nil, "role bucheronne sur la disquette")
   verifier(lireFichier(S.dossier .. "/disk/bucheronne.lua") == lireFichier("tortues/bucheronne.lua"),

@@ -17,12 +17,14 @@
 --
 --      z = -4   [berceau] (0,0,-4)     parking (2,0,-4)
 --      z = -9   .   .   .   .   .      couloir d'acces du rang 1
---      z = -10  .   .  [A] [A] [A] [A] arbres en x = 4, 8, 12, 16
+--      z = -10  .   .  [A] [A] [A] [A] arbres en x = 8, 12, 16, 20
 --      z = -13  .   .   .   .   .      couloir d'acces du rang 2
 --      z = -14  .   .  [A] [A] [A] [A]
 --      ...
 --  Un arbre tous les 4 blocs (les cimes se touchent a peine). Elle ne
---  marche que dans les couloirs (z = rang + 1) et dans la voie x = 1.
+--  marche que dans les couloirs (z = rang + 1) et dans la voie x = 3 ;
+--  la ferme des perles (puits x = 1, salle x 0..2, z -5..-12) lui est
+--  interdite : elle n'y creuse jamais.
 --
 --  Cycle (toutes les ATTENTE s) : elle passe au depot (compte les buches,
 --  y laisse ce qu'elle porte), puis regarde les arbres plantes depuis
@@ -45,8 +47,8 @@
 local COLONNES = 4          -- arbres par rang
 local RANGS = 3             -- nombre de rangs : 12 arbres
 local ECART = 4             -- blocs entre deux arbres
-local X0, Z0 = 4, -10       -- premier arbre
-local X_VOIE = 1            -- voie qui relie le bois a la base
+local X0, Z0 = 8, -10       -- premier arbre (loin de la ferme des perles : x 0..2, z -5..-12)
+local X_VOIE = 3            -- voie qui relie le bois a la base (a cote de la ferme, jamais dessus)
 local ATTENTE = 3600        -- s (reelles) entre deux tournees
 local POUSSE_MIN = 1800     -- s de jeu avant de regarder un plant
 local COUPES_PAR_TOUR = 4   -- arbres coupes au plus par tournee
@@ -212,6 +214,8 @@ local function presDeLaBase(x, y, z)
 end
 local doux = false
 local function peutCreuser(x, y, z, nom)
+  -- ferme des perles (puits en x = 1, salle sous x 0..2, z -5..-12) : jamais
+  if x >= 0 and x <= 2 and z >= -13 and z <= -5 then return false end
   if nom:find("^computercraft:") or nom == "minecraft:bedrock" or estPousse(nom) then
     return false
   end
@@ -285,7 +289,7 @@ local function axe(a, cible)
   end
 end
 
--- Chemins en surface (y = 0) : on ne marche que dans la voie x = 1 et
+-- Chemins en surface (y = 0) : on ne marche que dans la voie x = 3 et
 -- dans les couloirs d'acces, jamais sur une case d'arbre.
 local function allerA(x, z)
   -- au-dessus du coffre a cuire (plein) : reculer d'abord en z = -1

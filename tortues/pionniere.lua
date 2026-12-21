@@ -2109,7 +2109,7 @@ K.CHARBON_TORTUE = 16          -- charbons donnes a la tortue neuve
 -- Dotation par role : items du depot donnes a la tortue neuve (motif du nom)
 K.DOTATION = {
   fermiere = { "tendril_seed" },   -- graines d'Ender Tendril, toutes
-  bucheronne = { "minecraft:oak_sapling" },   -- pousses de chene, toutes
+  bucheronne = { "minecraft:oak_sapling", "minecraft:dirt" },   -- pousses de chene et terre (sol des arbres)
 }
 K.Z_BERCEAU = -4
 K.TORTUE = "computercraft:turtle_normal"

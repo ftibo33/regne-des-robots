@@ -99,7 +99,7 @@ end
 
 local function arbresDebout(S)
   local n = 0
-  for x = 4, 16, 4 do for z = -10, -18, -4 do
+  for x = 8, 20, 4 do for z = -10, -18, -4 do
     local b = S.bloc(x, 0, z)
     if b and (b.name == POUSSE or b.name == BUCHE) then n = n + 1 end
   end end
@@ -110,8 +110,13 @@ print("1. premier demarrage dans le berceau, 12 h de jeu")
 do
   local S = base()
   S.fin = 12 * 3600
+  local chezLesPerles = 0
+  S.surveiller = function(T)
+    if T.x >= 0 and T.x <= 2 and T.z >= -13 and T.z <= -5 then chezLesPerles = chezLesPerles + 1 end
+  end
   local ok, err = lancer(S)
   verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(chezLesPerles == 0, "jamais au-dessus de la ferme des perles (x 0..2, z -5..-12) : " .. chezLesPerles)
   intacte(S, "")
   local buches = compte(S.depot.inv, nom(BUCHE))
   verifier(S.arbres >= 8, ("pousses devenues arbres : %d"):format(S.arbres))
