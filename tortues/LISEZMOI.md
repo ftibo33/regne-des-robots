@@ -317,7 +317,7 @@ But : ne jamais manquer de charbon. Une tortue dédiée cultive des chênes ; la
 **Le bois** est en surface, derrière la base : 12 arbres (4 par rang, 3 rangs), un tous les 4 blocs, en x = 4, 8, 12, 16 et z = -10, -14, -18. Elle ne marche que dans la voie x = 1 et dans les couloirs (z = rang + 1). Réglages en tête de `bucheronne.lua` (`COLONNES`, `RANGS`, `ECART`, `X0`, `Z0`).
 
 1. Toutes les heures (`ATTENTE`), elle passe au dépôt : elle y laisse ses bûches (et ses pousses au-delà de 16) et compte les bûches qu'il contient.
-2. Elle regarde les arbres plantés depuis plus de 30 min de jeu. Une bûche devant elle = arbre adulte : elle coupe le tronc, balaie les feuilles du sommet (elles donnent des pousses, directement dans son inventaire), revient au couloir et replante.
+2. **Sol** : avant de planter, elle entre dans la case et regarde le bloc dessous. Terre, herbe, podzol… : bon. Pierre, sable, trou ou eau : elle le remplace par un bloc de terre. Elle garde 8 blocs de terre sur elle (le surplus des collines creusées est jeté) ; sans terre, elle en creuse sous un couloir. Elle regarde les arbres plantés depuis plus de 30 min de jeu. Une bûche devant elle = arbre adulte : elle coupe le tronc, balaie les feuilles du sommet (elles donnent des pousses, directement dans son inventaire), revient au couloir et replante.
 3. Elle coupe au plus 4 arbres par tournée, et **plus du tout** quand le dépôt a 192 bûches : les arbres adultes restent debout, c'est une réserve gratuite.
 4. Sous 400 de carburant, elle fait le plein au coffre du haut, comme la fermière.
 
@@ -329,7 +329,7 @@ But : ne jamais manquer de charbon. Une tortue dédiée cultive des chênes ; la
 
 **Chunks** : les arbres ne poussent que si leur chunk est chargé (comme la fermière) : en 24/7, prévoir le chargement de chunks de la base.
 
-**À confirmer en jeu** : la durée de pousse, le nombre de pousses rendues par les feuilles (si le stock baisse, on balaie plus de feuilles), le terrain derrière la base (une colline est creusée, l'eau empêche de planter).
+**À confirmer en jeu** : la durée de pousse, le nombre de pousses rendues par les feuilles (si le stock baisse, on balaie plus de feuilles), le terrain derrière la base (une colline est creusée ; le ciel doit rester dégagé au-dessus des arbres, la tortue ne vérifie pas la lumière).
 
 ### Tester la bûcheronne en jeu
 

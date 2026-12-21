@@ -55,8 +55,13 @@ local POUSSES_GARDEES = 16  -- pousses de chene gardees (le surplus va au depot)
 local CARBURANT_MIN = 400   -- sous ce niveau, elle va au coffre carburant
 local CARBURANT_VISE = 1500
 local POUSSE = "minecraft:oak_sapling"
+-- Terre gardee sur elle : si le sol d'un emplacement n'est pas de la
+-- terre ou de l'herbe (pierre, sable, trou, eau), elle le remplace.
+local TERRE = "minecraft:dirt"
+local TERRE_GARDEE = 8
+local SOLS = { "dirt", "grass_block", "podzol", "mycelium", "moss_block", "mud", "farmland" }
 -- Items jetes sur place (dechets des collines creusees en chemin)
-local JETER = { "dirt", "cobblestone", "gravel", "granite", "diorite", "andesite",
+local JETER = { "cobblestone", "gravel", "granite", "diorite", "andesite",
   "tuff", "short_grass", "tall_grass", "fern", "flower", "seeds" }
 
 local FICHIER_ETAT = "etat_bucheronne"
@@ -167,6 +172,13 @@ local function trouver(test)
 end
 
 local function estLaPousse(nom) return nom == POUSSE end
+local function estTerre(nom) return nom == TERRE end
+local function solValide(nom)
+  for _, m in ipairs(SOLS) do
+    if nom:find(m, 1, true) then return true end
+  end
+  return false
+end
 
 local function bruler(cible)
   for s = 1, 16 do
@@ -333,6 +345,55 @@ local function versArbre(a)
   return true
 end
 
+-- Creuse sous elle (en descendant de quelques blocs) pour avoir de la
+-- terre ; revient a y = 0. Le trou reste dans le couloir : elle vole.
+local function chercherTerre(n)
+  local bas = 0
+  while compter(estTerre) < n and bas < 4 do
+    local vu, b = turtle.inspectDown()
+    if vu and (b.name:find("dirt", 1, true) or b.name:find("grass_block", 1, true)) then
+      turtle.digDown()
+    end
+    if not axe("y", etat.y - 1) then break end
+    bas = bas + 1
+  end
+  axe("y", 0)
+  tourner(2)
+end
+
+-- Entre dans la case de l'arbre et verifie le sol (y = -1) : terre ou
+-- herbe, sinon il est remplace par un bloc de terre. Ressort ensuite.
+local function preparerSol(a)
+  local ok, err = axe("z", a.z)
+  if not ok then return false, err end
+  local vu, bloc = turtle.inspectDown()
+  local bon = vu and solValide(bloc.name)
+  if not bon then
+    if compter(estTerre) == 0 then
+      axe("z", a.z + 1); tourner(2)
+      chercherTerre(4)
+      ok, err = axe("z", a.z)
+      if not ok then return false, err end
+    end
+    vu, bloc = turtle.inspectDown()
+    if vu and not solValide(bloc.name) and not bloc.name:find("water", 1, true)
+        and not bloc.name:find("lava", 1, true) then
+      turtle.digDown()
+    end
+    local slot = trouver(estTerre)
+    if slot then
+      turtle.select(slot)
+      bon = turtle.placeDown()
+      turtle.select(1)
+      if bon then journal("Sol refait en " .. a.cle) end
+    end
+  end
+  ok, err = axe("z", a.z + 1)
+  tourner(2)
+  if not bon then return false, "pas de sol pour la pousse" end
+  return ok, err
+end
+
 local function planter(a, s)
   local slot = trouver(estLaPousse)
   if not slot then return false, "plus de pousse de chene" end
@@ -345,6 +406,13 @@ local function planter(a, s)
     turtle.dig()
     sleep(0.2)
   end
+  local sol, errSol = preparerSol(a)
+  if not sol then
+    s.echecs = (s.echecs or 0) + 1
+    return false, errSol
+  end
+  slot = trouver(estLaPousse)
+  if not slot then return false, "plus de pousse de chene" end
   turtle.select(slot)
   local pose = turtle.place()
   turtle.select(1)
@@ -418,6 +486,15 @@ end
 
 -- Ce qui se jette sur place : gravats des collines creusees en chemin.
 local function jeterGravats()
+  local terre = 0
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d and estTerre(d.name) then
+      local trop = math.max(0, terre + d.count - TERRE_GARDEE)
+      terre = terre + d.count - trop
+      if trop > 0 then turtle.select(s); turtle.drop(trop) end
+    end
+  end
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
     if d then
@@ -437,7 +514,7 @@ local function aDeposer()
   local pousses = 0
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
-    if d and not estCharbon(d.name) then
+    if d and not estCharbon(d.name) and not estTerre(d.name) then
       if estLaPousse(d.name) then
         pousses = pousses + d.count
         if pousses > POUSSES_GARDEES then return true end
@@ -459,7 +536,7 @@ local function deposer()
   local pousses = 0
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
-    if d and not estCharbon(d.name) then
+    if d and not estCharbon(d.name) and not estTerre(d.name) then
       local n = d.count
       if estLaPousse(d.name) then
         local garde = math.max(0, math.min(d.count, POUSSES_GARDEES - pousses))

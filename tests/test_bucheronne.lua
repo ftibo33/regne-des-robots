@@ -21,8 +21,12 @@ local BUCHE = "minecraft:oak_log"
 local FEUILLE = "minecraft:oak_leaves"
 local CROISSANCE = 1200       -- s de jeu entre la pousse et l'arbre (simulation)
 
--- Prairie : herbe au sol (y = -1), air au-dessus
+-- Prairie : herbe au sol (y = -1), air au-dessus. Trois emplacements ont
+-- un mauvais sol : pierre (8,-14), trou (12,-14), sable (16,-18).
 local function prairie(x, y, z)
+  if y == -1 and x == 8 and z == -14 then return { name = "minecraft:stone" } end
+  if y == -1 and x == 12 and z == -14 then return nil end
+  if y == -1 and x == 16 and z == -18 then return { name = "minecraft:sand" } end
   if y == -1 then return { name = "minecraft:grass_block" } end
   if y < -1 then return { name = "minecraft:stone" } end
   return nil
@@ -113,10 +117,17 @@ do
   verifier(S.arbres >= 8, ("pousses devenues arbres : %d"):format(S.arbres))
   verifier(buches >= 20, ("buches au depot : %d"):format(buches))
   verifier(arbresDebout(S) >= 8, ("les 8 emplacements gardent pousse ou arbre : %d"):format(arbresDebout(S)))
+  for _, p in ipairs({ { 8, -14 }, { 12, -14 }, { 16, -18 } }) do
+    local b = S.bloc(p[1], -1, p[2])
+    verifier(b and b.name == "minecraft:dirt", ("sol refait en terre en %d,%d"):format(p[1], p[2]))
+    local a = S.bloc(p[1], 0, p[2])
+    verifier(a and (a.name == POUSSE or a.name == BUCHE), ("arbre ou pousse en %d,%d"):format(p[1], p[2]))
+  end
   verifier(S.t.fuel > 0, "carburant restant : " .. S.t.fuel)
   verifier(compte(S.depot.inv, nom(POUSSE)) >= 0 and compte(S.t.inv, nom(POUSSE)) <= 16 + 64, "pousses sur elle bornees")
   verifier(S.t.x == 2 and S.t.y == 0 and S.t.z == -4 or S.mode, "garee au parking ou en tournee : " .. S.t.x .. "," .. S.t.y .. "," .. S.t.z)
   verifier(compte(S.depot.inv, function(n) return n:find("dirt") end) == 0, "pas de terre au depot")
+  verifier(compte(S.t.inv, nom("minecraft:dirt")) <= 8, "stock de terre borne : " .. compte(S.t.inv, nom("minecraft:dirt")))
   local feuillesRestantes = 0
   for _, b in pairs(S.blocs) do if b and b.name == FEUILLE then feuillesRestantes = feuillesRestantes + 1 end end
   verifier(S.feuilles > 0, ("feuilles cassees : %d (restantes %d)"):format(S.feuilles, feuillesRestantes))
