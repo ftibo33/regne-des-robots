@@ -151,6 +151,27 @@ Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pou
 
 Pas de fer ni de diamants dans le kit : la première tortue fabriquée (7 lingots de fer, 3 diamants) attend que la carrière en trouve, les diamants sous y = 16. Pour tester l'usine plus tôt, mets-les dans le coffre de dépôt (`/give @s minecraft:iron_ingot 7`, `/give @s minecraft:diamond 3`).
 
+### Bûcheronne : charbon de bois en boucle fermée (PR 35)
+
+Une deuxième tortue, fabriquée comme la fermière, cultive 12 chênes **derrière la base** et rapporte des bûches au dépôt ; la pionnière les cuit en charbon de bois. Pour la fabriquer, mets au **coffre de dépôt** (pas dans l'inventaire de la pionnière) :
+
+| Objet | Quantité | Pourquoi |
+|---|---|---|
+| Oak Sapling (pousse de chêne) | 16 | Données à la bûcheronne à sa naissance : elle plante 12 arbres, le reste sert de réserve (les feuilles en rendent ensuite) |
+| Dirt (terre) | 8 | Données aussi : elle s'en sert pour refaire le sol d'un emplacement en pierre, sable, eau ou trou |
+| Iron Ingot | 7 | La Mining Turtle (comme pour la fermière : chaque tortue en coûte 7) |
+| Diamond | 3 | La pioche (ou une Diamond Pickaxe déjà fabriquée) |
+| Redstone Dust | 1 | L'ordinateur de la tortue (celui du kit en compte 1 par tortue) |
+| Logs (bûches) | 3 | Un coffre (2 bûches) et les bâtons de la pioche (1 bûche) : les 16 bûches du kit suffisent |
+
+`/give @s minecraft:oak_sapling 16`, `/give @s minecraft:dirt 8`, `/give @s minecraft:iron_ingot 7`, `/give @s minecraft:diamond 3`.
+
+**Pas de hache** : une pioche casse le bois sans problème (la tortue ne regarde pas l'outil, et la vitesse ne compte pas), et son côté libre reste pour le modem.
+
+**Le terrain** : la bûcheronne a besoin d'un terrain à peu près dégagé de x = 8 à 22 et de z = -8 à -20 (coordonnées de la base), avec le ciel libre au-dessus. La ferme des perles (puits en x = 1, salle sous x 0..2, z -5..-12) lui est interdite : elle n'y creuse jamais et reste dans sa voie à x = 3.
+
+Ensuite : `pionniere tortue bucheronne`, puis `pionniere atelier veille` pour que la pionnière cuise les bûches toute seule (elle repasse toutes les 10 min). Détails dans `tortues/LISEZMOI.md`, section 11.
+
 ### Tout obtenir avec /give (monde en survie, triches activées)
 
 Tape ces commandes dans le chat, de préférence avant de quitter le mode créatif ou tant que les triches sont activées. Elles te donnent la tortue, le kit et tout ce qu'il faut pour la base.
@@ -252,6 +273,8 @@ Toutes les commandes se tapent dans la tortue.
 | `pionniere sable oublier` | Pareil, mais revisite aussi les colonnes déjà notées sans sable |
 | `pionniere central` | Fabrique et pose l'ordinateur central, son lecteur et son modem |
 | `pionniere tortue` | Fabrique une Mining Turtle (rôle `fermiere`) et la pose derrière le lecteur ; il faut 7 lingots de fer et 3 diamants au dépôt |
+| `pionniere tortue bucheronne` | Pareil avec le rôle `bucheronne` (ferme de chênes derrière la base, charbon de bois) ; met 8 à 16 pousses de chêne au dépôt avant |
+| `pionniere atelier veille` | Reste à la base et repasse toutes les 10 min : cuit les bûches de la bûcheronne, récolte du sable si besoin |
 | `maj` | Met les programmes à jour depuis GitHub |
 | `maj disquette` | Prépare une disquette d'installation pour une tortue neuve (lecteur de disquette à côté) |
 

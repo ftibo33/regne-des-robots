@@ -4,7 +4,7 @@
 -- Lancer depuis la racine du depot : lua tests/test_limites.lua
 -- (utilise luac5.4, installe avec lua5.4)
 local MAX_LOCALES, MAX_UPVALUES = 180, 50
-local FICHIERS = { "pionniere", "central", "radio", "fermiere", "maj" }
+local FICHIERS = { "pionniere", "central", "radio", "fermiere", "bucheronne", "maj" }
 local echecs = 0
 for _, nom in ipairs(FICHIERS) do
   local chemin = "tortues/" .. nom .. ".lua"
