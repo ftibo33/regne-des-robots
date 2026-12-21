@@ -272,9 +272,10 @@ end
 -- y = 0 ; sous terre au plancher ; on passe de l'un a l'autre par le
 -- puits (1, y, -5).
 local function allerA(x, y, z)
-  -- au-dessus du coffre a cuire (plein) : d'abord reculer en z = -1
-  if etat.y >= 1 and etat.z > -1 then
-    local ok, err = axe("z", -1)
+  -- au-dessus du coffre a cuire (plein) : d'abord reculer en z = -2
+  -- (la case (1, 0, -1) est la moitie droite du depot, un coffre double)
+  if etat.y >= 1 and etat.z > -2 then
+    local ok, err = axe("z", -2)
     if not ok then return false, err end
   end
   local ok, err = axe("x", X_ALLEE)
@@ -496,8 +497,16 @@ end
 -- Depot : par le cote droit du coffre de depot, depuis (1, 0, -1).
 local function deposer()
   local ok, err = allerA(1, 0, -1)
-  if not ok then return false, err end
-  tourner(3)
+  if ok then
+    tourner(3)
+  elseif etat.x == 1 and etat.y == 0 and etat.z == -2 then
+    -- un coffre occupe (1, 0, -1) (depot double) : on depose dedans, de face
+    tourner(0)
+    local okL = pcall(peripheral.call, "front", "list")
+    if not okL then return false, err end
+  else
+    return false, err
+  end
   local graines = 0
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
@@ -524,6 +533,7 @@ local function refaireLePlein()
   bruler(CARBURANT_VISE)
   if carburant() >= CARBURANT_MIN then return true end
   local ok, err = allerA(1, 0, -1)
+  if not ok and etat.x == 1 and etat.y == 0 and etat.z == -2 then ok, err = true, nil end
   if ok then ok, err = axe("y", 1) end
   if ok then ok, err = axe("z", 0) end
   if not ok then return false, err end
