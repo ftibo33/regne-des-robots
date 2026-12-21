@@ -81,6 +81,15 @@ pionniere 5 5 9
 ```
 = 5 blocs de large (vers la droite), 5 de long (devant), 9 de profondeur (sa propre couche comprise). Commence petit pour le test. Autres commandes : `pionniere reprendre`, `pionniere annuler`, `pionniere atelier` (section 5), `pionniere sable` (section 6), `pionniere central` (section 7) et `pionniere tortue` (section 8).
 
+### Minage en galeries (production)
+
+```
+pionniere galeries [tunnel [branche [niveau]]]
+```
+Au lieu d'une carrière qu'on repasse en boucle depuis la surface : un **puits** (la colonne devant la base, la même que celui de la cobblestone) jusqu'à la roche-mère, puis, **5 blocs plus haut** (la roche-mère est mêlée jusqu'à y=-60 ; le niveau est donc loin de la roche-mère, vers y=-58 si la base est vers 65), un **tunnel principal** (`tunnel` blocs, 60 par défaut) avec, **tous les 3 blocs**, une **branche** de `branche` blocs (24 par défaut) à droite puis à gauche. Chaque case est creusée sur 3 de haut ; sur les flancs, elle creuse aussi tout minerai visible (cuivre laissé) au niveau du milieu.
+
+Elle ne revient à la base que si l'inventaire est plein ou le carburant bas, fait son passage habituel (dépôt, fours, sable...) puis retourne à l'étape où elle en était (état sur disque, reprise après redémarrage comme avant). Elle ne circule que par des cases déjà creusées (puits, tunnel, branche) et ne touche jamais à la surface. Une branche bloquée (roche-mère, obstacle) est abandonnée, les autres continuent. `niveau` (y relatif à la base, -3 ou moins) fixe le niveau à la main : `pionniere galeries 12 6 -20` pour un test rapide. Test : `lua tests/test_galeries.lua`.
+
 ## 4. Ce qu'il faut tester
 
 1. **Minage et tri** : elle creuse 3 couches à la fois, jette terre, gravier, pierre, andésite, etc. et **tout ce qui vient de Mekanism**, garde une pile de cobblestone sur elle, dépose le reste (charbon, fer, sable, diamants…).

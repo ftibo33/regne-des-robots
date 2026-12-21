@@ -267,6 +267,7 @@ Toutes les commandes se tapent dans la tortue.
 | Commande | Ce qu'elle fait |
 |---|---|
 | `pionniere <largeur> <longueur> <profondeur>` | Nouveau chantier de carrière : `<largeur>` vers la droite, `<longueur>` devant, `<profondeur>` vers le bas (sa couche comprise). Exemple de test : `pionniere 5 5 9` |
+| `pionniere galeries [tunnel [branche [niveau]]]` | **Minage de production** : un puits devant la base jusqu'à la roche-mère, puis un tunnel principal (`tunnel` blocs, 60 par défaut) et des branches de `branche` blocs de chaque côté tous les 3 blocs (24 par défaut), au niveau « fond du puits + 5 » (au-dessus de la roche-mère mêlée). `niveau` (y relatif à la base, -3 ou moins) remplace ce choix. Elle ne remonte que si l'inventaire est plein ou le carburant bas, puis reprend où elle en était. Exemple de test : `pionniere galeries 12 6 -20` |
 | `pionniere reprendre` | Reprend le chantier en cours (automatique au redémarrage grâce à `startup.lua`) |
 | `pionniere annuler` | Oublie le chantier en cours (elle ne rentre pas : ramène-la à la base si elle est ailleurs) |
 | `pionniere atelier` | Sans carrière : fabrique et pose les 4 fours, puis cuit (verre, charbon de bois, lingots) jusqu'à ce que tout soit cuit |

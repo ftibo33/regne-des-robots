@@ -222,6 +222,26 @@ do
   verifier(table.concat(S.sortie, "\n", n + 1):find("plante il y a 0 min") == nil, "l'age des plants avance")
 end
 
+print("9. 12 emplacements plantes : les plus anciens sont coupes d'abord")
+do
+  local S = base({ pousses = 12 })
+  S.fin = 30 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  local vus, coupes = {}, 0
+  for _, l in ipairs(S.sortie) do
+    local c = l:match("Arbre (%-?%d+,%-?%d+) coupe")
+    if c then vus[c] = (vus[c] or 0) + 1; coupes = coupes + 1 end
+  end
+  local distincts = 0
+  for _ in pairs(vus) do distincts = distincts + 1 end
+  verifier(coupes >= 12, "au moins 12 coupes : " .. coupes)
+  verifier(distincts == 12, "les 12 emplacements ont ete coupes : " .. distincts)
+  local max, min = 0, 1e9
+  for _, n in pairs(vus) do max = math.max(max, n); min = math.min(min, n) end
+  verifier(max - min <= 1, ("coupes reparties (de %d a %d par arbre)"):format(min, max))
+end
+
 print("6. redemarrages au hasard")
 math.randomseed(7)
 local total = 0

@@ -573,11 +573,32 @@ local function nbCouches()
   return math.ceil(etat.profondeur / 3)
 end
 
+-- Galeries (voir « Galeries » plus bas) : une etape = une case du tunnel
+-- principal ou d'une branche. Par noeud (tous les 3 blocs de tunnel) :
+-- 3 cases de tunnel, puis la branche de droite, puis celle de gauche.
+local function etapesParNoeud() return 3 + 2 * etat.branche end
+
 local function nbEtapes()
+  if etat.plan == "galeries" then
+    return math.ceil(etat.tunnel / 3) * etapesParNoeud()
+  end
   return nbCouches() * etat.largeur * etat.longueur
 end
 
+-- Position de l'etape i, et sa nature : "tunnel", "noeud" (derniere case
+-- du tunnel avant les branches) ou "branche" (j = rang dans le noeud).
+function K.etapeGalerie(i)
+  local par = etapesParNoeud()
+  local n = math.floor((i - 1) / par)
+  local j = (i - 1) % par
+  local zn = 4 + 3 * n
+  if j < 3 then return 0, etat.niveau, zn - 2 + j, j == 2 and "noeud" or "tunnel", j end
+  if j < 3 + etat.branche then return j - 2, etat.niveau, zn, "branche", j end
+  return -(j - 2 - etat.branche), etat.niveau, zn, "branche", j
+end
+
 local function etapeVersPosition(i)
+  if etat.plan == "galeries" then return K.etapeGalerie(i) end
   local parCouche = etat.largeur * etat.longueur
   local k = math.floor((i - 1) / parCouche)
   local j = (i - 1) % parCouche
@@ -2481,17 +2502,25 @@ local function passageBase()
 end
 
 local function voyageALaBase()
+  -- retient ce qu'elle faisait (minage, puits) pour le reprendre au retour
+  if etat.mode ~= "retour" then etat.reprise = etat.mode end
   etat.mode = "retour"
   sauver()
   journal("Retour a la base")
-  local ok, err = allerA(0, 0, 0)
+  local ok, err = K.retourBase()
   if not ok then return false, err end
   passageBase()
   local prochaine = math.min(etat.etape + 1, nbEtapes())
-  local x, y, z = etapeVersPosition(prochaine)
+  local x, y, z
+  if etat.reprise == "puits" then x, y, z = 0, etat.puitsY or 0, 1
+  else x, y, z = etapeVersPosition(prochaine) end
   local besoin = 2 * (math.abs(x) + math.abs(y) + math.abs(z)) + MARGE_CARBURANT
+  if etat.plan == "galeries" then
+    besoin = 2 * K.coutGalerie(0, 0, 0, x, y, z) + MARGE_CARBURANT
+  end
   if etat.etape < nbEtapes() then refaireLePleinBase(besoin) end
-  etat.mode = "minage"
+  etat.mode = etat.reprise or "minage"
+  etat.reprise = nil
   sauver()
   return true
 end
@@ -2511,6 +2540,10 @@ local function doitRentrer(x, y, z)
   if carburantIllimite() then return false end
   local besoin = math.abs(etat.x - x) + math.abs(etat.y - y) + math.abs(etat.z - z)
     + math.abs(x) + math.abs(y) + math.abs(z) + MARGE_CARBURANT
+  if etat.plan == "galeries" then
+    besoin = K.coutGalerie(etat.x, etat.y, etat.z, x, y, z)
+      + K.coutGalerie(x, y, z, 0, 0, 0) + MARGE_CARBURANT
+  end
   if turtle.getFuelLevel() < besoin then
     refaireLePleinInventaire(besoin + 500)
   end
@@ -2559,7 +2592,7 @@ end
 
 local function terminer(message)
   journal(message)
-  local ok, err = allerA(0, 0, 0)
+  local ok, err = K.retourBase()
   if ok then
     passageBase()
     -- avec un atelier, on attend la fin de la cuisson pour ranger le
@@ -2575,6 +2608,7 @@ local function terminer(message)
 end
 
 local function miner()
+  if etat.plan == "galeries" then return K.minerGaleries() end
   if etat.mode == "sable" then
     -- arret pendant une recolte de sable : on rentre, puis passage complet
     finSable(true)
@@ -2618,6 +2652,178 @@ local function miner()
     end
   end
   terminer("Carriere terminee !")
+end
+
+-- ---------------------------------------------------------------------
+-- Galeries : un puits depuis la base, puis un tunnel principal et des
+-- branches a un niveau de minage choisi (pres du fond, la ou sont les
+-- diamants). Elle ne remonte que si l'inventaire est plein ou le carburant
+-- bas, puis reprend a l'etape ou elle en etait (etat sur disque).
+--
+--   vue de dessus, niveau des galeries      z
+--        branche gauche ...  | ... branche droite   ^   (x vers la droite)
+--        ======================#======================  noeud (tous les 3 z)
+--                              |   2 colonnes de roche entre deux branches
+--        ======================#======================  noeud
+--                              #  tunnel principal x=0
+--                              O  puits (0, *, 1) : devant la base
+--
+-- Les deplacements ne passent que par des cases deja creusees : tunnel
+-- (x=0), branche, puits. Elle ne creuse jamais la surface.
+-- ---------------------------------------------------------------------
+K.GALERIE_TUNNEL = 60       -- longueur du tunnel principal (en blocs)
+K.GALERIE_BRANCHE = 24      -- longueur de chaque branche, a droite et a gauche
+K.MONTEE_FOND = 5           -- niveau = fond du puits + 5 : au-dessus de la
+                            -- roche-mere melee (fond a -64, melee -60)
+K.LATERAL = true            -- regarde les minerais sur les flancs
+
+-- Nombre de pas pour aller d'une case a l'autre par les galeries.
+function K.coutGalerie(x1, y1, z1, x2, y2, z2)
+  local a = math.abs
+  if y1 == y2 then
+    if z1 == z2 then return a(x1 - x2) end
+    return a(x1) + a(z1 - z2) + a(x2)
+  end
+  return a(x1) + a(z1 - 1) + a(y1 - y2) + a(z2 - 1) + a(x2)
+end
+
+-- Va a (x, y, z) en ne suivant que le tunnel, les branches et le puits
+-- (0, y, 1). Le niveau ne change que dans le puits.
+function K.allerGalerie(x, y, z)
+  local function aller(axe, cible)
+    local ok, err = allerAxe(axe, cible)
+    if not ok then return false, err end
+    return true
+  end
+  if etat.y ~= y then
+    local ok, err
+    if etat.y >= 0 and etat.x ~= 0 then ok, err = allerA(0, 0, 0)
+    elseif etat.y < 0 and etat.x ~= 0 then ok, err = aller("x", 0)
+    else ok = true end
+    if not ok then return false, err end
+    if not (etat.z == 1 or (etat.y >= 0 and etat.z == 0 and y >= 0)) then
+      ok, err = aller("z", 1)
+      if not ok then return false, err end
+    end
+    ok, err = aller("y", y)
+    if not ok then return false, err end
+  elseif etat.x ~= 0 and z ~= etat.z then
+    local ok, err = aller("x", 0)
+    if not ok then return false, err end
+  end
+  local ok, err = aller("z", z)
+  if not ok then return false, err end
+  return aller("x", x)
+end
+
+function K.retourBase()
+  if etat.plan == "galeries" and etat.y < 0 then return K.allerGalerie(0, 0, 0) end
+  return allerA(0, 0, 0)
+end
+
+function K.estMinerai(nom)
+  return (nom:match("_ore$") ~= nil or nom == "minecraft:ancient_debris")
+    and not estAJeter(nom)
+end
+
+-- Regarde les flancs (cotes d) : un minerai visible est creuse.
+function K.flancs(cotes)
+  for _, d in ipairs(cotes) do
+    orienter(d)
+    local vu, bloc = turtle.inspect()
+    if vu and K.estMinerai(bloc.name) then creuserAvant() end
+  end
+end
+
+-- Fin de la branche (derniere etape) de l'etape i, pour sauter le reste
+-- d'une branche bloquee.
+function K.finBranche(i, j)
+  local debut = i - j
+  if j < 3 + etat.branche then return debut + 2 + etat.branche end
+  return debut + 2 + 2 * etat.branche
+end
+
+-- Le puits : descend de case en case jusqu'a la roche-mere (ou jusqu'au
+-- niveau demande), puis fixe le niveau des galeries.
+function K.creuserPuits()
+  etat.mode = "puits"
+  sauver()
+  journal("Puits en cours")
+  while true do
+    if etat.niveau and etat.y <= etat.niveau then break end
+    etat.puitsY = etat.y - 1
+    if doitRentrer(0, etat.puitsY, 1) then
+      local ok, err = voyageALaBase()
+      if not ok then print("Bloquee en rentrant : " .. tostring(err)) return false end
+    end
+    local ok, err = K.allerGalerie(0, etat.y - 1, 1)
+    if not ok then
+      if err ~= "roche-mere" or etat.niveau then
+        terminer("Arret du puits (" .. tostring(err) .. ")")
+        return false
+      end
+      etat.niveau = etat.y + K.MONTEE_FOND
+      break
+    end
+    if etat.y % 20 == 0 then journal(("Puits : y = %d"):format(etat.y)) end
+  end
+  etat.niveau = math.min(etat.niveau or etat.y, -3)
+  etat.puitsY = nil
+  etat.mode = "minage"
+  sauver()
+  journal(("Puits termine, galeries au niveau y = %d (%d etapes)"):format(etat.niveau, nbEtapes()))
+  return true
+end
+
+function K.minerGaleries()
+  if etat.mode == "sable" then
+    finSable(true)
+    etat.mode = "retour"
+    sauver()
+  end
+  if etat.mode == "atelier" then
+    local ok, err = rentrerAtelier()
+    if not ok then print("Bloquee dans l'atelier : " .. err) return end
+    etat.mode = "retour"
+    sauver()
+  end
+  if etat.mode == "retour" then
+    local ok, err = voyageALaBase()
+    if not ok then return terminer("Retour impossible : " .. tostring(err)) end
+  end
+  if etat.mode == "puits" and not K.creuserPuits() then return end
+  while etat.etape < nbEtapes() do
+    local i = etat.etape + 1
+    local x, y, z, genre, j = K.etapeGalerie(i)
+    if doitRentrer(x, y, z) then
+      local ok, err = voyageALaBase()
+      if not ok then
+        print("Bloquee en rentrant : " .. tostring(err))
+        return
+      end
+    end
+    local ok, err = K.allerGalerie(x, y, z)
+    if not ok then
+      if genre == "branche" and err ~= "panne de carburant" then
+        journal(("Branche abandonnee (%s) en x=%d z=%d"):format(tostring(err), x, z))
+        etat.etape = K.finBranche(i, j)
+        sauver()
+      else
+        return terminer("Arret du chantier (" .. tostring(err) .. ")")
+      end
+    else
+      creuserCellule()
+      if K.LATERAL and genre ~= "noeud" then
+        K.flancs(genre == "tunnel" and { 1, 3 } or { 0, 2 })
+      end
+      etat.etape = i
+      sauver()
+      if i % 50 == 0 then
+        journal(("Etape %d / %d, carburant %s"):format(i, nbEtapes(), tostring(turtle.getFuelLevel())))
+      end
+    end
+  end
+  terminer("Galeries terminees !")
 end
 
 -- ---------------------------------------------------------------------
@@ -2901,9 +3107,50 @@ if args[1] == "sable" then
   return
 end
 
+-- pionniere galeries [tunnel [branche [niveau]]] : puits + galeries.
+-- niveau : y relatif a la base (negatif) ; par defaut, au-dessus de la
+-- roche-mere.
+if args[1] == "galeries" then
+  if charger() then
+    print("Un chantier est deja en cours.")
+    print("Tape 'pionniere reprendre' ou 'pionniere annuler'.")
+    return
+  end
+  if not aUnePioche() then print("Il me faut une pioche !") return end
+  local tunnel = tonumber(args[2]) or K.GALERIE_TUNNEL
+  local branche = tonumber(args[3]) or K.GALERIE_BRANCHE
+  local niveau = tonumber(args[4])
+  if tunnel < 1 or branche < 1 or (niveau and niveau > -3) then
+    print("Usage : pionniere galeries [tunnel [branche [niveau]]]")
+    print("        niveau : y relatif a la base, -3 ou moins")
+    return
+  end
+  etat = {
+    x = 0, y = 0, z = 0, dir = 0, plan = "galeries",
+    tunnel = math.floor(tunnel), branche = math.floor(branche),
+    niveau = niveau and math.floor(niveau) or nil,
+    profondeur = 1000,          -- creuserCellule : pas de limite
+    etape = 0, mode = "puits",
+  }
+  calibrer()
+  orienter(0)
+  sauver()
+  installerStartup()
+  if installerPoubelle() then
+    print("Poubelle sous la base : les dechets iront dedans.")
+  else
+    print("Pas de poubelle sous la base : les dechets seront jetes au sol.")
+  end
+  journal(("Nouveau chantier : galeries, tunnel %d, branches %d, %d etapes, carburant %s")
+    :format(etat.tunnel, etat.branche, nbEtapes(), tostring(turtle.getFuelLevel())))
+  miner()
+  return
+end
+
 local largeur, longueur, profondeur = tonumber(args[1]), tonumber(args[2]), tonumber(args[3])
 if not (largeur and longueur and profondeur) or largeur < 1 or longueur < 1 or profondeur < 1 then
   print("Usage : pionniere <largeur> <longueur> <profondeur>")
+  print("        pionniere galeries [tunnel [branche [niveau]]]")
   print("        pionniere reprendre | annuler | atelier [veille] | sable | central")
   print("        pionniere tortue [role]")
   return
