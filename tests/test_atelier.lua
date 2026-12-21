@@ -385,5 +385,29 @@ do
   verifier(tout(S, "minecraft:redstone") == 64 and tout(S, "minecraft:blaze_powder") == 0, "redstone intacte")
 end
 
+print("16. plus de charbon, carburant bas, buches au depot : amorcage du charbon de bois")
+do
+  local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
+    monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "atelier construit " .. tostring(err))
+  -- plus aucun charbon nulle part, carburant a 50, la bucheronne a livre des buches
+  S.carbu.inv = {}
+  S.t.fuel = 50
+  S.depot.inv = { [1] = { name = "minecraft:oak_log", count = 40 } }
+  S.surTemps = function() if S.temps > 4000 then error("FIN_TEST", 0) end end
+  local ok2, err2 = sim.lancer(S, PROG, "atelier", "veille")
+
+  verifier(not ok2 and err2 == "FIN_TEST", "ne reste pas bloquee : " .. tostring(err2))
+  local charbon = tout(S, "minecraft:charcoal")
+  verifier(charbon >= 20, ("du charbon de bois produit (%d)"):format(charbon))
+  verifier(compte(S.carbu.inv, "minecraft:charcoal") > 0, "le charbon de bois arrive au coffre du haut")
+  verifier(S.t.fuel >= 100, ("carburant remonte (%d)"):format(S.t.fuel))
+  -- economie : les buches cuisent en charbon de bois (27 sur 40 ; le reste a servi de
+  -- combustible aux fours et au plein), elles ne sont pas brulees dans la tortue
+  verifier(charbon >= 25, ("au moins 25 charbons de bois sur 40 buches (%d)"):format(charbon))
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
