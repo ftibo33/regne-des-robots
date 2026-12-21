@@ -803,11 +803,12 @@ end
 local function refaireLePleinBase(besoin, cibleMax)
   if carburantIllimite() then return end
   local cible = math.min(math.max(cibleMax or CIBLE_CARBURANT, besoin), turtle.getFuelLimit())
-  local slotVide = nil
-  for slot = 1, 16 do
-    if turtle.getItemCount(slot) == 0 then slotVide = slot; break end
-  end
-  while turtle.getFuelLevel() < cible and slotVide do
+  while turtle.getFuelLevel() < cible do
+    local slotVide = nil
+    for slot = 1, 16 do
+      if turtle.getItemCount(slot) == 0 then slotVide = slot; break end
+    end
+    if not slotVide then break end
     turtle.select(slotVide)
     -- au-dela du strict besoin, elle laisse RESERVE_FOURS charbons aux fours
     local n
@@ -822,8 +823,12 @@ local function refaireLePleinBase(besoin, cibleMax)
     end
     if not turtle.suckUp(n) then
       if turtle.getFuelLevel() >= besoin then break end
-      journal(("Carburant %d / %d requis. Mets du charbon dans le coffre du haut.")
-        :format(turtle.getFuelLevel(), besoin))
+      -- coffre du haut vide : les buches du depot (bucheronne) amorcent un
+      -- four, qui cuit le reste en charbon de bois. Sans buches : on attend.
+      if not K.amorcer() then
+        journal(("Carburant %d / %d requis. Mets du charbon dans le coffre du haut.")
+          :format(turtle.getFuelLevel(), besoin))
+      end
       sleep(30)
     elseif turtle.refuel(0) then
       while turtle.getFuelLevel() < cible and turtle.getItemCount(slotVide) > 0 do
@@ -1125,6 +1130,23 @@ local function servirFour()
       if pose > 0 then comb = comb or { name = d.name } end
     end
   end
+  -- amorcage (plus de charbon nulle part) : quelques buches servent de
+  -- combustible (1 buche = 1,5 item cuit) ; le charbon de bois produit
+  -- prend ensuite la releve.
+  if etat.amorce and manque > 0 and (comb == nil or estBuche(comb.name)) then
+    for slot = 1, 16 do
+      if manque <= 0 then break end
+      local d = turtle.getItemDetail(slot)
+      if d and estBuche(d.name) and (comb == nil or comb.name == d.name) then
+        local unites = math.min(d.count, math.ceil(manque / 1.5))
+        turtle.select(slot)
+        turtle.dropUp(unites)
+        local pose = d.count - turtle.getItemCount(slot)
+        manque = manque - pose * 1.5
+        if pose > 0 then comb = comb or { name = d.name } end
+      end
+    end
+  end
   turtle.select(1)
   return aCuire > 0, manque > 0
 end
@@ -1181,6 +1203,7 @@ local function tournee()
   if n == 0 then return false end
   viderTampon(n + 2)            -- garde de la place pour les produits
   local aCuire = compterInventaire(estACuire)
+  if etat.amorce then aCuire = math.max(0, aCuire - K.AMORCE_RESERVE) end
   local reserve = reserveCobble()
   local pierre = pierreManquante()
   local pierrePrevue = math.min(pierre,
@@ -1800,6 +1823,73 @@ local function minerauxDuDepot()
     end
   end
   if total > 0 then journal(("%d minerai(s) brut(s) repris au depot pour cuisson"):format(total)) end
+end
+
+-- Amorcage du charbon de bois. Plus de charbon dans le coffre du haut, de
+-- la tortue ni des fours, mais des buches au depot (bucheronne) : elle en
+-- brule juste assez pour atteindre AMORCE_CARBURANT (le trajet dans
+-- l'atelier), garde AMORCE_RESERVE buches comme combustible du four, et
+-- cuit le reste en charbon de bois (qui va au coffre du haut et prend la
+-- releve). Bruler toutes les buches serait bien moins econome : 1 buche
+-- donne 15 de carburant, une fois cuite en charbon de bois 80.
+-- Renvoie true si elle a pu agir (il y avait des buches).
+K.AMORCE_CARBURANT = 60
+K.AMORCE_RESERVE = 2
+K.AMORCE_BUCHES = 8          -- buches prises au depot, au plus, par passage
+function K.amorcer()
+  if carburantIllimite() or not atelierActif() then return false end
+  if etat.fours == nil then placerFours() end   -- recensement des fours (apres un redemarrage)
+  if (etat.fours or 0) == 0 then return false end
+  -- buches du depot (meme celles que le depot garde d'habitude)
+  orienter(2)
+  local ok, contenu = pcall(peripheral.call, "front", "list")
+  local nom
+  if ok and type(contenu) == "table" then
+    for _, it in pairs(contenu) do
+      if estBuche(it.name) then nom = it.name; break end
+    end
+  end
+  local voulu = K.AMORCE_BUCHES - compterInventaire(estBuche)
+  if nom and voulu > 0 and slotsLibres() > CASES_LIBRES_BUCHES then
+    prendreDuDepot(nom, voulu)
+  end
+  viderTampon(CASES_LIBRES_BUCHES)       -- les buches deja en attente a cuire
+  if compterInventaire(estBuche) == 0 then
+    -- plus de buches : si des fours cuisent encore, on les releve (le
+    -- charbon de bois produit va au coffre du haut)
+    if not etat.cuisson or turtle.getFuelLevel() < 20 then return false end
+    etat.amorce = true
+    sauver()
+    tournee()
+    etat.amorce = nil
+    sauver()
+    deposer()
+    return true
+  end
+  -- juste assez de carburant pour le trajet : le reste des buches va cuire
+  for slot = 1, 16 do
+    if turtle.getFuelLevel() >= K.AMORCE_CARBURANT then break end
+    local d = turtle.getItemDetail(slot)
+    if d and estBuche(d.name) then
+      turtle.select(slot)
+      while turtle.getFuelLevel() < K.AMORCE_CARBURANT
+          and compterInventaire(estBuche) > K.AMORCE_RESERVE
+          and turtle.getItemCount(slot) > 0 do
+        if not turtle.refuel(1) then break end
+      end
+    end
+  end
+  turtle.select(1)
+  if turtle.getFuelLevel() < 20 then return false end
+  journal(("Amorcage : carburant %d, %d buche(s) vont cuire en charbon de bois")
+    :format(turtle.getFuelLevel(), compterInventaire(estBuche)))
+  etat.amorce = true
+  sauver()
+  tournee()
+  etat.amorce = nil
+  sauver()
+  deposer()
+  return true
 end
 
 -- A au moins n `nom` sur elle, en completant depuis le depot.
