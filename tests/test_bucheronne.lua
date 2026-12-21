@@ -149,6 +149,12 @@ do
   verifier(ok, "tourne sans erreur " .. tostring(err))
   intacte(S, "")
   verifier(compte(S.depot.inv, nom(BUCHE)) == 250, "aucune buche ajoutee : " .. compte(S.depot.inv, nom(BUCHE)))
+  local tout = table.concat(S.sortie, "\n")
+  verifier(tout:find("plafond 192") ~= nil, "annonce le plafond")
+  local n = #S.sortie
+  sim.lancer(S, PROG, "etat")
+  local etat = table.concat(S.sortie, "\n", n + 1)
+  verifier(etat:find("je ne coupe pas") ~= nil, "etat : explique qu'elle ne coupe pas")
   verifier(arbresDebout(S) >= 8, "les arbres adultes restent debout")
 end
 
@@ -201,6 +207,19 @@ do
   verifier(S.t.fuel > 0, "jamais en panne : " .. S.t.fuel)
   verifier(S.bloc(1, 0, -1) and S.bloc(1, 0, -1).name == "minecraft:chest", "coffre voisin intact")
   verifier(not S.casse, "aucun coffre casse")
+end
+
+print("8. cycle jour/nuit coupe (temps de jeu fige) : elle coupe quand meme")
+do
+  local S = base()
+  S.jeuFige = true
+  S.fin = 12 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(compte(S.depot.inv, nom(BUCHE)) >= 20, "buches au depot : " .. compte(S.depot.inv, nom(BUCHE)))
+  local n = #S.sortie
+  sim.lancer(S, PROG, "etat")
+  verifier(table.concat(S.sortie, "\n", n + 1):find("plante il y a 0 min") == nil, "l'age des plants avance")
 end
 
 print("6. redemarrages au hasard")

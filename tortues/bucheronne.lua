@@ -50,11 +50,11 @@ local ECART = 4             -- blocs entre deux arbres
 local X0, Z0 = 8, -10       -- premier arbre (loin de la ferme des perles : x 0..2, z -5..-12)
 local X_VOIE = 3            -- voie qui relie le bois a la base (a cote de la ferme, jamais dessus)
 local ATTENTE = 900         -- s (reelles) entre deux tournees (15 min)
-local POUSSE_MIN = 900      -- s de jeu avant de regarder un plant (15 min)
+local POUSSE_MIN = 900      -- s avant de regarder un plant (15 min)
 local COUPES_PAR_TOUR = 4   -- arbres coupes au plus par tournee
 local LIMITE_BUCHES = 192   -- au depot : au-dela, elle ne coupe plus
 local POUSSES_GARDEES = 16  -- pousses de chene gardees (le surplus va au depot)
-local CARBURANT_MIN = 400   -- sous ce niveau, elle va au coffre carburant
+local CARBURANT_MIN = 700   -- sous ce niveau, elle va au coffre carburant (une tournee de 4 coupes en prend ~500)
 local CARBURANT_VISE = 1500
 local POUSSE = "minecraft:oak_sapling"
 -- Terre gardee sur elle : si le sol d'un emplacement n'est pas de la
@@ -115,8 +115,10 @@ local function sauver() ecrireTable(FICHIER_ETAT, etat) end
 local function lireBois() return lireTable(FICHIER_BOIS) or { arbres = {}, coupes = 0, buches = 0 } end
 local function ecrireBois(b) ecrireTable(FICHIER_BOIS, b) end
 
--- Temps de jeu en secondes (la minuterie s'arrete avec le monde)
-local function maintenant() return math.floor(os.epoch("ingame") / 72000) end
+-- Heure reelle en secondes. Pas le temps de jeu : il s'arrete quand le cycle
+-- jour/nuit est coupe (doDaylightCycle false) et l'age des arbres ne
+-- montait plus. Regarder un arbre trop tot ne coute qu'un peu de carburant.
+local function maintenant() return math.floor(os.epoch("utc") / 1000) end
 
 -- ---------------------------------------------------------------------
 -- Radio (registre du central), facultative
@@ -196,6 +198,20 @@ local function bruler(cible)
   turtle.select(1)
 end
 
+-- Panne seche loin de la base : brule ce qui brule (buches coupees...),
+-- sauf les pousses et la terre.
+local function urgence()
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d and not estLaPousse(d.name) and not estTerre(d.name) then
+      turtle.select(s)
+      if turtle.refuel(1) then turtle.select(1); return true end
+    end
+  end
+  turtle.select(1)
+  return false
+end
+
 local function carburant()
   local f = turtle.getFuelLevel()
   if f == "unlimited" then return math.huge end
@@ -245,6 +261,7 @@ local function pas(sens, dx, dy, dz)
   for _ = 1, 40 do
     if carburant() == 0 then
       bruler(1)
+      if carburant() == 0 then urgence() end
       if carburant() == 0 then return false, "panne de carburant" end
     end
     etat.mouvement = { fuel = turtle.getFuelLevel(), x = nx, y = ny, z = nz }
@@ -626,20 +643,25 @@ end
 local function tournee(permis)
   local b = lireBois()
   b.arbres = b.arbres or {}
-  local coupes = 0
+  local coupes, vus = 0, 0
   for _, a in ipairs(ARBRES) do
     local s = b.arbres[a.cle] or {}
     local t = maintenant()
     local aVoir = not s.plante or (t - s.plante) >= POUSSE_MIN
     if s.echecs and s.echecs >= 3 and (t - (s.essai or 0)) < 24 * 3600 then aVoir = false end
-    -- inutile d'y aller : rien a planter, rien a couper
-    if aVoir and not s.plante and compter(estLaPousse) == 0 then aVoir = false end
+    -- sans pousse sur elle et sans trace de cet emplacement (arbre plante a la
+    -- main, fichier perdu) : elle ne le regarde qu'une fois toutes les 6 heures
+    if aVoir and not s.plante and compter(estLaPousse) == 0 then
+      if t - (s.vuLe or -1e9) < 6 * 3600 then aVoir = false else s.vuLe = t end
+    end
     if aVoir and s.plante and not permis then aVoir = false end
     if aVoir and s.plante and coupes >= COUPES_PAR_TOUR then aVoir = false end
     if aVoir then
+      vus = vus + 1
       local ok, err = versArbre(a)
       if not ok then return false, err end
       local vu, bloc = turtle.inspect()
+      s.devant = vu and bloc.name or "rien"
       if vu and estBuche(bloc.name) then
         if permis and coupes < COUPES_PAR_TOUR then
           local avant = compter(estBuche)
@@ -666,7 +688,7 @@ local function tournee(permis)
       ecrireBois(b)
     end
   end
-  return true, coupes
+  return true, coupes, vus
 end
 
 local function garer()
@@ -681,8 +703,18 @@ local function boucle()
     if buches == nil then journal("Depot : " .. tostring(err or "illisible")) end
     refaireLePlein()
     local permis = buches ~= nil and buches < LIMITE_BUCHES
-    local ok, res = tournee(permis)
-    if not ok then journal("Tournee interrompue : " .. tostring(res)) end
+    do
+      local b = lireBois()
+      b.depot, b.permis, b.vuLe = buches, permis, maintenant()
+      ecrireBois(b)
+    end
+    if not permis then
+      journal(buches and ("Depot : %d buches (plafond %d) : je ne coupe pas"):format(buches, LIMITE_BUCHES)
+        or "Depot illisible : je ne coupe pas")
+    end
+    local ok, res, vus = tournee(permis)
+    if not ok then journal("Tournee interrompue : " .. tostring(res))
+    else journal(("Tournee : %d emplacement(s) regarde(s), %d arbre(s) coupe(s)"):format(vus or 0, res or 0)) end
     if aDeposer() then
       deposer()
       refaireLePlein()
@@ -706,11 +738,17 @@ if args[1] == "etat" then
   local b = lireBois()
   local t = maintenant()
   print(("Bois : %d arbre(s) coupe(s), %d buche(s) rapportee(s)"):format(b.coupes or 0, b.buches or 0))
+  if b.vuLe then
+    print(("Depot vu il y a %d min : %s buche(s), plafond %d -> %s"):format(
+      math.floor((t - b.vuLe) / 60), tostring(b.depot), LIMITE_BUCHES,
+      b.permis and "je coupe" or "je ne coupe pas"))
+  end
   for _, a in ipairs(ARBRES) do
     local s = (b.arbres or {})[a.cle] or {}
     local txt = "rien"
     if s.plante then txt = ("plante il y a %d min"):format(math.floor((t - s.plante) / 60)) end
     if s.echecs and s.echecs > 0 then txt = txt .. (" (%d echec(s))"):format(s.echecs) end
+    if s.devant then txt = txt .. ", vu : " .. s.devant end
     print(("  %-8s %s"):format(a.cle, txt))
   end
   return
