@@ -186,6 +186,23 @@ do
   verifier((S.sortie[n + 1] or ""):find("Bois") ~= nil, "resume : " .. tostring(S.sortie[n + 1]))
 end
 
+print("7. un coffre occupe (1, 0, -1) : elle depose dedans, fait le plein, jette la terre en trop")
+do
+  local S = base()
+  local cote = S.coffre(1, 0, -1)
+  S.t.fuel = 0
+  S.ajouter("minecraft:dirt", 28)
+  S.fin = 12 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(compte(cote.inv, nom(BUCHE)) >= 20, "buches dans le coffre voisin : " .. compte(cote.inv, nom(BUCHE)))
+  verifier(compte(S.t.inv, nom("minecraft:dirt")) <= 8, "terre bornee a 8 : " .. compte(S.t.inv, nom("minecraft:dirt")))
+  verifier(compte(S.carbu.inv, nom("minecraft:charcoal")) < 64, "a pris du charbon au coffre du haut")
+  verifier(S.t.fuel > 0, "jamais en panne : " .. S.t.fuel)
+  verifier(S.bloc(1, 0, -1) and S.bloc(1, 0, -1).name == "minecraft:chest", "coffre voisin intact")
+  verifier(not S.casse, "aucun coffre casse")
+end
+
 print("6. redemarrages au hasard")
 math.randomseed(7)
 local total = 0
