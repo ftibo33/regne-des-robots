@@ -163,6 +163,8 @@ local CARBURANT_SABLE = 1000    -- carburant vise avant chaque sortie
 -- ---------------------------------------------------------------------
 local CENTRAL = true            -- false : ne fabrique pas l'ordinateur central
 local CENTRAL_MODEM = true      -- false : pas de modem sans fil sur le central
+local CENTRAL_ENDER = true      -- false : le central garde son modem normal (pas de
+                                -- modem Ender : 8 lingots d'or + 1 oeil de l'Ender)
 local PIERRE_VOULUE = 32        -- stone gardee au depot (cobblestone cuite) :
                                 -- ordinateurs, lecteurs, modems...
 local PUITS_MAX = 48            -- sans cobblestone, elle en mine dans un puits
@@ -236,8 +238,13 @@ end
 -- Etat envoye au central (au plus toutes les 30 s, sauf force).
 local function signaler(message, force)
   if not etat then return end
+  local mode = etat.mode or etat.type
+  -- galeries : le reseau (haut ou profond) s'affiche avec le mode au central
+  if etat.plan == "galeries" and etat.niveau then
+    mode = tostring(mode) .. " " .. (etat.reseau or "profond")
+  end
   radio.etat({ role = "pionniere", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
-    mode = etat.mode or etat.type, message = message }, force)
+    mode = mode, message = message }, force)
 end
 
 local function journal(...)
@@ -2154,6 +2161,111 @@ local function installerCentral()
 end
 
 -- ---------------------------------------------------------------------
+-- Modem Ender du central. Dans CC:Tweaked, un message passe a toute
+-- distance (meme dimension) des que l'EMETTEUR OU le RECEPTEUR est un modem
+-- Ender : un seul, sur le central, suffit pour entendre la pionniere au
+-- fond avec son modem normal (WirelessNetwork.tryTransmit : receiver.
+-- isInterdimensional()). Recette : 8 lingots d'or + 1 oeil de l'Ender
+-- (poudre de blaze + perle). Elle remplace le modem normal du central.
+-- Ce qui manque (or, oeil) n'arrete rien : le central parle deja avec le
+-- modem normal, l'Ender viendra plus tard.
+-- ---------------------------------------------------------------------
+K.MODEM_ENDER = "computercraft:wireless_modem_advanced"
+K.OR = "minecraft:gold_ingot"
+K.OEIL = "minecraft:ender_eye"
+K.OR_MODEM_ENDER = 8
+K.GRILLE_MODEM_ENDER = { [1] = K.OR, [2] = K.OR, [3] = K.OR,
+                             [5] = K.OR, [6] = K.OEIL, [7] = K.OR,
+                             [9] = K.OR, [10] = K.OR, [11] = K.OR }
+
+function K.modemEnder()
+  local c = lireCentral()
+  if not (CENTRAL_ENDER and c.ordi and c.modem) or c.ender then return end
+  if not atelierActif() then return end
+  orienter(2)
+  local function stock(nom)
+    return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+  end
+  local function manque(raison)
+    if raison ~= etat.raisonEnder then
+      etat.raisonEnder = raison
+      sauver()
+      journal("Modem Ender du central : " .. raison)
+    end
+  end
+  local aModem = stock(K.MODEM_ENDER) > 0
+  local perle
+  if not aModem then
+    if stock(K.OR) < K.OR_MODEM_ENDER then
+      return manque(("il me manque de l'or (%d / %d lingots)"):format(stock(K.OR), K.OR_MODEM_ENDER))
+    end
+    if stock(K.OEIL) == 0 then
+      perle = K.chercherPerle()
+      if stock(perle) == 0 then return manque("il me manque 1 perle de l'Ender pour l'oeil") end
+      if poudreUtilisable() + compterInventaire(estNom(K.POUDRE)) == 0 then
+        return manque("il me manque 1 poudre de blaze pour l'oeil")
+      end
+    end
+  end
+  -- tout est la : fabrication (oeil d'abord, puis modem), puis remplacement
+  if not aModem then
+    if perle then
+      if not (avoir(perle, 1) and avoir(K.POUDRE, 1)) then return manque("poudre ou perle introuvable au depot") end
+      local ok, err = fabriquer({ [1] = perle, [2] = K.POUDRE }, 1, "oeil de l'Ender")
+      if not ok then return manque(tostring(err)) end
+    end
+    if not (avoir(K.OR, K.OR_MODEM_ENDER) and avoir(K.OEIL, 1)) then
+      return manque("or ou oeil introuvable au depot")
+    end
+    local ok, err = fabriquer(K.GRILLE_MODEM_ENDER, 1, "modem Ender")
+    if not ok then return manque(tostring(err)) end
+  elseif not avoir(K.MODEM_ENDER, 1) then
+    return manque("je n'arrive pas a prendre le modem Ender au depot")
+  end
+  etat.raisonEnder = nil
+  sauver()
+
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok then ok, err = allerAxe("z", K.Z_ORDI) end
+  if ok then ok, err = allerAxe("x", -2) end
+  if ok then ok, err = allerAxe("y", 0) end
+  if ok then
+    orienter(1)
+    local vu, bloc = turtle.inspect()
+    if vu and bloc.name == K.MODEM_ENDER then
+      journal("Le modem du central est deja un modem Ender")
+    elseif vu and bloc.name ~= K.MODEM then
+      ok, err = false, "bloc inattendu a la place du modem : " .. bloc.name
+    else
+      -- le modem normal est repris (il reste sur elle) et remplace
+      if vu and not turtle.dig() then
+        ok, err = false, "impossible de reprendre le modem normal"
+      else
+        local slot = trouverItem(K.MODEM_ENDER)
+        if not slot then
+          ok, err = false, "plus de modem Ender sur moi"
+        else
+          turtle.select(slot)
+          local pose, raison = turtle.place()
+          turtle.select(1)
+          if not pose then ok, err = false, "pose du modem Ender refusee : " .. tostring(raison) end
+        end
+      end
+    end
+  end
+  if ok then
+    c.ender = true
+    ecrireCentral(c)
+    journal("Modem Ender pose sur le central : portee illimitee")
+  end
+  if not finSortie(ok, err) then return false end
+  if not ok then manque(tostring(err)) end
+  -- le modem normal repris (et l'oeil en trop) retournent au depot
+  deposer()
+end
+
+-- ---------------------------------------------------------------------
 -- Usine a tortues (brique 5) : `pionniere tortue [role]`
 --
 -- Fabrique une Mining Turtle (tortue + pioche en diamant) et la pose dans
@@ -2526,6 +2638,7 @@ local function passageBase()
     if ok then deposer() end    -- vitres en trop, etc.
   end
   K.usineBase()
+  K.modemEnder()
   -- sans modem equipe (central deja equipe du sien) : en prend un au depot
   if radioPermise and not radio.actif() then
     orienter(2)
@@ -2546,6 +2659,7 @@ local function voyageALaBase()
   local ok, err = K.retourBase()
   if not ok then return false, err end
   passageBase()
+  if etat.reprise ~= "puits" then K.choisirReseau() end
   local prochaine = math.min(etat.etape + 1, nbEtapes())
   local x, y, z
   if etat.reprise == "puits" then x, y, z = 0, etat.puitsY or 0, 1
@@ -2779,6 +2893,87 @@ function K.finBranche(i, j)
   return debut + 2 + 2 * etat.branche
 end
 
+-- ---------------------------------------------------------------------
+-- Deux reseaux de galeries : « profond » (fond du puits + 5, diamants,
+-- redstone, or) et « haut » (vers y = 24 : fer abondant, un peu de charbon,
+-- jamais de charbon sous y = 0). Les champs etat.niveau / tunnel / etape
+-- sont ceux du reseau actif ; l'autre est range dans etat.autre. Le choix
+-- se fait a la base (le depot est a portee), selon ce qui manque :
+--   fer pour les tortues pas encore fabriquees, ou charbon bas tant que la
+--   bucheronne n'existe pas -> haut ; sinon profond. Chaque reseau garde sa
+--   progression : on peut changer sans rien perdre. Pour du charbon seul
+--   (rare en haut), on alterne par tranches de ETAPES_ALTERNE etapes pour ne
+--   pas oublier le fond. Le niveau haut se deduit du niveau profond (le puits
+--   est deja creuse jusque-la) : pas de GPS.
+-- ---------------------------------------------------------------------
+K.ECART_HAUT = 81            -- niveau haut = niveau profond + 81 (y -57 -> 24)
+K.ETAPES_MIN = 150           -- etapes minimum dans un reseau avant d'en changer
+K.ETAPES_ALTERNE = 600       -- tranche d'alternance quand seul le charbon manque
+K.FER_PAR_TORTUE = 7         -- lingots de fer par tortue fabriquee
+K.CHARBON_BAS = 64           -- charbon (coffre, depot, inventaire) sous lequel
+                             -- on cherche du charbon tant que la bucheronne manque
+
+function K.reseauActif() return etat.reseau or "profond" end
+
+-- "haut" ou "profond", et la raison ("fer" ou "charbon") pour "haut".
+function K.reseauVoulu()
+  local u = lireUsine()
+  local restant = 0
+  for _, r in ipairs(K.ROLES_BASE) do
+    if not (u.roles and u.roles[r]) then restant = restant + 1 end
+  end
+  if restant == 0 then return "profond" end
+  local stock = contenuDepot()          -- depot + inventaire de la tortue
+  local function n(test)
+    local t = 0
+    for nom, k in pairs(stock) do if test(nom) then t = t + k end end
+    return t
+  end
+  local brut = estNom("minecraft:raw_iron")
+  orienter(1)
+  local cuire = compterDans("front", brut) or 0     -- coffre a cuire
+  local fer = n(estNom(K.FER)) + n(brut) + cuire
+  if fer < K.FER_PAR_TORTUE * restant then return "haut", "fer" end
+  if not (u.roles and u.roles.bucheronne) then
+    local charbon = n(estCombustible) + (compterDans("top", estCombustible) or 0)
+    if charbon < K.CHARBON_BAS then return "haut", "charbon" end
+  end
+  return "profond"
+end
+
+function K.changerReseau(nom, raison)
+  if nom == K.reseauActif() then return end
+  local actif = { niveau = etat.niveau, tunnel = etat.tunnel, etape = etat.etape }
+  local autre = etat.autre
+  if not autre then
+    if nom ~= "haut" then return end
+    autre = { niveau = math.min(etat.niveau + K.ECART_HAUT, -3),
+              tunnel = K.GALERIE_TUNNEL, etape = 0 }
+  end
+  etat.niveau, etat.tunnel, etat.etape = autre.niveau, autre.tunnel, autre.etape
+  etat.autre = actif
+  etat.reseau = nom
+  etat.pasReseau = 0
+  sauver()
+  journal(("Reseau %s (niveau y = %d, etape %d / %d) : %s"):format(
+    nom, etat.niveau, etat.etape, nbEtapes(), tostring(raison)))
+end
+
+-- A la base : change de reseau si le besoin l'exige.
+function K.choisirReseau()
+  if not (etat.plan == "galeries" and etat.infini and etat.niveau) then return end
+  local voulu, raison = K.reseauVoulu()
+  local actif = K.reseauActif()
+  local depuis = etat.pasReseau or 0
+  if actif == "haut" and voulu == "haut" and raison == "charbon"
+      and depuis >= K.ETAPES_ALTERNE then
+    voulu, raison = "profond", "alternance (charbon rare en haut)"
+  end
+  if voulu == actif or depuis < K.ETAPES_MIN then return end
+  if voulu == "haut" and raison == "charbon" and depuis < K.ETAPES_ALTERNE then return end
+  K.changerReseau(voulu, raison or "plus rien a chercher en haut")
+end
+
 -- Le puits : descend de case en case jusqu'a la roche-mere (ou jusqu'au
 -- niveau demande), puis fixe le niveau des galeries.
 -- Echec en galeries. Hors `pionniere base` : on rentre et le chantier
@@ -2859,13 +3054,14 @@ function K.minerGaleries()
       local x, y, z, genre, j = K.etapeGalerie(i)
       local pret = true
       if doitRentrer(x, y, z) then
+        local avant = K.reseauActif()
         local ok, err = voyageALaBase()
+        if K.reseauActif() ~= avant then pret = false end   -- autre reseau : on recalcule l'etape
         if not ok then
           if not etat.infini then
             print("Bloquee en rentrant : " .. tostring(err))
             return
           end
-          pret = false
           K.echec("Retour impossible (" .. tostring(err) .. ")")
         end
       end
@@ -2885,6 +3081,7 @@ function K.minerGaleries()
             K.flancs(genre == "tunnel" and { 1, 3 } or { 0, 2 })
           end
           etat.etape = i
+          etat.pasReseau = (etat.pasReseau or 0) + 1
           sauver()
           if i % 50 == 0 then
             journal(("Etape %d / %d, carburant %s"):format(i, nbEtapes(), tostring(turtle.getFuelLevel())))
