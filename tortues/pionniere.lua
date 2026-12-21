@@ -2476,7 +2476,8 @@ end
 -- passage a la base ; ce qui manque (fer, diamants...) se trouve en minant,
 -- on reessaie au passage suivant. Le berceau doit etre libre (la tortue
 -- precedente est partie), sinon fabriquerTortue refuse et on reessaie.
-K.ROLES_BASE = { "fermiere", "bucheronne" }
+-- Bucheronne d'abord : le charbon de bois renouvelable passe avant les perles.
+K.ROLES_BASE = { "bucheronne", "fermiere" }
 function K.usineBase()
   if not etat.base or not centralFini() or (etat.fours or 0) == 0 then return end
   local u = lireUsine()
@@ -3052,7 +3053,7 @@ end
 --      ordinateur central + modem (cobblestone minee si besoin) ;
 --   2. puis minage en galeries SANS FIN (tunnel prolonge quand le reseau est
 --      epuise). A chaque retour a la base (inventaire plein, carburant bas),
---      elle fabrique aussi les tortues : fermiere, puis bucheronne, des
+--      elle fabrique aussi les tortues : bucheronne (charbon renouvelable), puis fermiere, des
 --      que le depot a le fer et les diamants (K.usineBase).
 -- Tout est repris tel quel apres un redemarrage (etat sur disque, plus
 -- `usine` et `base_central` pour ce qui est deja fabrique). Ce qui manque

@@ -4,6 +4,18 @@ Ce document décrit, dans l'ordre, comment démarrer une partie du *Règne des r
 
 Les noms d'objets sont donnés en anglais, comme dans le jeu.
 
+## En bref : l'installation en 9 gestes
+
+1. Profil CurseForge 1.21.1 + NeoForge + les mods de la section 1.
+2. Nouveau monde **Default**, graine `Claude AI`, Paisible, commandes activées (section 2).
+3. Tape les 3 commandes de règles : `/difficulty peaceful`, `/gamerule doTraderSpawning false`, `/gamerule keepInventory true`. **Laisse le cycle jour/nuit actif.**
+4. Choisis le site (plaine près d'une rivière), note les coordonnées de la tortue, tape le `/forceload` et le `/spawnpoint` (sections 3 et 4).
+5. Pose les 3 coffres et le coffre carburant avec **192 charbons** (section 5).
+6. Donne-toi le kit avec les `/give` de la section 6 et mets-le dans la tortue (Chunky Mining Turtle).
+7. Nomme la tortue (`label set pionniere`) et installe les programmes avec `wget` (section 7).
+8. Tape `maj` pour être sûr d'avoir la dernière version.
+9. Tape **`pionniere base`** (section 8) et laisse faire : c'est la seule commande de production. Le fer et les diamants des futures tortues viennent du minage de la pionnière (galeries jusqu'à y ≈ -58, où les diamants abondent) ; rien à y mettre à la main.
+
 ---
 
 ## 1. Installer le jeu et les mods (CurseForge)
@@ -150,7 +162,7 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Bucket (seau vide) | 1 | Récolte la lave comme carburant |
 | Sand | 1 à 2 piles (64 à 128) | Verre pour les premiers ordinateurs |
 | Logs (bûches, n'importe quel bois) | 16 à 32 | Charbon de bois ; elle en garde 16 au dépôt pour les planches et coffres |
-| Redstone Dust | 5 | Ordinateur central et lecteur de disquette (3), ordinateurs de la fermière et de la bûcheronne (1 chacun) |
+| Redstone Dust | 5 | Ordinateur central et lecteur de disquette (3), ordinateurs de la bûcheronne et de la fermière (1 chacun) |
 | Floppy Disk | 1 | Transmettre les programmes au central et aux nouvelles tortues |
 | Wireless Modem | 1 | Le sien, pour parler au central. Il reste dans l'inventaire (voir Chunky Turtle plus bas) ; elle l'échange brièvement contre son contrôleur de chunks toutes les 5 minutes pour envoyer son état |
 | Ender Pearl | 16 (une pile) | Une perle par modem sans fil (8 pierres + 1 perle) : ordinateur central, pionnière, 4 hôtes GPS, les premières tortues, plus une réserve. Voir plus bas |
@@ -160,22 +172,22 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 
 Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pour les 4 fours).
 
-Pas de fer ni de diamants dans le kit : la première tortue fabriquée (7 lingots de fer, 3 diamants) attend que la carrière en trouve, les diamants sous y = 16. Pour tester l'usine plus tôt, mets-les dans le coffre de dépôt (`/give @s minecraft:iron_ingot 7`, `/give @s minecraft:diamond 3`).
+**Pas de fer ni de diamants dans le kit.** Chaque tortue fabriquée coûte 7 lingots de fer et 3 diamants (plus 1 redstone, déjà dans le kit). Ils viennent du **minage de la pionnière** : ses galeries descendent jusqu'à y ≈ -58, où fer et diamants sont courants ; elle cuit le minerai de fer dans ses fours et range le tout au dépôt. Les tortues sont fabriquées au fil des retours à la base, dès que le dépôt a de quoi (une à la fois, la bûcheronne d'abord, puis la fermière). Seul le charbon est rare au début : c'est pour cela que la bûcheronne passe en premier. Pour tester l'usine sans attendre, mets du fer et des diamants au coffre de dépôt (voir plus bas).
 
 ### Bûcheronne : charbon de bois en boucle fermée (PR 35)
 
-Une deuxième tortue, fabriquée comme la fermière, cultive 12 chênes **derrière la base** et rapporte des bûches au dépôt ; la pionnière les cuit en charbon de bois. Pour la fabriquer, mets au **coffre de dépôt** (ou, avec `pionniere base`, dans l'inventaire de la pionnière : elle les y dépose toute seule au premier passage) :
+La première tortue que fabrique `pionniere base` (avant la fermière : le charbon renouvelable est prioritaire) cultive 12 chênes **derrière la base** et rapporte des bûches au dépôt ; la pionnière les cuit en charbon de bois. Ce dont elle a besoin (avec `pionniere base`, les pousses et la terre du kit sont déposées au coffre de dépôt au premier passage ; le fer et les diamants viennent du minage, voir plus haut) :
 
 | Objet | Quantité | Pourquoi |
 |---|---|---|
 | Oak Sapling (pousse de chêne) | 16 | Données à la bûcheronne à sa naissance : elle plante 12 arbres, le reste sert de réserve (les feuilles en rendent ensuite) |
 | Dirt (terre) | 8 | Données aussi : elle s'en sert pour refaire le sol d'un emplacement en pierre, sable, eau ou trou |
-| Iron Ingot | 7 | La Mining Turtle (comme pour la fermière : chaque tortue en coûte 7) |
-| Diamond | 3 | La pioche (ou une Diamond Pickaxe déjà fabriquée) |
+| Iron Ingot | 7 | La Mining Turtle (chaque tortue en coûte 7) : **vient du minage** |
+| Diamond | 3 | La pioche : **vient du minage** |
 | Redstone Dust | 1 | L'ordinateur de la tortue (celui du kit en compte 1 par tortue) |
 | Logs (bûches) | 3 | Un coffre (2 bûches) et les bâtons de la pioche (1 bûche) : les 16 bûches du kit suffisent |
 
-`/give @s minecraft:oak_sapling 16`, `/give @s minecraft:dirt 8`, `/give @s minecraft:iron_ingot 7`, `/give @s minecraft:diamond 3`.
+Pousses et terre sont dans le kit (section suivante). Pour tester la bûcheronne tout de suite, sans attendre le minage, donne aussi `/give @s minecraft:iron_ingot 7` et `/give @s minecraft:diamond 3` (à mettre au coffre de dépôt).
 
 **Pas de hache** : une pioche casse le bois sans problème (la tortue ne regarde pas l'outil, et la vitesse ne compte pas), et son côté libre reste pour le modem.
 
@@ -209,11 +221,13 @@ Pour obtenir la **Chunky Mining Turtle**, pose la tortue et la pioche en diamant
 /give @s minecraft:bucket 1
 /give @s minecraft:sand 128
 /give @s minecraft:oak_log 32
-/give @s minecraft:redstone 4
+/give @s minecraft:redstone 5
 /give @s computercraft:disk 1
 /give @s computercraft:wireless_modem_normal 1
 /give @s minecraft:ender_pearl 16
 /give @s endertendril:ender_tendril_seed 4
+/give @s minecraft:oak_sapling 16
+/give @s minecraft:dirt 8
 ```
 
 Le second établi donné plus haut va aussi dans l'inventaire de la tortue. Si une commande répond « Unknown item », tape le début de l'identifiant (par exemple `/give @s endertendril:`) et appuie sur **Tab** : le jeu propose les noms exacts.
@@ -277,9 +291,9 @@ Toutes les commandes se tapent dans la tortue.
 
 | Commande | Ce qu'elle fait |
 |---|---|
+| **`pionniere base`** | **LA commande à taper après l'installation.** Elle fait tout seule, dans l'ordre : atelier (établi, 4 fours), récolte de sable, cobblestone minée au besoin, ordinateur central et modem, puis **minage en galeries sans fin** (fer, diamants, charbon). À chaque retour à la base (inventaire plein, carburant bas), elle fabrique aussi **la bûcheronne, puis la fermière** (une tortue par passage), dès que le dépôt a 7 lingots de fer, 3 diamants et 1 redstone pour la tortue (fer et diamants viennent de sa mine ; tu peux aussi les y mettre). Quand le réseau de galeries est épuisé, elle prolonge le tunnel. Reprise automatique après un redémarrage, étape par étape ; ce qui manque est attendu ou cherché, jamais un abandon |
 | `pionniere <largeur> <longueur> <profondeur>` | Nouveau chantier de carrière : `<largeur>` vers la droite, `<longueur>` devant, `<profondeur>` vers le bas (sa couche comprise). Exemple de test : `pionniere 5 5 9` |
 | `pionniere galeries [tunnel [branche [niveau]]]` | **Minage de production** : un puits devant la base jusqu'à la roche-mère, puis un tunnel principal (`tunnel` blocs, 60 par défaut) et des branches de `branche` blocs de chaque côté tous les 3 blocs (24 par défaut), au niveau « fond du puits + 5 » (au-dessus de la roche-mère mêlée). `niveau` (y relatif à la base, -3 ou moins) remplace ce choix. Elle ne remonte que si l'inventaire est plein ou le carburant bas, puis reprend où elle en était. Exemple de test : `pionniere galeries 12 6 -20` |
-| `pionniere base` | **La commande à taper après l'installation.** Elle fait tout seule, dans l'ordre : atelier (établi, 4 fours), récolte de sable, cobblestone minée au besoin, ordinateur central et modem, puis **minage en galeries sans fin**. À chaque retour à la base (inventaire plein, carburant bas), elle fabrique aussi la fermière puis la bûcheronne dès que le dépôt a 7 lingots de fer, 3 diamants et 1 redstone par tortue (ce qu'elle trouve en minant ; tu peux aussi les y mettre). Quand le réseau de galeries est épuisé, elle prolonge le tunnel. Reprise automatique après un redémarrage, étape par étape ; ce qui manque est attendu ou cherché, jamais un abandon |
 | `pionniere reprendre` | Reprend le chantier en cours (automatique au redémarrage grâce à `startup.lua`) |
 | `pionniere annuler` | Oublie le chantier en cours (elle ne rentre pas : ramène-la à la base si elle est ailleurs) |
 | `pionniere atelier` | Sans carrière : fabrique et pose les 4 fours, puis cuit (verre, charbon de bois, lingots) jusqu'à ce que tout soit cuit |
@@ -298,6 +312,8 @@ Toutes les commandes se tapent dans la tortue.
 
 Une fois le kit, les coffres et les programmes en place (sections 5 à 7), **tape `pionniere base`** et laisse faire. Rien d'autre à lancer : ni `central`, ni `tortue`, ni `galeries`. Garde le cycle jour/nuit actif (voir section 2) et passe le monde en 24/7 quand tu veux : un redémarrage reprend à la bonne étape.
 
+Ordre des tortues : la **bûcheronne** d'abord (charbon de bois renouvelable : le charbon est la ressource la plus rare), puis la **fermière** (perles pour les modems). Les deux attendent d'avoir 7 fer + 3 diamants chacune ; compte quelques heures de minage pour la première, plus pour la seconde.
+
 Ce qu'elle ne peut pas faire seule : un monde où manquent le sable, le bois ou l'eau près de la base (section 3), ou 192 charbons absents du coffre carburant. Si une étape bloque faute de ressource, elle l'écrit à l'écran (et sur le central) puis réessaie toutes les 10 minutes.
 
 ### Ordre à la main (pour tester une brique)
@@ -308,6 +324,7 @@ Ce qu'elle ne peut pas faire seule : un monde où manquent le sable, le bois ou 
 
 ## 9. Avant le 24/7
 
-- **Chunky Turtle** sur la pionnière (kit, section 6) et `/forceload` de la base (section 4) : sans eux, les tortues s'arrêtent quand leur chunk se décharge et reprennent quand tu reviens.
+- **Chunky Turtle** sur la pionnière (déjà dans le kit, section 6) et `/forceload` de la base (section 4) : sans eux, les tortues s'arrêtent quand leur chunk se décharge et reprennent quand tu reviens.
+- **Cycle jour/nuit actif** (`doDaylightCycle true`) : la minuterie de la fermière en dépend.
 - Choisir la machine qui fera tourner le serveur 24/7 (pas encore décidé).
 - Garde ce document à jour : graine, coordonnées de la base et liste des mods.
