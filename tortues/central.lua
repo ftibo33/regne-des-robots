@@ -26,7 +26,8 @@
 local PROTOCOLE = "regne"
 local NOM_HOTE = "central"
 local FICHIER_REGISTRE = "registre"
-local SILENCE_MAX = 300         -- secondes sans nouvelles = tortue muette
+local SILENCE_MAX = 900         -- secondes sans nouvelles = tortue muette (la pionniere
+                                -- Chunky ne parle que toutes les 5 min)
 local RAFRAICHIR = 5            -- secondes entre deux affichages
 
 local registre = {}

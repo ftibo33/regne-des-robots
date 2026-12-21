@@ -17,6 +17,12 @@
 local R = {}
 local PROTOCOLE = "regne"
 local INTERVALLE = 30          -- secondes entre deux etats (sauf force)
+-- Avec une Chunky Turtle (Advanced Peripherals) : pas de cote libre pour le
+-- modem (pioche + controleur de chunks). Le modem reste dans l'inventaire ;
+-- toutes les INTERVALLE_CHUNKY s, la tortue l'echange contre le controleur,
+-- envoie son etat, puis remet le controleur (le chunk reste charge le reste
+-- du temps). Le central tolere ces silences (SILENCE_MAX de central.lua).
+local INTERVALLE_CHUNKY = 300
 local MODEMS = {
   ["computercraft:wireless_modem_normal"] = true,
   ["computercraft:wireless_modem_advanced"] = true,
@@ -47,8 +53,84 @@ function R.ouvrir()
   return true
 end
 
--- La tortue porte-t-elle un modem sans fil (equipe) ?
-function R.actif() return modemSansFil() ~= nil end
+-- Controleur de chunks : equipe, ou dans l'inventaire.
+local function estChunk(it) return it and it.name and it.name:find("chunk", 1, true) ~= nil end
+local function estModem(it) return it and MODEMS[it.name] == true end
+local function estEtabli(it) return it and it.name == "minecraft:crafting_table" end
+
+local function slotDe(test)
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if test(d) then return s end
+  end
+end
+
+-- "left" ou "right" : le cote dont l'amelioration verifie test, sinon nil.
+local function coteDe(test)
+  local g = turtle.getEquippedLeft and turtle.getEquippedLeft()
+  local d = turtle.getEquippedRight and turtle.getEquippedRight()
+  if test(g) then return "left" end
+  if test(d) then return "right" end
+end
+
+local function equiperSur(cote, slot)
+  local avant = turtle.getSelectedSlot and turtle.getSelectedSlot() or 1
+  turtle.select(slot)
+  local ok = (cote == "left" and turtle.equipLeft or turtle.equipRight)()
+  turtle.select(avant)
+  return ok
+end
+
+-- Cote ou equiper un objet : un cote libre, sinon un cote dont
+-- l'amelioration est remplacable (test). Renvoie "left", "right" ou nil.
+local function coteLibre(remplacable)
+  local g = turtle.getEquippedLeft and turtle.getEquippedLeft()
+  local d = turtle.getEquippedRight and turtle.getEquippedRight()
+  if g == nil then return "left" end
+  if d == nil then return "right" end
+  if remplacable(g) then return "left" end
+  if remplacable(d) then return "right" end
+end
+
+-- Chunky Turtle (controleur equipe) ?
+function R.chunky() return turtle ~= nil and coteDe(estChunk) ~= nil end
+
+-- Remet le controleur de chunks s'il est dans l'inventaire (apres un
+-- echange ou la fabrication avec l'etabli) : a la place du modem ou de
+-- l'etabli. Renvoie true s'il est equipe (ou s'il n'y en a pas a remettre).
+function R.restaurer()
+  if not turtle then return false end
+  local slot = slotDe(estChunk)
+  if not slot then return true end
+  local cote = coteLibre(function(it) return estModem(it) or estEtabli(it) end)
+  if not cote then return false end
+  return equiperSur(cote, slot)
+end
+
+-- La tortue peut-elle parler au central : modem equipe, ou modem porte
+-- avec un controleur de chunks (echange periodique) ?
+function R.actif()
+  if modemSansFil() ~= nil then return true end
+  return turtle ~= nil and (coteDe(estChunk) ~= nil or slotDe(estChunk) ~= nil)
+    and slotDe(estModem) ~= nil
+end
+
+-- Echange le controleur contre le modem, appelle f() (envoi), puis
+-- remet le controleur. Renvoie le resultat de f, ou false.
+local function avecModem(f)
+  local cote = coteDe(estChunk)
+  local slot = slotDe(estModem)
+  if not (cote and slot) then return false end
+  if not equiperSur(cote, slot) then return false end
+  local res = false
+  for _ = 1, 10 do
+    if R.ouvrir() then res = f(); break end
+    sleep(0.1)
+  end
+  R.restaurer()
+  ouvert = nil
+  return res
+end
 
 -- Equipe un modem sans fil porte dans l'inventaire : sur un cote libre,
 -- sinon a la place de l'etabli (l'etabli retourne dans l'inventaire ; un
@@ -56,6 +138,8 @@ function R.actif() return modemSansFil() ~= nil end
 -- La pioche n'est jamais enlevee. Renvoie true si un modem est equipe.
 function R.equiper()
   if not turtle then return false end
+  R.restaurer()                 -- le controleur de chunks passe avant tout
+  if R.chunky() then return slotDe(estModem) ~= nil end
   if modemSansFil() then return R.ouvrir() end
   local slot
   for s = 1, 16 do
@@ -88,13 +172,19 @@ end
 -- info : role, x, y, z, dir, mode, message... (tout est facultatif).
 function R.etat(info, force)
   local t = os.clock()
-  if not force and dernier and t - dernier < INTERVALLE then return false end
+  local chunky = turtle ~= nil and not modemSansFil() and R.chunky()
+  local seuil = chunky and INTERVALLE_CHUNKY or INTERVALLE
+  if not force and dernier and t - dernier < seuil then return false end
+  local function envoyer()
+    dernier = t
+    local msg = { type = "etat", label = os.getComputerLabel and os.getComputerLabel() or nil }
+    if turtle then msg.carburant = turtle.getFuelLevel() end
+    for k, v in pairs(info or {}) do msg[k] = v end
+    return (pcall(rednet.broadcast, msg, PROTOCOLE))
+  end
+  if chunky then return avecModem(envoyer) end
   if not R.ouvrir() then return false end
-  dernier = t
-  local msg = { type = "etat", label = os.getComputerLabel and os.getComputerLabel() or nil }
-  if turtle then msg.carburant = turtle.getFuelLevel() end
-  for k, v in pairs(info or {}) do msg[k] = v end
-  return (pcall(rednet.broadcast, msg, PROTOCOLE))
+  return envoyer()
 end
 
 return R

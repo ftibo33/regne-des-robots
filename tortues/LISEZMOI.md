@@ -90,6 +90,24 @@ Au lieu d'une carrière qu'on repasse en boucle depuis la surface : un **puits**
 
 Elle ne revient à la base que si l'inventaire est plein ou le carburant bas, fait son passage habituel (dépôt, fours, sable...) puis retourne à l'étape où elle en était (état sur disque, reprise après redémarrage comme avant). Elle ne circule que par des cases déjà creusées (puits, tunnel, branche) et ne touche jamais à la surface. Une branche bloquée (roche-mère, obstacle) est abandonnée, les autres continuent. `niveau` (y relatif à la base, -3 ou moins) fixe le niveau à la main : `pionniere galeries 12 6 -20` pour un test rapide. Test : `lua tests/test_galeries.lua`.
 
+### Tout d'une commande : `pionniere base`
+
+```
+pionniere base
+```
+
+À taper une seule fois, sur une base neuve (kit, coffres de dépôt, carburant et à cuire en place). Enchaînement, repris tel quel après un redémarrage (état sur disque, plus les fichiers `usine` et `base_central` pour ce qui est déjà fabriqué) :
+
+1. Passages à la base répétés jusqu'à l'ordinateur central posé avec son modem : atelier (établi, 4 fours), sable, verre. Sans four ni cobblestone, elle mine d'abord de quoi faire les fours (puits devant la base), puis la stone du central.
+2. Puis galeries **sans fin** (puits, tunnel de 60, branches de 24). Quand `etat.etape` atteint la fin du réseau, le tunnel principal est prolongé de 60 blocs (les branches suivent, toujours en z > 0, loin des zones de la fermière et de la bûcheronne). Un échec (carburant, obstacle sur le tunnel) la fait rentrer, passer à la base, attendre 10 minutes et réessayer, sans effacer l'état.
+3. À chaque passage à la base, après le central : fermière, puis bûcheronne (`K.usineBase`, une tortue par passage, rôle noté dans `usine`). Il faut au dépôt 7 fer, 3 diamants et 1 redstone par tortue (la mine les apporte) ; la dotation du rôle (graines, pousses, terre) vient du dépôt, où le kit l'a déposée. Tant que le berceau est occupé ou qu'il manque quelque chose, le message est écrit une fois et on réessaie au passage suivant.
+
+Test : `lua tests/test_base.lua`. À prévoir plus tard : une tortue d'atelier dédiée (le code de passage à la base, `passageBase`, reste séparé du minage), et un minage qui change de direction ou de niveau pour limiter la distance au retour.
+
+### Chunky Turtle (pionnière)
+
+Avec un contrôleur de chunks (Advanced Peripherals) équipé à côté de la pioche, aucun côté n'est libre. `radio.lua` gère alors le modem : il reste dans l'inventaire (gardé par `GARDER`), et toutes les 5 minutes (`INTERVALLE_CHUNKY`) la tortue l'échange contre le contrôleur, envoie son état, puis remet le contrôleur (`R.restaurer`). Pour fabriquer, l'établi prend la place du contrôleur, qui revient ensuite (`remettreModem`). Le central considère une tortue muette après 15 minutes (`SILENCE_MAX`). Sans contrôleur, comportement inchangé. La base est chargée par `/forceload` (docs/installation.md, section 4). Test : `lua tests/test_radio.lua` (cas 7).
+
 ## 4. Ce qu'il faut tester
 
 1. **Minage et tri** : elle creuse 3 couches à la fois, jette terre, gravier, pierre, andésite, etc. et **tout ce qui vient de Mekanism**, garde une pile de cobblestone sur elle, dépose le reste (charbon, fer, sable, diamants…).
