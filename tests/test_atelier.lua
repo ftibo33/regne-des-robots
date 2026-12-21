@@ -281,23 +281,7 @@ do
   verifier(not S.casse, "aucun coffre, four ou poubelle casse")
 end
 
-print("13. cuivre trouve en carriere : jete, ni cuit ni depose")
-do
-  local function cuivre(x, y, z)
-    if y <= -3 and y >= -6 and x >= 1 and x <= 3 and z >= 2 and z <= 3 then
-      return { name = "minecraft:copper_ore" }
-    end
-    return prairie(x, y, z)
-  end
-  local S = base({ kit = KIT, monde = cuivre, charbon = 64 })
-  S.reglages = { RAYON_SABLE = 4 }
-  local ok, err = sim.lancer(S, PROG, "5", "5", "9")
-  verifier(ok, "carriere terminee " .. tostring(err))
-  verifier(tout(S, "minecraft:raw_copper") == 0 and tout(S, "minecraft:copper_ingot") == 0,
-    ("pas de cuivre garde (brut %d, lingots %d)"):format(tout(S, "minecraft:raw_copper"), tout(S, "minecraft:copper_ingot")))
-end
-
-print("14. paquets de 8 : 6 minerais coutent 1 seul charbon de plus")
+print("12b. paquets de 8 : 6 minerais coutent 1 seul charbon de plus")
 do
   local function brule(minerais)
     local S = base({ kit = KIT, monde = prairie, charbon = 64 })
@@ -315,7 +299,7 @@ do
   verifier(avec - sans == 1, ("1 charbon de plus pour 6 minerais (%d -> %d)"):format(sans, avec))
 end
 
-print("15. buches de la bucheronne au depot : cuites en charbon de bois, 16 gardees")
+print("12c. buches de la bucheronne au depot : cuites en charbon de bois, 16 gardees")
 do
   local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
     monde = prairie, charbon = 64 })
@@ -329,7 +313,7 @@ do
   verifier(not S.casse, "aucun coffre, four ou poubelle casse")
 end
 
-print("16. assez de charbon (CHARBON_VOULU) : les buches restent au depot")
+print("12d. assez de charbon (CHARBON_VOULU) : les buches restent au depot")
 do
   local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
     monde = prairie, charbon = 64 })
@@ -343,7 +327,7 @@ do
   verifier(compte(S.depot.inv, "minecraft:oak_log") == 100, "les 100 buches n'ont pas bouge (" .. compte(S.depot.inv, "minecraft:oak_log") .. ")")
 end
 
-print("17. pionniere atelier veille : elle reste et cuit les buches apportees plus tard")
+print("12e. pionniere atelier veille : elle reste et cuit les buches apportees plus tard")
 do
   local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
     monde = prairie, charbon = 64 })
@@ -360,6 +344,22 @@ do
   verifier(not ok and err == "FIN_TEST", "tourne encore apres 5000 s : " .. tostring(err))
   verifier(tout(S, "minecraft:charcoal") == 24, "24 charbons de bois produits (" .. tout(S, "minecraft:charcoal") .. ")")
   verifier(not S.casse, "aucun coffre, four ou poubelle casse")
+end
+
+print("13. cuivre trouve en carriere : jete, ni cuit ni depose")
+do
+  local function cuivre(x, y, z)
+    if y <= -3 and y >= -6 and x >= 1 and x <= 3 and z >= 2 and z <= 3 then
+      return { name = "minecraft:copper_ore" }
+    end
+    return prairie(x, y, z)
+  end
+  local S = base({ kit = KIT, monde = cuivre, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  local ok, err = sim.lancer(S, PROG, "5", "5", "9")
+  verifier(ok, "carriere terminee " .. tostring(err))
+  verifier(tout(S, "minecraft:raw_copper") == 0 and tout(S, "minecraft:copper_ingot") == 0,
+    ("pas de cuivre garde (brut %d, lingots %d)"):format(tout(S, "minecraft:raw_copper"), tout(S, "minecraft:copper_ingot")))
 end
 
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
