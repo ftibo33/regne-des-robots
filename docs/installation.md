@@ -252,6 +252,8 @@ Toutes les commandes se tapent dans la tortue.
 | `pionniere sable oublier` | Pareil, mais revisite aussi les colonnes déjà notées sans sable |
 | `pionniere central` | Fabrique et pose l'ordinateur central, son lecteur et son modem |
 | `pionniere tortue` | Fabrique une Mining Turtle (rôle `fermiere`) et la pose derrière le lecteur ; il faut 7 lingots de fer et 3 diamants au dépôt |
+| `pionniere tortue bucheronne` | Pareil avec le rôle `bucheronne` (ferme de chênes derrière la base, charbon de bois) ; met 8 à 16 pousses de chêne au dépôt avant |
+| `pionniere atelier veille` | Reste à la base et repasse toutes les 10 min : cuit les bûches de la bûcheronne, récolte du sable si besoin |
 | `maj` | Met les programmes à jour depuis GitHub |
 | `maj disquette` | Prépare une disquette d'installation pour une tortue neuve (lecteur de disquette à côté) |
 

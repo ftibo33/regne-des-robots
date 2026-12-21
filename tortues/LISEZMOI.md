@@ -308,6 +308,36 @@ Elle reprend seule après un redémarrage ou un déchargement de chunk (fichiers
 4. À vérifier : le puits derrière la base en x = 1, la salle à y = -14 (allée et colonnes), 4 graines plantées sous le plafond, puis la fermière garée au pied du puits ; aucun coffre ni bloc de la base cassé.
 5. Plus tard (quelques heures de jeu chargé) : `fermiere etat`, puis les perles au coffre de dépôt après une récolte.
 
+## 11. Bûcheronne : charbon de bois en boucle fermée
+
+But : ne jamais manquer de charbon. Une tortue dédiée cultive des chênes ; la pionnière cuit leurs bûches en charbon de bois (1 charbon cuit 8 bûches, donc la boucle est très rentable).
+
+**Fabrication** : donne **8 à 16 pousses de chêne** (`minecraft:oak_sapling`) au coffre de dépôt, puis `pionniere tortue bucheronne` (même usine que la fermière : 7 fer, 3 diamants ; la dotation de pousses est prise au dépôt). Les autres pousses restent au dépôt.
+
+**Le bois** est en surface, derrière la base : 12 arbres (4 par rang, 3 rangs), un tous les 4 blocs, en x = 4, 8, 12, 16 et z = -10, -14, -18. Elle ne marche que dans la voie x = 1 et dans les couloirs (z = rang + 1). Réglages en tête de `bucheronne.lua` (`COLONNES`, `RANGS`, `ECART`, `X0`, `Z0`).
+
+1. Toutes les heures (`ATTENTE`), elle passe au dépôt : elle y laisse ses bûches (et ses pousses au-delà de 16) et compte les bûches qu'il contient.
+2. Elle regarde les arbres plantés depuis plus de 30 min de jeu. Une bûche devant elle = arbre adulte : elle coupe le tronc, balaie les feuilles du sommet (elles donnent des pousses, directement dans son inventaire), revient au couloir et replante.
+3. Elle coupe au plus 4 arbres par tournée, et **plus du tout** quand le dépôt a 192 bûches : les arbres adultes restent debout, c'est une réserve gratuite.
+4. Sous 400 de carburant, elle fait le plein au coffre du haut, comme la fermière.
+
+**Côté pionnière** : à chaque passage à la base, elle reprend les bûches du dépôt au-delà de 16 et les met au coffre à cuire, tant que le coffre du haut a moins de 512 charbons (`CHARBON_VOULU`). Pour que ça tourne sans toi : `pionniere atelier veille` la garde à la base, elle repasse toutes les 10 min. Le charbon de bois cuit retourne au coffre du haut.
+
+**Fours** : elle remplit désormais les fours par paquets de 8 (1 charbon cuit 8 items) : 6 minerais vont dans un seul four au lieu d'être étalés sur 3 (2 charbons gaspillés).
+
+**Commandes** : `bucheronne` relance, `bucheronne etat` résume les arbres.
+
+**Chunks** : les arbres ne poussent que si leur chunk est chargé (comme la fermière) : en 24/7, prévoir le chargement de chunks de la base.
+
+**À confirmer en jeu** : la durée de pousse, le nombre de pousses rendues par les feuilles (si le stock baisse, on balaie plus de feuilles), le terrain derrière la base (une colline est creusée, l'eau empêche de planter).
+
+### Tester la bûcheronne en jeu
+
+1. Fusionne la PR. Dans la pionnière : `maj`. Mets 8 à 16 pousses de chêne au coffre de dépôt, puis `pionniere tortue bucheronne`.
+2. La tortue neuve s'installe seule (« Nouvelle tortue : bucheronne-<numéro> ») et plante ses premières pousses.
+3. Accélère avec `/time set` ou attends ; `bucheronne etat` montre l'âge de chaque pousse. Un arbre adulte est coupé à la tournée suivante (Ctrl+T puis `bucheronne` pour en forcer une).
+4. Les bûches arrivent au dépôt ; `pionniere atelier veille` les cuit : le coffre du haut se remplit de charbon de bois.
+
 ## Réglages
 
 En haut de `pionniere.lua` : listes `JETER` (items jetés), `JETER_MODS` (mods entiers jetés, `mekanism` pour l'instant), `GARDER` (ce qu'elle garde sur elle), `JETER_EN_CHANTIER` (`false` par défaut : avec une poubelle, elle garde ses déchets jusqu'au retour ; `true` : elle les jette au sol en chantier, pour moins d'allers-retours), `CIBLE_CARBURANT`, `MARGE_CARBURANT`.

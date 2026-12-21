@@ -43,6 +43,7 @@ tortues/
   central.lua     ordinateur central : écran de la base et registre des tortues
   radio.lua       liaison des tortues avec le central (état envoyé par rednet)
   fermiere.lua    tortue fermière : culture des perles d'Ender Tendril sous la base
+  bucheronne.lua  tortue bûcheronne : ferme de chênes, bûches pour le charbon de bois
   LISEZMOI.md     kit de départ, installation, test et limites connues de la pionnière
 tests/
   simulateur.lua  imitation de tortue CC:Tweaked pour tester hors du jeu
@@ -53,6 +54,7 @@ tests/
   test_limites.lua  limites du compilateur de CC:Tweaked (200 locales) : lua tests/test_limites.lua
   test_usine.lua  tests de l'usine à tortues : lua tests/test_usine.lua
   test_fermiere.lua  tests de la fermière : lua tests/test_fermiere.lua
+  test_bucheronne.lua  tests de la bûcheronne : lua tests/test_bucheronne.lua
 docs/
   ebauche.md      document préliminaire du projet
   installation.md procédure d'installation d'une nouvelle partie

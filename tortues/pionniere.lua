@@ -1046,12 +1046,13 @@ local function construireAtelier()
 end
 
 -- Pose dans le four du dessous ce qui se cuit, en suivant ce qu'il cuit deja.
--- `part` : au plus ce nombre par four, pour repartir le travail.
+-- `part` : au plus ce nombre dans ce four. Renvoie le nombre pose.
 local function remplirFour(part)
   local ok, contenu = pcall(peripheral.call, "bottom", "list")
   local entree = ok and type(contenu) == "table" and contenu[1] or nil
   local place = math.min(64 - (entree and entree.count or 0), part)
   local nom = entree and entree.name
+  local total = 0
   for slot = 1, 16 do
     if place <= 0 then break end
     local d = turtle.getItemDetail(slot)
@@ -1060,10 +1061,11 @@ local function remplirFour(part)
       local avant = d.count
       turtle.dropDown(math.min(place, avant))
       local pose = avant - turtle.getItemCount(slot)
-      if pose > 0 then place = place - pose; nom = d.name end
+      if pose > 0 then place = place - pose; nom = d.name; total = total + pose end
     end
   end
   turtle.select(1)
+  return total
 end
 
 -- Sous le four : recupere les produits, complete le combustible.
@@ -1168,8 +1170,13 @@ local function tournee()
     turtle.select(1)
   end
 
+  -- si un arret survient apres le remplissage, la reprise doit servir les
+  -- fours (sinon leur contenu y resterait)
+  etat.cuisson = true
+  sauver()
   sortieAtelier()
   local encore, sansCombustible = false, false
+  local restant = aCuire
   local ok, err = allerAtelier(1)
   if ok then
     for i = 1, n do                     -- au-dessus : entrees
@@ -1181,7 +1188,11 @@ local function tournee()
         etat.fours = i - 1; n = i - 1
         break
       end
-      remplirFour(math.ceil(aCuire / n))
+      -- par paquets de 8 (1 charbon cuit 8 items) : 6 minerais vont dans
+      -- un seul four, pas 2 dans chacun de 3 fours (2 charbons gaspilles)
+      if restant > 0 then
+        restant = restant - remplirFour(math.min(restant, math.ceil(aCuire / n / 8) * 8))
+      end
       pierre = cuirePierre(pierre, reserve)
     end
   end
@@ -1696,6 +1707,39 @@ local function prendreDuDepot(nom, n)
   return pris
 end
 
+-- Buches du depot au-dela de BUCHES_A_GARDER (apportees par la bucheronne) :
+-- reprises pour la cuisson, tant que le coffre du haut a moins de
+-- CHARBON_VOULU charbons (1 buche = 1 charbon de bois). Au-dela, elles
+-- restent au depot : c'est une reserve qui ne coute rien.
+local CHARBON_VOULU = 512
+local CASES_LIBRES_BUCHES = 4
+local function buchesDuDepot()
+  if not (CUIRE_BUCHES and atelierActif()) then return end
+  local charbon = compterDans("top", estCombustible)
+  if charbon == nil then return end
+  local voulu = CHARBON_VOULU - charbon - compterInventaire(estBuche)
+  if voulu <= 0 then return end
+  orienter(2)
+  local ok, contenu = pcall(peripheral.call, "front", "list")
+  if not ok or type(contenu) ~= "table" then return end
+  local compte = {}
+  for _, it in pairs(contenu) do
+    if estBuche(it.name) then compte[it.name] = (compte[it.name] or 0) + it.count end
+  end
+  local total, reste = 0, 0
+  for _, n in pairs(compte) do reste = reste + n end
+  reste = reste - BUCHES_A_GARDER           -- le depot en garde toujours
+  for nom, n in pairs(compte) do
+    local a = math.min(n, reste, voulu - total)
+    while a > 0 and slotsLibres() > CASES_LIBRES_BUCHES do
+      local pris = prendreDuDepot(nom, math.min(a, 64))
+      if pris == 0 then break end
+      a, reste, total = a - pris, reste - pris, total + pris
+    end
+  end
+  if total > 0 then journal(("%d buche(s) reprise(s) au depot pour le charbon de bois"):format(total)) end
+end
+
 -- Minerais bruts poses au depot (par une autre tortue, ou a la main) :
 -- la tortue les reprend pour que deposer() les mette au coffre a cuire.
 -- Elle garde MINERAI_CASES_LIBRES cases libres pour la suite.
@@ -2060,10 +2104,12 @@ end
 -- au depot sont utilises tels quels.
 -- ---------------------------------------------------------------------
 K.ROLE_TORTUE = "fermiere"     -- role par defaut des tortues fabriquees
+K.VEILLE_ATTENTE = 600         -- s entre deux passages de `pionniere atelier veille`
 K.CHARBON_TORTUE = 16          -- charbons donnes a la tortue neuve
 -- Dotation par role : items du depot donnes a la tortue neuve (motif du nom)
 K.DOTATION = {
   fermiere = { "tendril_seed" },   -- graines d'Ender Tendril, toutes
+  bucheronne = { "minecraft:oak_sapling" },   -- pousses de chene, toutes
 }
 K.Z_BERCEAU = -4
 K.TORTUE = "computercraft:turtle_normal"
@@ -2356,6 +2402,7 @@ end
 local function passageBase()
   calibrer()
   minerauxDuDepot()
+  buchesDuDepot()
   deposer()
   -- fours d'abord (ils cuisent pendant qu'elle est partie), sable ensuite
   if not atelierActif() then recolterSable() return end
@@ -2575,6 +2622,12 @@ local function bouclerAtelier()
     sauver()
   end
   attendreCuisson()
+  -- veille : elle reste a la base et repasse toutes les VEILLE_ATTENTE s
+  -- (buches de la bucheronne a cuire, sable a recolter, etc.)
+  while etat.veille do
+    sleep(K.VEILLE_ATTENTE)
+    attendreCuisson()
+  end
   orienter(0)
   fs.delete(FICHIER_ETAT)
 end
@@ -2706,7 +2759,8 @@ if args[1] == "atelier" then
     print("chaque retour a la base. Sinon 'pionniere annuler'.")
     return
   end
-  etat = { x = 0, y = 0, z = 0, dir = 0, type = "atelier", mode = "base" }
+  etat = { x = 0, y = 0, z = 0, dir = 0, type = "atelier", mode = "base",
+    veille = args[2] == "veille" or nil }
   calibrer()
   sauver()
   installerStartup()
@@ -2803,7 +2857,7 @@ end
 local largeur, longueur, profondeur = tonumber(args[1]), tonumber(args[2]), tonumber(args[3])
 if not (largeur and longueur and profondeur) or largeur < 1 or longueur < 1 or profondeur < 1 then
   print("Usage : pionniere <largeur> <longueur> <profondeur>")
-  print("        pionniere reprendre | annuler | atelier | sable | central")
+  print("        pionniere reprendre | annuler | atelier [veille] | sable | central")
   print("        pionniere tortue [role]")
   return
 end

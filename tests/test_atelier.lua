@@ -297,5 +297,70 @@ do
     ("pas de cuivre garde (brut %d, lingots %d)"):format(tout(S, "minecraft:raw_copper"), tout(S, "minecraft:copper_ingot")))
 end
 
+print("14. paquets de 8 : 6 minerais coutent 1 seul charbon de plus")
+do
+  local function brule(minerais)
+    local S = base({ kit = KIT, monde = prairie, charbon = 64 })
+    S.reglages = { RAYON_SABLE = 4 }
+    if minerais > 0 then S.depot.inv[2] = { name = "minecraft:raw_iron", count = minerais } end
+    local avant = tout(S, "minecraft:coal")
+    local ok, err = sim.lancer(S, PROG, "atelier")
+    verifier(ok, "atelier termine " .. tostring(err))
+    if minerais > 0 then
+      verifier(compte(S.depot.inv, "minecraft:iron_ingot") == minerais, minerais .. " lingots de fer au depot")
+    end
+    return avant - tout(S, "minecraft:coal") + tout(S, "minecraft:charcoal") * 0
+  end
+  local sans, avec = brule(0), brule(6)
+  verifier(avec - sans == 1, ("1 charbon de plus pour 6 minerais (%d -> %d)"):format(sans, avec))
+end
+
+print("15. buches de la bucheronne au depot : cuites en charbon de bois, 16 gardees")
+do
+  local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
+    monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  S.depot.inv[1] = { name = "minecraft:oak_log", count = 64 }
+  S.depot.inv[2] = { name = "minecraft:oak_log", count = 36 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "atelier termine " .. tostring(err))
+  verifier(compte(S.depot.inv, "minecraft:oak_log") == 16, "16 buches gardees au depot (" .. compte(S.depot.inv, "minecraft:oak_log") .. ")")
+  verifier(tout(S, "minecraft:charcoal") == 84, "84 charbons de bois produits (" .. tout(S, "minecraft:charcoal") .. ")")
+  verifier(not S.casse, "aucun coffre, four ou poubelle casse")
+end
+
+print("16. assez de charbon (CHARBON_VOULU) : les buches restent au depot")
+do
+  local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
+    monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  S.carbu.inv[2] = { name = "minecraft:charcoal", count = 64 }
+  for i = 3, 10 do S.carbu.inv[i] = { name = "minecraft:charcoal", count = 64 } end
+  S.depot.inv[1] = { name = "minecraft:oak_log", count = 64 }
+  S.depot.inv[2] = { name = "minecraft:oak_log", count = 36 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "atelier termine " .. tostring(err))
+  verifier(compte(S.depot.inv, "minecraft:oak_log") == 100, "les 100 buches n'ont pas bouge (" .. compte(S.depot.inv, "minecraft:oak_log") .. ")")
+end
+
+print("17. pionniere atelier veille : elle reste et cuit les buches apportees plus tard")
+do
+  local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
+    monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  local depose = false
+  S.surTemps = function()
+    if S.temps > 2000 and not depose then
+      depose = true
+      S.depot.inv[1] = { name = "minecraft:oak_log", count = 40 }
+    end
+    if S.temps > 5000 then error("FIN_TEST", 0) end
+  end
+  local ok, err = sim.lancer(S, PROG, "atelier", "veille")
+  verifier(not ok and err == "FIN_TEST", "tourne encore apres 5000 s : " .. tostring(err))
+  verifier(tout(S, "minecraft:charcoal") == 24, "24 charbons de bois produits (" .. tout(S, "minecraft:charcoal") .. ")")
+  verifier(not S.casse, "aucun coffre, four ou poubelle casse")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)

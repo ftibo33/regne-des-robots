@@ -646,7 +646,7 @@ function M.lancer(S, fichier, ...)
     end,
     shell = { run = function() end },
     os = setmetatable({ clock = function() return S.temps end,
-      epoch = function() return math.floor(S.temps * 1000) end,
+      epoch = function(m) return math.floor(S.temps * (m == "ingame" and 72000 or 1000)) end,
       getComputerID = function() return S.id or 1 end,
       getComputerLabel = function() return S.etiquette end }, { __index = os }),
   }, { __index = _G })
