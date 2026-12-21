@@ -109,6 +109,7 @@ local ATTENTE_ATELIER = 30      -- secondes entre deux passages (pionniere ateli
 local CUIRE = {
   ["minecraft:raw_iron"] = true, ["minecraft:raw_gold"] = true,
   ["minecraft:sand"] = true, ["minecraft:red_sand"] = true,
+  ["minecraft:redstone_block"] = true,   -- -> poudre de blaze (mod Enriching Blaze Powder)
 }
 -- Plafond de sable stocke (coffre de depot + coffre a cuire). Au-dela,
 -- le sable trouve va a la poubelle : une base sur une plage en trouve
@@ -1730,6 +1731,51 @@ local function avoir(nom, n)
   return compterInventaire(estNom(nom)) >= n
 end
 
+-- Poudre de blaze (mod Enriching Blaze Powder : un bloc de redstone cuit
+-- donne 1 poudre). La redstone du depot au-dela de RESERVE_REDSTONE est
+-- mise en blocs a l'etabli (9 -> 1) ; les blocs vont aux fours comme le
+-- reste (CUIRE) et la poudre revient au depot. On vise LIMITE_POUDRE
+-- poudres (poudre + blocs en route comptes). RESERVE_POUDRE : une pile de
+-- poudre que les autres fabrications (yeux de l'Ender...) ne doivent pas
+-- entamer ; elle sert a poudreUtilisable().
+K.BLOC_REDSTONE = "minecraft:redstone_block"
+K.POUDRE = "minecraft:blaze_powder"
+K.RESERVE_REDSTONE = 64
+K.RESERVE_POUDRE = 64
+K.LIMITE_POUDRE = 128
+K.GRILLE_BLOC = { 1, 2, 3, 5, 6, 7, 9, 10, 11 }
+
+-- Poudre du depot que d'autres fabrications peuvent prendre.
+local function poudreUtilisable()
+  orienter(2)
+  local n = compterDans("front", estNom(K.POUDRE))
+  return n and math.max(0, n - K.RESERVE_POUDRE) or 0
+end
+
+local function poudreDeBlaze()
+  if not atelierActif() or etat.cuisson then return end
+  for _ = 1, 4 do
+    if slotsLibres() < 3 then return end
+    orienter(2)
+    local redstone = compterDans("front", estNom(K.REDSTONE))
+    if redstone == nil then return end
+    local enRoute = (compterDans("front", estNom(K.POUDRE)) or 0)
+      + (compterDans("front", estNom(K.BLOC_REDSTONE)) or 0)
+      + compterInventaire(estNom(K.POUDRE)) + compterInventaire(estNom(K.BLOC_REDSTONE))
+    orienter(1)
+    enRoute = enRoute + (compterDans("front", estNom(K.BLOC_REDSTONE)) or 0)
+    -- 7 blocs au plus par fabrication : 9 x 7 redstone tiennent en une pile
+    local nb = math.min(7, math.floor((redstone - K.RESERVE_REDSTONE) / 9),
+      K.LIMITE_POUDRE - enRoute)
+    if nb <= 0 then return end
+    if not avoir(K.REDSTONE, 9 * nb) then return end
+    local grille = {}
+    for _, g in ipairs(K.GRILLE_BLOC) do grille[g] = K.REDSTONE end
+    local ok, err = fabriquer(grille, nb, "bloc(s) de redstone")
+    if not ok then journal("Atelier : " .. tostring(err)); return end
+  end
+end
+
 -- Pose le bloc `nom` sous la tortue (creuse ce qui est la : terre, sable).
 local function poserDessous(nom)
   local vu, bloc = turtle.inspectDown()
@@ -2364,6 +2410,7 @@ local function passageBase()
     if turtle.getFuelLevel() < 100 then refaireLePleinBase(100) end
   end
   construireAtelier()
+  poudreDeBlaze()
   if tournee() then deposer() end
   if CENTRAL and not centralFini() then
     local ok, raison, attendre = installerCentral()

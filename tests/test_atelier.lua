@@ -297,5 +297,28 @@ do
     ("pas de cuivre garde (brut %d, lingots %d)"):format(tout(S, "minecraft:raw_copper"), tout(S, "minecraft:copper_ingot")))
 end
 
+print("14. redstone du depot -> blocs -> poudre de blaze (reserve : 64 redstone)")
+do
+  local S = base({ kit = KIT, monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  S.depot.inv[5] = { name = "minecraft:redstone", count = 64 + 9 * 5 + 4 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "atelier termine " .. tostring(err))
+  verifier(tout(S, "minecraft:redstone") == 64 + 4, ("reste 64 + 4 redstone (%d)"):format(tout(S, "minecraft:redstone")))
+  verifier(compte(S.depot.inv, "minecraft:blaze_powder") == 5,
+    ("5 poudres de blaze au depot (%d)"):format(compte(S.depot.inv, "minecraft:blaze_powder")))
+  verifier(tout(S, "minecraft:redstone_block") == 0, "plus de bloc de redstone en route")
+end
+
+print("15. redstone sous la reserve : rien n'est fabrique")
+do
+  local S = base({ kit = KIT, monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  S.depot.inv[5] = { name = "minecraft:redstone", count = 64 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "atelier termine " .. tostring(err))
+  verifier(tout(S, "minecraft:redstone") == 64 and tout(S, "minecraft:blaze_powder") == 0, "redstone intacte")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
