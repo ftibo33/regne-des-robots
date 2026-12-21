@@ -67,7 +67,7 @@ local function usine(S)
   return u or {}
 end
 
-print("1. base : central, puis fermiere puis bucheronne, puis galeries sans fin")
+print("1. base : central, puis bucheronne puis fermiere, puis galeries sans fin")
 local S = base()
 local ordre, tunnels = {}, {}
 local function nbTunnels() local n = 0 for _ in pairs(tunnels) do n = n + 1 end return n end
@@ -87,7 +87,7 @@ do
     end
     -- la tortue neuve quitte le berceau (ce que fait le vrai jeu)
     local b = S.bloc(0, 0, -4)
-    if b and u.roles and u.roles.fermiere and not u.roles.bucheronne then S.poser(0, 0, -4, nil) end
+    if b and u.roles and not (u.roles.fermiere and u.roles.bucheronne) then S.poser(0, 0, -4, nil) end
     local e = S.textutils.unserialize(lireFichier(S.dossier .. "/etat_pionniere") or "nil")
     if e and e.tunnel then tunnels[e.tunnel] = true end
     if os.getenv("DBG") then print(tour, e and e.tunnel, e and e.etape, e and e.mode, S.t.x, S.t.y, S.t.z) end
@@ -99,13 +99,13 @@ do
       S.depot.inv[23] = { name = "minecraft:dirt", count = 8 }
       S.depot.inv[24] = { name = "minecraft:redstone", count = 4 }
     end
-    if nbTunnels() >= 3 and ordre.bucheronne then break end
+    if nbTunnels() >= 3 and ordre.fermiere and ordre.bucheronne then break end
   end
 end
 local c = S.textutils.unserialize(lireFichier(S.dossier .. "/base_central") or "nil") or {}
 verifier(c.ordi and c.modem, "ordinateur central et modem poses")
 verifier(S.bloc(0, 0, -2) and S.bloc(0, 0, -2).allume, "central allume")
-verifier(ordre[1] == "fermiere" and ordre[2] == "bucheronne", "fermiere puis bucheronne : " .. table.concat(ordre, ", "))
+verifier(ordre[1] == "bucheronne" and ordre[2] == "fermiere", "bucheronne puis fermiere : " .. table.concat(ordre, ", "))
 local u = usine(S)
 verifier(u.nees == 2, "2 tortues fabriquees, pas plus (" .. tostring(u.nees) .. ")")
 verifier(nbTunnels() >= 3, "tunnel prolonge (3 -> 6 -> 9...) quand le reseau est epuise")
