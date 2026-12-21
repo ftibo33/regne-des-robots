@@ -26,7 +26,7 @@
 --  la ferme des perles (puits x = 1, salle x 0..2, z -5..-12) lui est
 --  interdite : elle n'y creuse jamais.
 --
---  Cycle (toutes les ATTENTE s) : elle passe au depot (compte les buches,
+--  Cycle (toutes les ATTENTE s, 15 min) : elle passe au depot (compte les buches,
 --  y laisse ce qu'elle porte), puis regarde les arbres plantes depuis
 --  assez longtemps. Un arbre adulte (buche devant elle) est coupe :
 --  tronc, puis les feuilles autour du sommet (elles donnent les pousses,
@@ -49,8 +49,8 @@ local RANGS = 3             -- nombre de rangs : 12 arbres
 local ECART = 4             -- blocs entre deux arbres
 local X0, Z0 = 8, -10       -- premier arbre (loin de la ferme des perles : x 0..2, z -5..-12)
 local X_VOIE = 3            -- voie qui relie le bois a la base (a cote de la ferme, jamais dessus)
-local ATTENTE = 3600        -- s (reelles) entre deux tournees
-local POUSSE_MIN = 1800     -- s de jeu avant de regarder un plant
+local ATTENTE = 900         -- s (reelles) entre deux tournees (15 min)
+local POUSSE_MIN = 900      -- s de jeu avant de regarder un plant (15 min)
 local COUPES_PAR_TOUR = 4   -- arbres coupes au plus par tournee
 local LIMITE_BUCHES = 192   -- au depot : au-dela, elle ne coupe plus
 local POUSSES_GARDEES = 16  -- pousses de chene gardees (le surplus va au depot)

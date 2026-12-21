@@ -166,10 +166,11 @@ print("4. carburant : va au coffre du haut")
 do
   local S = base()
   S.t.fuel = 0
+  S.carbu.inv[1].count = 512
   S.fin = 60 * 3600
   local ok, err = lancer(S)
   verifier(ok, "tourne sans erreur " .. tostring(err))
-  verifier(compte(S.carbu.inv, nom("minecraft:charcoal")) < 64, "a pris du charbon au coffre du haut")
+  verifier(compte(S.carbu.inv, nom("minecraft:charcoal")) < 512, "a pris du charbon au coffre du haut")
   verifier(S.t.fuel > 0, "jamais en panne : " .. S.t.fuel)
   intacte(S, "")
 end
