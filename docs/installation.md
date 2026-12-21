@@ -45,6 +45,7 @@ Vérifie que le HTTP de CC:Tweaked est activé (il l'est par défaut) : `http.en
 
 - `doTraderSpawning false` : le marchand ambulant et ses lamas apparaissent même en Paisible ; ils gêneraient les tortues.
 - `keepInventory true` : si tu meurs (chute, lave, noyade), tu gardes ton inventaire.
+- **Ne coupe pas le cycle jour/nuit** (`doDaylightCycle` doit rester à `true`, c'est la valeur par défaut) : l'horloge de jeu s'arrête sinon, et la minuterie de la fermière (liane au sol depuis 2 h, en temps de jeu) n'avance plus : elle ne récolterait jamais.
 
 6. *(Facultatif)* Prégénère le monde autour de la future base avec Chunky, pour éviter le lag quand les tortues s'éloignent : `/chunky center <x> <z>`, `/chunky radius 1000`, `/chunky start`.
 
