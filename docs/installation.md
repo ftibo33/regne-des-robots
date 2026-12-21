@@ -142,10 +142,12 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Bucket (seau vide) | 1 | Récolte la lave comme carburant |
 | Sand | 1 à 2 piles (64 à 128) | Verre pour les premiers ordinateurs |
 | Logs (bûches, n'importe quel bois) | 16 à 32 | Charbon de bois ; elle en garde 16 au dépôt pour les planches et coffres |
-| Redstone Dust | 4 | Ordinateur central et lecteur de disquette (3), ordinateur de la première tortue fabriquée (1) |
+| Redstone Dust | 5 | Ordinateur central et lecteur de disquette (3), ordinateurs de la fermière et de la bûcheronne (1 chacun) |
 | Floppy Disk | 1 | Transmettre les programmes au central et aux nouvelles tortues |
 | Ender Pearl | 16 (une pile) | Une perle par modem sans fil (8 pierres + 1 perle) : ordinateur central, pionnière, 4 hôtes GPS, les premières tortues, plus une réserve. Voir plus bas |
 | Graines d'Ender Tendril | 4 | Culture de perles : la pionnière les donne à la première tortue fermière, qui les plante sous la base |
+| Oak Sapling (pousse de chêne) | 16 | `pionniere base` les dépose au coffre de dépôt dès le premier passage ; la bûcheronne les reçoit à sa naissance (voir plus bas) |
+| Dirt (terre) | 8 | Idem : sol des arbres de la bûcheronne |
 | Eye of Ender | 2 *(facultatif)* | Chunky Turtle : il faut un œil de l'Ender par contrôleur de chunk, et en Paisible on ne peut pas en fabriquer (pas de poudre de blaze). Voir plus bas |
 
 Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pour les 4 fours).
@@ -154,7 +156,7 @@ Pas de fer ni de diamants dans le kit : la première tortue fabriquée (7 lingot
 
 ### Bûcheronne : charbon de bois en boucle fermée (PR 35)
 
-Une deuxième tortue, fabriquée comme la fermière, cultive 12 chênes **derrière la base** et rapporte des bûches au dépôt ; la pionnière les cuit en charbon de bois. Pour la fabriquer, mets au **coffre de dépôt** (pas dans l'inventaire de la pionnière) :
+Une deuxième tortue, fabriquée comme la fermière, cultive 12 chênes **derrière la base** et rapporte des bûches au dépôt ; la pionnière les cuit en charbon de bois. Pour la fabriquer, mets au **coffre de dépôt** (ou, avec `pionniere base`, dans l'inventaire de la pionnière : elle les y dépose toute seule au premier passage) :
 
 | Objet | Quantité | Pourquoi |
 |---|---|---|
@@ -171,7 +173,7 @@ Une deuxième tortue, fabriquée comme la fermière, cultive 12 chênes **derri�
 
 **Le terrain** : la bûcheronne a besoin d'un terrain à peu près dégagé de x = 8 à 22 et de z = -8 à -20 (coordonnées de la base), avec le ciel libre au-dessus. La ferme des perles (puits en x = 1, salle sous x 0..2, z -5..-12) lui est interdite : elle n'y creuse jamais et reste dans sa voie à x = 3.
 
-Ensuite : `pionniere tortue bucheronne`, puis `pionniere atelier veille` pour que la pionnière cuise les bûches toute seule (elle repasse toutes les 10 min). Détails dans `tortues/LISEZMOI.md`, section 11.
+Avec `pionniere base` (section 8), tout est enchaîné : tu n'as rien d'autre à taper. À la main, sinon : `pionniere tortue bucheronne`, puis `pionniere atelier veille` pour que la pionnière cuise les bûches toute seule (elle repasse toutes les 10 min). Détails dans `tortues/LISEZMOI.md`, section 11.
 
 ### Tout obtenir avec /give (monde en survie, triches activées)
 
@@ -268,6 +270,7 @@ Toutes les commandes se tapent dans la tortue.
 |---|---|
 | `pionniere <largeur> <longueur> <profondeur>` | Nouveau chantier de carrière : `<largeur>` vers la droite, `<longueur>` devant, `<profondeur>` vers le bas (sa couche comprise). Exemple de test : `pionniere 5 5 9` |
 | `pionniere galeries [tunnel [branche [niveau]]]` | **Minage de production** : un puits devant la base jusqu'à la roche-mère, puis un tunnel principal (`tunnel` blocs, 60 par défaut) et des branches de `branche` blocs de chaque côté tous les 3 blocs (24 par défaut), au niveau « fond du puits + 5 » (au-dessus de la roche-mère mêlée). `niveau` (y relatif à la base, -3 ou moins) remplace ce choix. Elle ne remonte que si l'inventaire est plein ou le carburant bas, puis reprend où elle en était. Exemple de test : `pionniere galeries 12 6 -20` |
+| `pionniere base` | **La commande à taper après l'installation.** Elle fait tout seule, dans l'ordre : atelier (établi, 4 fours), récolte de sable, cobblestone minée au besoin, ordinateur central et modem, puis **minage en galeries sans fin**. À chaque retour à la base (inventaire plein, carburant bas), elle fabrique aussi la fermière puis la bûcheronne dès que le dépôt a 7 lingots de fer, 3 diamants et 1 redstone par tortue (ce qu'elle trouve en minant ; tu peux aussi les y mettre). Quand le réseau de galeries est épuisé, elle prolonge le tunnel. Reprise automatique après un redémarrage, étape par étape ; ce qui manque est attendu ou cherché, jamais un abandon |
 | `pionniere reprendre` | Reprend le chantier en cours (automatique au redémarrage grâce à `startup.lua`) |
 | `pionniere annuler` | Oublie le chantier en cours (elle ne rentre pas : ramène-la à la base si elle est ailleurs) |
 | `pionniere atelier` | Sans carrière : fabrique et pose les 4 fours, puis cuit (verre, charbon de bois, lingots) jusqu'à ce que tout soit cuit |
@@ -282,7 +285,13 @@ Toutes les commandes se tapent dans la tortue.
 
 **Ctrl+T** maintenu arrête un programme. Au redémarrage, la tortue attend 3 secondes avant de reprendre son chantier : **Ctrl+T** pendant ce temps annule la reprise.
 
-### Ordre conseillé au premier démarrage
+### Démarrage automatique : `pionniere base`
+
+Une fois le kit, les coffres et les programmes en place (sections 5 à 7), **tape `pionniere base`** et laisse faire. Rien d'autre à lancer : ni `central`, ni `tortue`, ni `galeries`. Garde le cycle jour/nuit actif (voir section 2) et passe le monde en 24/7 quand tu veux : un redémarrage reprend à la bonne étape.
+
+Ce qu'elle ne peut pas faire seule : un monde où manquent le sable, le bois ou l'eau près de la base (section 3), ou 192 charbons absents du coffre carburant. Si une étape bloque faute de ressource, elle l'écrit à l'écran (et sur le central) puis réessaie toutes les 10 minutes.
+
+### Ordre à la main (pour tester une brique)
 
 1. `pionniere 5 5 9` : une petite carrière. Elle pose la poubelle, creuse, et ramène de la cobblestone et les premiers minerais. À son retour, comme le coffre à cuire est là, elle équipe l'établi, fabrique et pose les 4 fours, y met le sable du kit et les bûches, puis part chercher du sable si le stock baisse.
 2. `pionniere atelier` : finit la cuisson sans creuser (repasse toutes les 30 s jusqu'à ce que tout soit cuit). Pour tester l'atelier sans carrière, donne-lui 32 cobblestone.

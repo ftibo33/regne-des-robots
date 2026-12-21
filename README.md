@@ -55,6 +55,7 @@ tests/
   test_usine.lua  tests de l'usine à tortues : lua tests/test_usine.lua
   test_fermiere.lua  tests de la fermière : lua tests/test_fermiere.lua
   test_bucheronne.lua  tests de la bûcheronne : lua tests/test_bucheronne.lua
+  test_base.lua  tests de `pionniere base` : lua tests/test_base.lua
 docs/
   ebauche.md      document préliminaire du projet
   installation.md procédure d'installation d'une nouvelle partie

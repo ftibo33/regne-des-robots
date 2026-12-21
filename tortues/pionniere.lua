@@ -2456,12 +2456,40 @@ local function fabriquerTortue(role)
     u.equipee = nil
     u.nees = (u.nees or 0) + 1
     u.derniere = id
+    u.roles = u.roles or {}
+    u.roles[role] = id or true       -- `pionniere base` saute les roles faits
     ecrireUsine(u)
     journal(("Tortue %s #%s posee dans le berceau et allumee"):format(role, tostring(id)))
   end
   if not finSortie(ok, err) then return false, "retour du berceau impossible", false end
   if not ok then return false, err, false end
   return true, id
+end
+
+-- `pionniere base` : tortues a fabriquer, dans l'ordre. Une seule par
+-- passage a la base ; ce qui manque (fer, diamants...) se trouve en minant,
+-- on reessaie au passage suivant. Le berceau doit etre libre (la tortue
+-- precedente est partie), sinon fabriquerTortue refuse et on reessaie.
+K.ROLES_BASE = { "fermiere", "bucheronne" }
+function K.usineBase()
+  if not etat.base or not centralFini() or (etat.fours or 0) == 0 then return end
+  local u = lireUsine()
+  local role
+  for _, r in ipairs(K.ROLES_BASE) do
+    if not (u.roles and u.roles[r]) then role = r; break end
+  end
+  if not role then return end
+  local ok, raison = fabriquerTortue(role)
+  if ok then
+    etat.raisonUsine = nil
+    sauver()
+    deposer()
+    signaler(("tortue %s posee"):format(role), true)
+  elseif raison ~= etat.raisonUsine then
+    etat.raisonUsine = raison
+    sauver()
+    journal(("Usine (%s) : %s"):format(role, tostring(raison)))
+  end
 end
 
 -- Passage a la base : depot, sable si le stock est bas, puis atelier
@@ -2490,6 +2518,7 @@ local function passageBase()
     sauver()
     if ok then deposer() end    -- vitres en trop, etc.
   end
+  K.usineBase()
   -- sans modem equipe (central deja equipe du sien) : en prend un au depot
   if radioPermise and not radio.actif() then
     orienter(2)
@@ -2745,6 +2774,26 @@ end
 
 -- Le puits : descend de case en case jusqu'a la roche-mere (ou jusqu'au
 -- niveau demande), puis fixe le niveau des galeries.
+-- Echec en galeries. Hors `pionniere base` : on rentre et le chantier
+-- s'arrete (false). Avec : on rentre, on fait le passage a la base (fours,
+-- carburant...), on attend VEILLE_ATTENTE s et on reessaie (true) : les
+-- ressources manquantes arrivent avec le temps (charbon de bois...).
+function K.echec(message)
+  if not etat.infini then terminer(message) return false end
+  journal(message .. " : je rentre et je reessaie dans " .. K.VEILLE_ATTENTE .. " s")
+  local ok = K.retourBase()
+  if ok then
+    passageBase()
+    if etat.mode == "retour" then
+      etat.mode = etat.reprise or "minage"
+      etat.reprise = nil
+      sauver()
+    end
+  end
+  sleep(K.VEILLE_ATTENTE)
+  return true
+end
+
 function K.creuserPuits()
   etat.mode = "puits"
   sauver()
@@ -2752,20 +2801,25 @@ function K.creuserPuits()
   while true do
     if etat.niveau and etat.y <= etat.niveau then break end
     etat.puitsY = etat.y - 1
+    local ok, err = true, nil
     if doitRentrer(0, etat.puitsY, 1) then
-      local ok, err = voyageALaBase()
-      if not ok then print("Bloquee en rentrant : " .. tostring(err)) return false end
-    end
-    local ok, err = K.allerGalerie(0, etat.y - 1, 1)
-    if not ok then
-      if err ~= "roche-mere" or etat.niveau then
-        terminer("Arret du puits (" .. tostring(err) .. ")")
-        return false
+      ok, err = voyageALaBase()
+      if not ok then
+        if not etat.infini then print("Bloquee en rentrant : " .. tostring(err)) return false end
+        if not K.echec("Retour impossible (" .. tostring(err) .. ")") then return false end
+        ok, err = true, nil
       end
-      etat.niveau = etat.y + K.MONTEE_FOND
-      break
     end
-    if etat.y % 20 == 0 then journal(("Puits : y = %d"):format(etat.y)) end
+    if ok then ok, err = K.allerGalerie(0, etat.y - 1, 1) end
+    if not ok then
+      if err == "roche-mere" and not etat.niveau then
+        etat.niveau = etat.y + K.MONTEE_FOND
+        break
+      end
+      if not K.echec("Arret du puits (" .. tostring(err) .. ")") then return false end
+    elseif etat.y % 20 == 0 then
+      journal(("Puits : y = %d"):format(etat.y))
+    end
   end
   etat.niveau = math.min(etat.niveau or etat.y, -3)
   etat.puitsY = nil
@@ -2792,36 +2846,51 @@ function K.minerGaleries()
     if not ok then return terminer("Retour impossible : " .. tostring(err)) end
   end
   if etat.mode == "puits" and not K.creuserPuits() then return end
-  while etat.etape < nbEtapes() do
-    local i = etat.etape + 1
-    local x, y, z, genre, j = K.etapeGalerie(i)
-    if doitRentrer(x, y, z) then
-      local ok, err = voyageALaBase()
-      if not ok then
-        print("Bloquee en rentrant : " .. tostring(err))
-        return
+  while true do
+    while etat.etape < nbEtapes() do
+      local i = etat.etape + 1
+      local x, y, z, genre, j = K.etapeGalerie(i)
+      local pret = true
+      if doitRentrer(x, y, z) then
+        local ok, err = voyageALaBase()
+        if not ok then
+          if not etat.infini then
+            print("Bloquee en rentrant : " .. tostring(err))
+            return
+          end
+          pret = false
+          K.echec("Retour impossible (" .. tostring(err) .. ")")
+        end
+      end
+      if pret then
+        local ok, err = K.allerGalerie(x, y, z)
+        if not ok then
+          if genre == "branche" and err ~= "panne de carburant" then
+            journal(("Branche abandonnee (%s) en x=%d z=%d"):format(tostring(err), x, z))
+            etat.etape = K.finBranche(i, j)
+            sauver()
+          elseif not K.echec("Arret du chantier (" .. tostring(err) .. ")") then
+            return
+          end
+        else
+          creuserCellule()
+          if K.LATERAL and genre ~= "noeud" then
+            K.flancs(genre == "tunnel" and { 1, 3 } or { 0, 2 })
+          end
+          etat.etape = i
+          sauver()
+          if i % 50 == 0 then
+            journal(("Etape %d / %d, carburant %s"):format(i, nbEtapes(), tostring(turtle.getFuelLevel())))
+          end
+        end
       end
     end
-    local ok, err = K.allerGalerie(x, y, z)
-    if not ok then
-      if genre == "branche" and err ~= "panne de carburant" then
-        journal(("Branche abandonnee (%s) en x=%d z=%d"):format(tostring(err), x, z))
-        etat.etape = K.finBranche(i, j)
-        sauver()
-      else
-        return terminer("Arret du chantier (" .. tostring(err) .. ")")
-      end
-    else
-      creuserCellule()
-      if K.LATERAL and genre ~= "noeud" then
-        K.flancs(genre == "tunnel" and { 1, 3 } or { 0, 2 })
-      end
-      etat.etape = i
-      sauver()
-      if i % 50 == 0 then
-        journal(("Etape %d / %d, carburant %s"):format(i, nbEtapes(), tostring(turtle.getFuelLevel())))
-      end
-    end
+    if not etat.infini then break end
+    -- reseau epuise : on prolonge le tunnel principal (les branches
+    -- suivent), loin des zones de la fermiere et de la bucheronne (z < 0)
+    etat.tunnel = 3 * math.ceil(etat.tunnel / 3) + 3 * math.ceil(K.GALERIE_TUNNEL / 3)
+    sauver()
+    journal(("Reseau de galeries epuise : tunnel prolonge a %d blocs"):format(etat.tunnel))
   end
   terminer("Galeries terminees !")
 end
@@ -2972,6 +3041,61 @@ local function bouclerTortue()
   fs.delete(FICHIER_ETAT)
 end
 
+-- pionniere base : toute la mise en place, puis la production sans fin.
+--   1. a chaque passage a la base : atelier (etabli, 4 fours), sable,
+--      ordinateur central + modem (cobblestone minee si besoin) ;
+--   2. puis minage en galeries SANS FIN (tunnel prolonge quand le reseau est
+--      epuise). A chaque retour a la base (inventaire plein, carburant bas),
+--      elle fabrique aussi les tortues : fermiere, puis bucheronne, des
+--      que le depot a le fer et les diamants (K.usineBase).
+-- Tout est repris tel quel apres un redemarrage (etat sur disque, plus
+-- `usine` et `base_central` pour ce qui est deja fabrique). Ce qui manque
+-- se cherche ou s'attend, jamais un abandon.
+function K.commencerGaleries()
+  etat.type = nil
+  etat.plan = "galeries"
+  etat.tunnel = K.GALERIE_TUNNEL
+  etat.branche = K.GALERIE_BRANCHE
+  etat.niveau = nil
+  etat.profondeur = 1000
+  etat.etape = 0
+  etat.mode = "puits"
+  etat.infini = true
+  sauver()
+  journal(("Base en place : galeries sans fin, tunnel %d, branches %d, carburant %s")
+    :format(etat.tunnel, etat.branche, tostring(turtle.getFuelLevel())))
+  miner()
+end
+
+function K.bouclerBase()
+  if etat.mode == "sable" then finSable(true) end
+  if etat.mode == "atelier" then
+    local ok, err = rentrerAtelier()
+    if not ok then print("Bloquee dans l'atelier : " .. err) return end
+    etat.mode = "base"
+    sauver()
+  end
+  local derniere
+  while not centralFini() do
+    passageBase()
+    if centralFini() then break end
+    -- au tout debut : ni four ni cobblestone, donc pas de verre ni de
+    -- stone. Elle mine d'abord de quoi faire les fours.
+    local aMiner = (etat.fours or 0) == 0
+      and compterInventaire(estNom(K.COBBLE)) < 8 * NB_FOURS
+    if aMiner then
+      local ok, err = minerCobble()
+      if ok then passageBase() else journal("Cobblestone : " .. tostring(err)) end
+      if centralFini() then break end
+    end
+    local msg = tostring(etat.raisonCentral or "cuisson en cours")
+    if msg ~= derniere then journal("Central : " .. msg); derniere = msg end
+    sleep(etat.centralAttendre and ATTENTE_ATELIER or K.VEILLE_ATTENTE)
+  end
+  journal(("Ordinateur central pose et allume (#%s)"):format(tostring(lireCentral().id)))
+  K.commencerGaleries()
+end
+
 if args[1] == "reprendre" then
   etat = charger()
   if not etat then print("Aucun chantier en cours.") return end
@@ -2980,6 +3104,11 @@ if args[1] == "reprendre" then
   if etat.type == "atelier" then
     journal("Reprise de l'atelier")
     bouclerAtelier()
+    return
+  end
+  if etat.type == "base" then
+    journal("Reprise de la mise en place de la base")
+    K.bouclerBase()
     return
   end
   if etat.type == "central" then
@@ -3049,6 +3178,27 @@ if args[1] == "central" then
   installerStartup()
   installerPoubelle()
   bouclerCentral()
+  return
+end
+
+if args[1] == "base" then
+  if charger() then
+    print("Un chantier est deja en cours.")
+    print("Tape 'pionniere reprendre' ou 'pionniere annuler'.")
+    return
+  end
+  if not aUnePioche() then print("Il me faut une pioche !") return end
+  etat = { x = 0, y = 0, z = 0, dir = 0, type = "base", mode = "base", base = true }
+  calibrer()
+  orienter(1)
+  if not inventaire("front") then
+    print("Pose un coffre a DROITE de la tortue (le coffre a cuire).")
+    return
+  end
+  sauver()
+  installerStartup()
+  installerPoubelle()
+  K.bouclerBase()
   return
 end
 
@@ -3151,6 +3301,7 @@ local largeur, longueur, profondeur = tonumber(args[1]), tonumber(args[2]), tonu
 if not (largeur and longueur and profondeur) or largeur < 1 or longueur < 1 or profondeur < 1 then
   print("Usage : pionniere <largeur> <longueur> <profondeur>")
   print("        pionniere galeries [tunnel [branche [niveau]]]")
+  print("        pionniere base   (tout, puis minage sans fin)")
   print("        pionniere reprendre | annuler | atelier [veille] | sable | central")
   print("        pionniere tortue [role]")
   return
