@@ -20,6 +20,7 @@ local CUISSON = {
   ["minecraft:oak_log"] = "minecraft:charcoal",
   ["minecraft:birch_log"] = "minecraft:charcoal",
   ["minecraft:cobblestone"] = "minecraft:stone",
+  ["minecraft:redstone_block"] = "minecraft:blaze_powder",
 }
 local VALEUR_FOUR = { ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
   ["minecraft:coal_block"] = 80, ["minecraft:oak_log"] = 1.5, ["minecraft:lava_bucket"] = 100,
@@ -444,6 +445,8 @@ function M.nouveau(opts)
                  [9] = P, [10] = P, [11] = P } },
     { produit = "computercraft:disk_drive", n = 1,
       grille = { [1] = P, [2] = P, [3] = P, [5] = P, [6] = R, [7] = P, [9] = P, [10] = R, [11] = P } },
+    { produit = "minecraft:redstone_block", n = 1,
+      grille = { [1] = R, [2] = R, [3] = R, [5] = R, [6] = R, [7] = R, [9] = R, [10] = R, [11] = R } },
     -- usine a tortues
     { produit = "minecraft:oak_planks", n = 4, grille = { [1] = "minecraft:oak_log" } },
     { produit = "minecraft:birch_planks", n = 4, grille = { [1] = "minecraft:birch_log" } },
@@ -646,7 +649,7 @@ function M.lancer(S, fichier, ...)
     end,
     shell = { run = function() end },
     os = setmetatable({ clock = function() return S.temps end,
-      epoch = function() return math.floor(S.temps * 1000) end,
+      epoch = function(m) return math.floor(S.temps * (m == "ingame" and 72000 or 1000)) end,
       getComputerID = function() return S.id or 1 end,
       getComputerLabel = function() return S.etiquette end }, { __index = os }),
   }, { __index = _G })

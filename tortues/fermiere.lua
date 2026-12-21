@@ -98,10 +98,21 @@ local function ecrireTable(nom, t)
 end
 
 local function sauver() ecrireTable(FICHIER_ETAT, etat) end
-local function lireFerme() return lireTable(FICHIER_FERME) or { lianes = {}, perles = 0, recoltes = 0 } end
+local function maintenant() return math.floor(os.epoch("ingame") / 72000) end
+
+-- Temps de JEU en secondes « d'horloge » (1 jour du jeu = 20 min = 1200 s) :
+-- ne gonfle pas quand le jeu est en pause ou ferme (os.epoch("utc") si).
+local function lireFerme()
+  local f = lireTable(FICHIER_FERME) or { lianes = {}, perles = 0, recoltes = 0 }
+  -- ancien format : dates en temps reel (> 1e9 s). On repart de maintenant.
+  for _, s in pairs(f.lianes or {}) do
+    if (s.sol or 0) > 1e9 then s.sol = maintenant() end
+    if (s.plante or 0) > 1e9 then s.plante = maintenant() end
+  end
+  return f
+end
 local function ecrireFerme(f) ecrireTable(FICHIER_FERME, f) end
 
-local function maintenant() return math.floor(os.epoch("utc") / 1000) end
 
 -- ---------------------------------------------------------------------
 -- Radio (registre du central), facultative
