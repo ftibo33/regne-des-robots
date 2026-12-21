@@ -644,7 +644,17 @@ local function tournee(permis)
   local b = lireBois()
   b.arbres = b.arbres or {}
   local coupes, vus = 0, 0
-  for _, a in ipairs(ARBRES) do
+  -- Les emplacements plantes depuis le plus longtemps d'abord (sans quoi
+  -- le plafond de coupes par tournee la ferait recouper toujours les memes
+  -- arbres) ; ceux sans trace de plantation passent en premier.
+  local ordre = {}
+  for i, a in ipairs(ARBRES) do ordre[i] = { a = a, i = i, p = (b.arbres[a.cle] or {}).plante or -1 } end
+  table.sort(ordre, function(u, v)
+    if u.p ~= v.p then return u.p < v.p end
+    return u.i < v.i
+  end)
+  for _, o in ipairs(ordre) do
+    local a = o.a
     local s = b.arbres[a.cle] or {}
     local t = maintenant()
     local aVoir = not s.plante or (t - s.plante) >= POUSSE_MIN
