@@ -401,6 +401,21 @@ do
   if n > 0 then verifier(somme / n <= 80, ("depense moyenne d'une coupe sobre : %.0f"):format(somme / n)) end
 end
 
+print("16. coffre du haut en petites piles : elle les reprend jusqu'a la cible (900)")
+do
+  local S = base()
+  S.t.inv = {}
+  S.ajouter(POUSSE, 8)
+  S.t.fuel = 100
+  S.carbu.inv = {}
+  for i = 1, 10 do S.carbu.inv[i] = { name = "minecraft:charcoal", count = 2 } end
+  S.fin = 20 * 60
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  local plein = tonumber(table.concat(S.sortie, "\n"):match("Carburant : (%d+)") or 0)
+  verifier(plein >= 800, "carburant apres le plein : " .. plein)
+end
+
 print("6. redemarrages au hasard")
 math.randomseed(7)
 local total = 0
