@@ -167,6 +167,25 @@ function R.equiper()
   return false
 end
 
+-- Position de la tortue d'apres la constellation GPS de la base (hotes
+-- poses par la pionniere), dans le repere de la base : x droite, y haut,
+-- z devant, base en 0, 0, 0. Renvoie x, y, z entiers, ou nil sans modem
+-- ou sans reponse. Avec une Chunky Turtle, echange le controleur contre le
+-- modem le temps de la mesure (comme R.etat).
+function R.localiser(delai)
+  if not (turtle and gps and gps.locate) then return nil end
+  local function mesurer()
+    local x, y, z = gps.locate(delai or 2)
+    if not x then return false end
+    return { math.floor(x + 0.5), math.floor(y + 0.5), math.floor(z + 0.5) }
+  end
+  local res
+  if modemSansFil() then res = mesurer()
+  elseif R.chunky() then res = avecModem(mesurer) end
+  if res then return res[1], res[2], res[3] end
+  return nil
+end
+
 -- Envoie l'etat de la tortue au central : au plus toutes les INTERVALLE
 -- secondes, sauf avec force = true (demarrage, fin de chantier...).
 -- info : role, x, y, z, dir, mode, message... (tout est facultatif).

@@ -316,6 +316,7 @@ Toutes les commandes se tapent dans la tortue.
 | `pionniere sable` | Récolte du sable autour de la base jusqu'à 256, tout de suite |
 | `pionniere sable oublier` | Pareil, mais revisite aussi les colonnes déjà notées sans sable |
 | `pionniere central` | Fabrique et pose l'ordinateur central, son lecteur et son modem |
+| `pionniere gps` | Fabrique et pose les 4 hôtes GPS (voir « Constellation GPS » plus bas). Automatique dans `pionniere base` ; la commande sert à la relancer à la main |
 | `pionniere tortue` | Fabrique une Mining Turtle (rôle `fermiere`) et la pose derrière le lecteur ; il faut 7 lingots de fer et 3 diamants au dépôt |
 | `pionniere tortue bucheronne` | Pareil avec le rôle `bucheronne` (ferme de chênes derrière la base, charbon de bois) ; met 8 à 16 pousses de chêne au dépôt avant |
 | `pionniere atelier veille` | Reste à la base et repasse toutes les 10 min : cuit les bûches de la bûcheronne, récolte du sable si besoin |
@@ -351,3 +352,15 @@ Ce qu'elle ne peut pas faire seule : un monde où manquent le sable, le bois ou 
 - **Cycle jour/nuit actif** (`doDaylightCycle true`) : la minuterie de la fermière en dépend.
 - Choisir la machine qui fera tourner le serveur 24/7 (pas encore décidé).
 - Garde ce document à jour : graine, coordonnées de la base et liste des mods.
+
+## Constellation GPS
+
+Dans `pionniere base`, une fois le central et son modem Ender posés, la pionnière fabrique et pose **4 ordinateurs hôtes GPS** en l'air au-dessus de la base, un par passage à la base, chacun avec un **modem Ender** (portée illimitée). Une tortue avec un modem peut alors se situer (`gps.locate`, ou `radio.localiser()` dans le code des tortues).
+
+- **Rien à saisir.** Les coordonnées sont celles de la **base** (x vers la droite, y vers le haut, z devant, base en 0, 0, 0), les mêmes que les tortues comptent déjà ; elles suivent la base si tu la déplaces. Ce ne sont pas les coordonnées Minecraft (CC:Tweaked ne peut pas les connaître) mais les distances y sont exactes.
+- **Position des modems** (repère de la base) : (-5, 4, -6), (5, 4, -6), (0, 4, 5) et (0, 10, -1) ; chaque ordinateur est un bloc plus loin vers la droite. Les 4 ne sont pas dans un même plan, condition du GPS. Tout est dans le rayon du `/forceload` de la base.
+- **Coût** : 4 modems Ender = **32 lingots d'or** et 4 yeux de l'Ender (perle + poudre de blaze), plus 4 ordinateurs (28 stone, 4 redstone, 4 vitres). L'or va **d'abord au modem Ender du central** (8), puis aux hôtes.
+- **Ne bloque jamais le reste** : sans or, sans œil ou sans stone, elle le note au journal (`pionniere journal 30`) et réessaie au passage suivant. `K.GPS = false` en tête de la section GPS de `pionniere.lua` désactive tout.
+- **Pour tester sans attendre l'or** : `/give @s minecraft:gold_ingot 40` dans le coffre de dépôt (derrière la tortue), puis `pionniere gps`.
+- **Vérification** : à la fin, si la pionnière a un modem, elle se localise à la base et écrit au journal `GPS verifié : la base se lit en (0, 0, 0)`. Autrement, depuis une tortue avec modem : `lua` puis `print(gps.locate(2))`.
+- **Chaque hôte** est programmé dans le berceau (à côté du lecteur) : un `startup.lua` lance `gps host x y z` quand un modem sans fil est présent, et l'ordinateur s'appelle `gps-1` à `gps-4`. Il redémarre seul avec le monde.
