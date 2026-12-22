@@ -3477,6 +3477,114 @@ function K.bouclerBase()
   K.commencerGaleries()
 end
 
+-- ---------------------------------------------------------------------
+-- Verification du kit au premier depart de `pionniere base`
+-- Indispensable : elle attend que ce soit ajoute puis reverifie.
+-- Facultatif : simple avertissement. Messages courts, en ASCII (l'ecran
+-- de la tortue affiche mal les accents).
+-- ---------------------------------------------------------------------
+K.ATTENTE_KIT = 10
+
+-- Premier depart = aucune trace d'une base deja avancee (ni central, ni
+-- sabliere, ni usine) : plus tard le kit est consomme, rien a verifier.
+function K.premierDepart()
+  return not (fs.exists(K.FICHIER_CENTRAL) or fs.exists(K.FICHIER_SABLIERE)
+    or fs.exists(K.FICHIER_USINE))
+end
+
+local function nomEquipe(test)
+  for _, f in ipairs({ turtle.getEquippedLeft, turtle.getEquippedRight }) do
+    if f then
+      local ok, it = pcall(f)
+      if ok and it and it.name and test(it.name) then return true end
+    end
+  end
+  return false
+end
+
+-- Renvoie deux listes de lignes : manque (indispensable), avert (facultatif).
+-- Doit etre appelee a la base, tortue tournee vers le coffre a cuire.
+function K.bilanKit()
+  local manque, avert = {}, {}
+  local function contient(motif) return function(n) return n:find(motif, 1, true) ~= nil end end
+  local function exiger(libelle, a, mini, voulu)
+    local ligne = ("%s %d/%d"):format(libelle, a, voulu)
+    if a < mini then manque[#manque + 1] = ligne
+    elseif a < voulu then avert[#avert + 1] = ligne end
+  end
+
+  -- coffres de la base (la tortue finit tournee vers le coffre a cuire)
+  orienter(2)
+  if not inventaire("front") then manque[#manque + 1] = "coffre de depot DERRIERE moi" end
+  orienter(1)
+  local charbon = compterInventaire(estCombustible)
+  if inventaire("top") then
+    charbon = charbon + (compterDans("top", estCombustible) or 0)
+  else
+    manque[#manque + 1] = "coffre de charbon AU-DESSUS"
+  end
+  exiger("charbon", charbon, 32, 192)
+
+  local atelier = compterInventaire(estNom("minecraft:crafting_table")) > 0
+    or nomEquipe(contient("crafting")) or nomEquipe(contient("workbench"))
+    or nomEquipe(contient("crafty"))
+  if not atelier then manque[#manque + 1] = "crafting table (1)" end
+  exiger("redstone", compterInventaire(estNom("minecraft:redstone")), 3, 5)
+  if compterInventaire(estNom("computercraft:disk")) < 1 then
+    manque[#manque + 1] = "disquette (floppy disk)"
+  end
+  exiger("ender pearl", compterInventaire(contient("pearl")), 1, 16)
+
+  exiger("buches", compterInventaire(estBuche), 0, 16)
+  exiger("sable", compterInventaire(estSable), 0, 64)
+  exiger("pousses chene", compterInventaire(estNom("minecraft:oak_sapling")), 0, 16)
+  exiger("terre", compterInventaire(estNom("minecraft:dirt")), 0, 8)
+  exiger("graines tendril", compterInventaire(contient("tendril_seed")), 0, 4)
+  if compterInventaire(estNom("minecraft:bucket")) < 1 then avert[#avert + 1] = "seau (bucket)" end
+  if compterInventaire(contient("trash_can")) < 1 and not inventaire("bottom") then
+    avert[#avert + 1] = "poubelle (trash can)"
+  end
+  if compterInventaire(contient("wireless_modem")) < 1 and not nomEquipe(contient("modem")) then
+    avert[#avert + 1] = "wireless modem (sinon j'en fais un)"
+  end
+  if compterInventaire(contient("chunk")) < 1 and not nomEquipe(contient("chunk")) then
+    avert[#avert + 1] = "chunk controller (Chunky)"
+  end
+  return manque, avert
+end
+
+-- Affiche le bilan ; attend (sauf `tantPis`) que l'indispensable soit la.
+function K.verifierKit(tantPis)
+  print("Verification du kit de depart...")
+  local derniere
+  while true do
+    local manque, avert = K.bilanKit()
+    local resume = table.concat(manque, "|") .. "#" .. table.concat(avert, "|")
+    if resume ~= derniere then
+      derniere = resume
+      if #manque > 0 then
+        print("INDISPENSABLE, il manque :")
+        for _, l in ipairs(manque) do print(" - " .. l) end
+      end
+      if #avert > 0 then
+        print("Facultatif (je continue sans) :")
+        for _, l in ipairs(avert) do print(" - " .. l) end
+      end
+      if #manque == 0 and #avert == 0 then print("Kit complet.") end
+      if #manque > 0 and not tantPis then
+        print("Ajoute-les dans mon inventaire ou")
+        print("les coffres : je reverifie seule.")
+        print("(Ctrl+T pour quitter)")
+      end
+    end
+    if #manque == 0 or tantPis then
+      if #manque > 0 then print("Je continue quand meme (tant-pis).") end
+      return
+    end
+    sleep(K.ATTENTE_KIT)
+  end
+end
+
 if args[1] == "reprendre" then
   etat = charger()
   if not etat then print("Aucun chantier en cours.") return end
@@ -3488,6 +3596,11 @@ if args[1] == "reprendre" then
     return
   end
   if etat.type == "base" then
+    if etat.kitAVerifier then
+      K.verifierKit(args[2] == "tant-pis")
+      etat.kitAVerifier = nil
+      sauver()
+    end
     journal("Reprise de la mise en place de la base")
     K.bouclerBase()
     return
@@ -3569,12 +3682,21 @@ if args[1] == "base" then
     return
   end
   if not aUnePioche() then print("Il me faut une pioche !") return end
-  etat = { x = 0, y = 0, z = 0, dir = 0, type = "base", mode = "base", base = true }
+  -- kitAVerifier : si on quitte pendant l'attente du kit, `reprendre`
+  -- refait la verification (puis le drapeau disparait).
+  etat = { x = 0, y = 0, z = 0, dir = 0, type = "base", mode = "base", base = true,
+    kitAVerifier = K.premierDepart() or nil }
   calibrer()
   orienter(1)
   if not inventaire("front") then
     print("Pose un coffre a DROITE de la tortue (le coffre a cuire).")
     return
+  end
+  -- Premier depart seulement : pas de reprise, pas de base avancee
+  -- (le kit est alors consomme). `pionniere base tant-pis` : sans attendre.
+  if etat.kitAVerifier then
+    K.verifierKit(args[2] == "tant-pis")
+    etat.kitAVerifier = nil
   end
   sauver()
   installerStartup()
@@ -3682,7 +3804,7 @@ local largeur, longueur, profondeur = tonumber(args[1]), tonumber(args[2]), tonu
 if not (largeur and longueur and profondeur) or largeur < 1 or longueur < 1 or profondeur < 1 then
   print("Usage : pionniere <largeur> <longueur> <profondeur>")
   print("        pionniere galeries [tunnel [branche [niveau]]]")
-  print("        pionniere base   (tout, puis minage sans fin)")
+  print("        pionniere base [tant-pis]  (tout, puis minage sans fin)")
   print("        pionniere reprendre | annuler | atelier [veille] | sable | central")
   print("        pionniere tortue [role]")
   return
