@@ -52,11 +52,19 @@ local X0, Z0 = 8, -10       -- premier arbre (loin de la ferme des perles : x 0.
 local X_VOIE = 3            -- voie qui relie le bois a la base (a cote de la ferme, jamais dessus)
 local ATTENTE = 900         -- s (reelles) entre deux tournees (15 min)
 local POUSSE_MIN = 900      -- s avant de regarder un plant (15 min)
-local COUPES_PAR_TOUR = 4   -- arbres coupes au plus par tournee
+local COUPES_PAR_TOUR = 12  -- arbres coupes au plus par tournee (tous : le carburant et le plafond du depot limitent)
 local LIMITE_BUCHES = 192   -- au depot : au-dela, elle ne coupe plus
 local POUSSES_GARDEES = 16  -- pousses de chene gardees (le surplus va au depot)
-local CARBURANT_MIN = 700   -- sous ce niveau, elle va au coffre carburant (une tournee de 4 coupes en prend ~500)
-local CARBURANT_VISE = 1500
+local CARBURANT_MIN = 500   -- sous ce niveau, elle va au coffre carburant
+local CARBURANT_VISE = 900
+local SEC = 40              -- sous ce niveau, elle ne bouge plus : elle attend du charbon
+local RESERVE = 60          -- carburant jamais depense en tournee (de quoi rentrer et se depanner)
+local DEPANNAGE = 150       -- sous ce niveau, sans charbon au coffre, elle brule des buches de sa recolte
+local POUSSES_MIN = 6       -- sous ce stock de pousses, elle balaie les feuilles (elles en donnent)
+local GROS_ARBRE = 6        -- tronc de plus de 6 buches (gros chene a branches) : toujours balaye
+local H_ANNEAU = 7          -- hauteur degagee en 3x3 autour de la pousse (un chene a besoin de 4 a 7 blocs libres)
+local H_COLONNE = 14        -- gros chene : colonne libre jusque-la
+local COLONNES_LIBRES = { 6, 10, 14, 18, 22 }   -- entre les arbres : jamais une pousse, on peut y passer
 local POUSSE = "minecraft:oak_sapling"
 -- Terre gardee sur elle : si le sol d'un emplacement n'est pas de la
 -- terre ou de l'herbe (pierre, sable, trou, eau), elle le remplace.
@@ -170,6 +178,12 @@ local function compter(test)
   return n
 end
 
+local function libres()
+  local n = 0
+  for s = 1, 16 do if turtle.getItemCount(s) == 0 then n = n + 1 end end
+  return n
+end
+
 local function trouver(test)
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
@@ -203,12 +217,16 @@ end
 
 -- Panne seche loin de la base : brule ce qui brule (buches coupees...),
 -- sauf les pousses et la terre.
+local brulees = 0            -- buches brulees comme carburant (pour ne pas les compter en negatif)
 local function urgence()
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
     if d and not estLaPousse(d.name) and not estTerre(d.name) then
       turtle.select(s)
-      if turtle.refuel(1) then turtle.select(1); return true end
+      if turtle.refuel(1) then
+        if estBuche(d.name) then brulees = brulees + 1 end
+        turtle.select(1); return true
+      end
     end
   end
   turtle.select(1)
@@ -246,6 +264,7 @@ local function estNaturel(nom)
     or nom:find("grass_block", 1, true) ~= nil or nom:find("sapling", 1, true) ~= nil
 end
 local doux = false
+local function DIR_VECTEUR(d) return { DX[d], DZ[d] } end
 local function peutCreuser(x, y, z, nom)
   -- ferme des perles (puits en x = 1, salle sous x 0..2, z -5..-12) : jamais
   if x >= 0 and x <= 2 and z >= -13 and z <= -5 then return false end
@@ -324,7 +343,22 @@ end
 
 -- Chemins en surface (y = 0) : on ne marche que dans la voie x = 3 et
 -- dans les couloirs d'acces, jamais sur une case d'arbre.
+local function colonneLibre(x1, x2)
+  local meilleure, cout = nil, math.huge
+  for _, c in ipairs(COLONNES_LIBRES) do
+    local d = math.abs(x1 - c) + math.abs(c - x2)
+    if d < cout then meilleure, cout = c, d end
+  end
+  return meilleure
+end
+
 local function allerA(x, z)
+  -- dans l'air au-dessus d'une pousse (arret en plein degagement) : sortir
+  -- d'abord par le couloir, jamais redescendre sur la pousse
+  if etat.y > 0 and RANGEES[etat.z] then
+    local ok, err = axe("z", etat.z + 1)
+    if not ok then return false, err end
+  end
   -- au-dessus du coffre a cuire (plein) : reculer d'abord en z = -1, puis
   -- redescendre en x = 2 (la case (1, 0, -1) peut etre prise par un coffre)
   if etat.y >= 1 and etat.z > -1 then
@@ -341,7 +375,13 @@ local function allerA(x, z)
     if not ok then return false, err end
   end
   if etat.z ~= z then
-    ok, err = axe("x", X_VOIE)
+    -- d'un couloir a l'autre : par une colonne libre entre les arbres (bien
+    -- plus court que la voie x = 3) ; sinon par la voie
+    local xc = X_VOIE
+    if etat.z <= -8 and z <= -8 and etat.x >= COLONNES_LIBRES[1] and x >= COLONNES_LIBRES[1] then
+      xc = colonneLibre(etat.x, x)
+    end
+    ok, err = axe("x", xc)
     if ok then ok, err = axe("z", z) end
     if not ok then return false, err end
   end
@@ -485,9 +525,66 @@ local function balayer(cx, cz, r)
   versCase(cx, cz)
 end
 
--- Coupe l'arbre devant elle (tronc, puis feuilles du sommet), revient au
--- couloir d'acces. Les feuilles hautes sont balayees en descendant.
-local function couper(a)
+-- Casse (sans bouger) le bloc devant elle s'il gene : jamais une pousse, ni
+-- ce que peutCreuser interdit (base, ferme des perles, blocs CC:Tweaked).
+local function degagerDevant()
+  for _ = 1, 6 do
+    local vu, bloc = turtle.inspect()
+    if not vu then return end
+    local d = DIR_VECTEUR(etat.dir)
+    if estPousse(bloc.name) or not peutCreuser(etat.x + d[1], etat.y, etat.z + d[2], bloc.name) then return end
+    turtle.dig()
+    sleep(0.2)          -- sable, gravier qui tombent
+  end
+end
+
+-- Un chene ne pousse que si une colonne libre l'attend : un tronc de 4 a 7
+-- blocs et, au-dessus du premier, un carre de 3 x 3 (les feuilles, elles,
+-- remplacent seulement l'air, les feuilles et l'herbe). Un bloc de terre
+-- sur la pousse (colline) l'empeche de grandir a jamais. Elle degage donc le
+-- 3 x 3 jusqu'a H_ANNEAU de haut, puis la colonne tant qu'un bloc la ferme
+-- (gros chene, jusqu'a H_COLONNE). Elle ne descend jamais sur la pousse : elle
+-- travaille depuis le dessus (y >= 1). Depuis le couloir, face a l'arbre.
+local function degager(a)
+  local function sortir()
+    if etat.y > 0 then axe("z", a.z + 1) end     -- par le haut, jamais sur la pousse
+    axe("y", 0)
+    tourner(2)
+  end
+  local ok, err = axe("y", 1)
+  if ok then ok, err = axe("z", a.z) end
+  if not ok then sortir(); return false, err end
+  for y = 1, H_ANNEAU do
+    ok, err = axe("y", y)
+    if not ok then break end
+    -- les 4 cases en croix : les deux voisines en z par un pas, les deux autres de la case centrale
+    for _, dz in ipairs({ 1, -1 }) do
+      ok, err = axe("z", a.z + dz)
+      if not ok then break end
+      tourner(1); degagerDevant()      -- diagonales
+      tourner(3); degagerDevant()
+      ok, err = axe("z", a.z)
+      if not ok then break end
+    end
+    if not ok then break end
+    tourner(1); degagerDevant()
+    tourner(3); degagerDevant()
+  end
+  -- colonne : tant qu'un bloc ferme le haut (gros chene)
+  while ok and etat.y < H_COLONNE do
+    local vu = turtle.inspectUp()
+    if not vu then break end
+    ok, err = axe("y", etat.y + 1)
+  end
+  sortir()
+  return ok, err
+end
+
+-- Coupe l'arbre devant elle, revient au couloir d'acces. Le tronc se coupe
+-- toujours ; les feuilles du sommet ne se balaient que si elle manque de
+-- pousses (elles en donnent) ou si c'est un gros chene a branches : le
+-- balayage coute l'essentiel du carburant d'une coupe (~70 cases par arbre).
+local function couper(a, peutBalayer)
   local vu, bloc = turtle.inspect()
   if not (vu and estBuche(bloc.name)) then return false end
   turtle.dig()
@@ -502,16 +599,20 @@ local function couper(a)
     if not ok then break end
   end
   local haut = etat.y
-  -- cime : 2 couches de rayon 1 au-dessus, 2 de rayon 2 dessous
-  doux = true
-  for _, c in ipairs({ { 1, 1 }, { 0, 1 }, { -1, 2 }, { -2, 2 } }) do
-    local y = haut + c[1]
-    if y >= 1 then
-      axe("y", y)
-      balayer(a.x, a.z, c[2])
+  local balayer_ = compter(estLaPousse) < POUSSES_MIN or haut >= GROS_ARBRE
+  if balayer_ and not peutBalayer() then balayer_ = false end
+  if balayer_ then
+    -- cime : 2 couches de rayon 1 au-dessus, 2 de rayon 2 dessous
+    doux = true
+    for _, c in ipairs({ { 1, 1 }, { 0, 1 }, { -1, 2 }, { -2, 2 } }) do
+      local y = haut + c[1]
+      if y >= 1 then
+        axe("y", y)
+        balayer(a.x, a.z, c[2])
+      end
     end
+    doux = false
   end
-  doux = false
   ok, err = axe("y", 0)
   if ok then ok, err = axe("x", a.x) end
   if ok then ok, err = axe("z", a.z + 1) end
@@ -520,7 +621,7 @@ local function couper(a)
   local b = lireBois()
   b.coupes = (b.coupes or 0) + 1
   ecrireBois(b)
-  return true
+  return true, balayer_
 end
 
 -- Ce qui se jette sur place : gravats des collines creusees en chemin.
@@ -626,6 +727,10 @@ local function refaireLePlein()
   if carburant() >= CARBURANT_MIN then return true end
   bruler(CARBURANT_VISE)
   if carburant() >= CARBURANT_MIN then return true end
+  -- le coffre etait vide il y a moins d'une heure, ou plus assez de carburant
+  -- pour l'aller-retour : inutile de s'user en trajets a vide
+  if etat.videLe and maintenant() - etat.videLe < 3600 then return false end
+  if carburant() < SEC then return false end
   local ok, err = allerA(1, -1)
   if not ok and etat.x == 2 and etat.z == -1 and etat.y == 0 then
     ok, err = true, nil              -- coffre en (1, 0, -1) : on monte en x = 2
@@ -649,28 +754,82 @@ local function refaireLePlein()
     turtle.select(1)
   end
   journal("Carburant : " .. tostring(turtle.getFuelLevel()))
+  etat.videLe = carburant() < CARBURANT_MIN and maintenant() or nil
+  sauver()
   return carburant() >= CARBURANT_MIN
+end
+
+local function depanner()
+  if carburant() >= DEPANNAGE then return end
+  local brule = 0
+  for sl = 1, 16 do
+    local d = turtle.getItemDetail(sl)
+    if d and estBuche(d.name) then
+      turtle.select(sl)
+      while carburant() < DEPANNAGE and turtle.getItemCount(sl) > 0 do
+        if not turtle.refuel(1) then break end
+        brule = brule + 1
+      end
+    end
+  end
+  turtle.select(1)
+  if brule > 0 then journal(("Depannage : %d buche(s) de ma recolte brulee(s), carburant %s")
+    :format(brule, tostring(turtle.getFuelLevel()))) end
 end
 
 -- ---------------------------------------------------------------------
 -- Tournee
 -- ---------------------------------------------------------------------
+local function distance(x1, z1, x2, z2) return math.abs(x1 - x2) + math.abs(z1 - z2) + 6 end
+
+-- Le carburant permet-il ce travail (aller, cout, retour au parking) en
+-- gardant RESERVE ? Elle ne depense jamais la reserve : c'est ce qui la
+-- sauvait avant (panne a 3 de carburant en pleine coupe).
+local function peutPayer(a, cout)
+  local f = carburant()
+  if f == math.huge then return true end
+  local ax, az = a.x, a.z + 1
+  return f - distance(etat.x, etat.z, ax, az) - cout - distance(ax, az, PARKING_X, PARKING_Z) >= RESERVE
+end
+
+-- Les rangs tournent d'une tournee a l'autre et se parcourent en serpentin :
+-- peu de marche, et aucun rang n'est toujours le dernier servi.
+local function ordreArbres(b)
+  b.tour = (b.tour or 0) + 1
+  local ordre = {}
+  for jj = 0, RANGS - 1 do
+    local j = (b.tour + jj) % RANGS + 1
+    local z = Z0 - ECART * (j - 1)
+    local rang = {}
+    for _, a in ipairs(ARBRES) do if a.z == z then rang[#rang + 1] = a end end
+    if jj % 2 == 1 then
+      for k = #rang, 1, -1 do ordre[#ordre + 1] = rang[k] end
+    else
+      for k = 1, #rang do ordre[#ordre + 1] = rang[k] end
+    end
+  end
+  return ordre
+end
+
+-- Moyenne mobile du cout reel (carburant) d'un travail.
+local function mesurer(cout, cle, depense)
+  if depense and depense > 0 and depense < 2000 then
+    cout[cle] = math.floor(0.6 * cout[cle] + 0.4 * depense + 0.5)
+  end
+end
+
 -- permis : elle peut couper (le depot n'est pas plein de buches).
-local function tournee(permis)
+-- buches : buches au depot (pour s'arreter au plafond en cours de tournee).
+local function tournee(permis, buches)
   local b = lireBois()
   b.arbres = b.arbres or {}
-  local coupes, vus = 0, 0
-  -- Les emplacements plantes depuis le plus longtemps d'abord (sans quoi
-  -- le plafond de coupes par tournee la ferait recouper toujours les memes
-  -- arbres) ; ceux sans trace de plantation passent en premier.
-  local ordre = {}
-  for i, a in ipairs(ARBRES) do ordre[i] = { a = a, i = i, p = (b.arbres[a.cle] or {}).plante or -1 } end
-  table.sort(ordre, function(u, v)
-    if u.p ~= v.p then return u.p < v.p end
-    return u.i < v.i
-  end)
-  for _, o in ipairs(ordre) do
-    local a = o.a
+  b.cout = b.cout or {}
+  local cout = { sobre = b.cout.sobre or 40, balai = b.cout.balai or 110, degage = b.cout.degage or 60 }
+  local coupes, vus, recolte, manque = 0, 0, 0, false
+  local ordre = ordreArbres(b)
+  b.cout = cout
+  ecrireBois(b)
+  for _, a in ipairs(ordre) do
     local s = b.arbres[a.cle] or {}
     local t = maintenant()
     local aVoir = not s.plante or (t - s.plante) >= POUSSE_MIN
@@ -681,40 +840,79 @@ local function tournee(permis)
       if t - (s.vuLe or -1e9) < 6 * 3600 then aVoir = false else s.vuLe = t end
     end
     if aVoir and s.plante and not permis then aVoir = false end
-    if aVoir and s.plante and coupes >= COUPES_PAR_TOUR then aVoir = false end
-    if aVoir then
+    if aVoir and s.plante and (coupes >= COUPES_PAR_TOUR or (buches or 0) + recolte >= LIMITE_BUCHES) then aVoir = false end
+    -- place a degager (jamais fait, ou plus de 2 echecs aujourd'hui)
+    local aDeg = not s.degage and not ((s.degEchecs or 0) >= 2 and (t - (s.degEssai or 0)) < 24 * 3600)
+    if aVoir or aDeg then
+      local prix = 0
+      if aDeg then prix = prix + cout.degage end
+      if aVoir then prix = prix + (compter(estLaPousse) < POUSSES_MIN and cout.balai or cout.sobre) end
+      if not peutPayer(a, math.floor(prix * 1.3)) then
+        manque = true
+        aVoir, aDeg = false, false
+      end
+    end
+    if aVoir or aDeg then
+      -- jamais de buche perdue : inventaire presque plein = elle vide d'abord
+      if libres() < 4 then
+        local n = deposer()
+        if n == nil then manque = true; break end
+        if not peutPayer(a, cout.sobre) then manque = true; break end
+      end
       vus = vus + 1
       local ok, err = versArbre(a)
       if not ok then return false, err end
       local vu, bloc = turtle.inspect()
       s.devant = vu and bloc.name or "rien"
       if vu and estBuche(bloc.name) then
-        if permis and coupes < COUPES_PAR_TOUR then
-          local avant = compter(estBuche)
-          local c, e = couper(a)
-          if not c then return false, e end
+        s.degage = true                  -- un arbre a pousse ici : la place est libre
+        if permis and coupes < COUPES_PAR_TOUR and (buches or 0) + recolte < LIMITE_BUCHES then
+          local avant, f0, br0 = compter(estBuche), carburant(), brulees
+          local c, balaye = couper(a, function() return peutPayer(a, cout.balai) end)
+          if not c then return false, balaye end
           coupes = coupes + 1
+          local gain = compter(estBuche) - avant + (brulees - br0)
+          local depense = f0 ~= math.huge and (f0 - carburant()) or nil
+          mesurer(cout, balaye and "balai" or "sobre", depense)
+          recolte = recolte + gain
           b = lireBois()
-          b.buches = (b.buches or 0) + compter(estBuche) - avant
-          journal(("Arbre %s coupe : %d buche(s)"):format(a.cle, compter(estBuche) - avant))
-          s = { }
+          b.buches = (b.buches or 0) + gain
+          journal(("Arbre %s coupe : %d buche(s), %s carburant%s"):format(a.cle, gain,
+            tostring(depense), balaye and ", feuilles balayees" or ""))
+          s = { degage = true }
           local p, pe = planter(a, s)
           if not p then journal("Pas replante : " .. tostring(pe)) end
         end
-      elseif vu and estPousse(bloc.name) then
-        s.plante = s.plante or t
       else
-        local p, pe = planter(a, s)
-        if not p then
-          s.essai = t
-          if pe ~= "plus de pousse de chene" then journal("Pas plante en " .. a.cle .. " : " .. tostring(pe)) end
+        if aDeg then
+          local f0 = carburant()
+          local d, de = degager(a)
+          if d then
+            s.degage, s.degEchecs = true, nil
+            mesurer(cout, "degage", f0 ~= math.huge and (f0 - carburant()) or nil)
+            journal("Place degagee autour de " .. a.cle)
+          else
+            s.degEchecs, s.degEssai = (s.degEchecs or 0) + 1, t
+            journal("Degagement impossible en " .. a.cle .. " : " .. tostring(de))
+          end
+          vu, bloc = turtle.inspect()
+        end
+        if vu and estPousse(bloc.name) then
+          s.plante = s.plante or t
+        elseif aVoir then
+          local p, pe = planter(a, s)
+          if not p then
+            s.essai = t
+            if pe ~= "plus de pousse de chene" then journal("Pas plante en " .. a.cle .. " : " .. tostring(pe)) end
+          end
         end
       end
       b.arbres[a.cle] = s
+      b.cout = cout
       ecrireBois(b)
     end
   end
-  return true, coupes, vus
+  return true, coupes, vus, manque
 end
 
 local function garer()
@@ -725,27 +923,43 @@ local function boucle()
   while true do
     etat.mode = "tournee"
     sauver()
-    local buches, err = deposer()
-    if buches == nil then journal("Depot : " .. tostring(err or "illisible")) end
+    -- plein d'abord (elle porte encore ses buches : en panne seche, sans
+    -- charbon au coffre du haut, elle en brule juste assez pour se depanner)
     refaireLePlein()
+    depanner()
+    local buches, err
+    if carburant() < SEC then
+      journal(("A sec (carburant %s) : j'attends du charbon (coffre du haut) ou des buches dans mon inventaire")
+        :format(tostring(turtle.getFuelLevel())))
+      bruler(CARBURANT_VISE)
+    elseif carburant() >= 300 or aDeposer() then
+      buches, err = deposer()
+      if buches == nil then journal("Depot : " .. tostring(err or "illisible")) end
+    end
     local permis = buches ~= nil and buches < LIMITE_BUCHES
     do
       local b = lireBois()
       b.depot, b.permis, b.vuLe = buches, permis, maintenant()
       ecrireBois(b)
     end
-    if not permis then
+    if not permis and (buches ~= nil or carburant() >= SEC) then
       journal(buches and ("Depot : %d buches (plafond %d) : je ne coupe pas"):format(buches, LIMITE_BUCHES)
         or "Depot illisible : je ne coupe pas")
     end
-    local ok, res, vus = tournee(permis)
+    local ok, res, vus, manque
+    if carburant() < SEC then ok, res, vus, manque = true, 0, 0, true
+    else ok, res, vus, manque = tournee(permis, buches) end
     if not ok then journal("Tournee interrompue : " .. tostring(res))
-    else journal(("Tournee : %d emplacement(s) regarde(s), %d arbre(s) coupe(s)"):format(vus or 0, res or 0)) end
-    if aDeposer() then
+    else
+      journal(("Tournee : %d emplacement(s) regarde(s), %d arbre(s) coupe(s), carburant %s%s")
+        :format(vus or 0, res or 0, tostring(turtle.getFuelLevel()),
+          manque and " (travail laisse faute de carburant)" or ""))
+    end
+    if aDeposer() and carburant() >= SEC then
       deposer()
       refaireLePlein()
     end
-    garer()
+    if carburant() >= SEC then garer() end
     jeterGravats()          -- terre en trop, cailloux : jetes au parking
     etat.mode = "attente"
     sauver()
