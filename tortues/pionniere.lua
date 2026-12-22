@@ -2555,10 +2555,22 @@ end
 -- garde). Renvoie true, ou false, la raison et attendre (cuisson).
 local function fabriquerMineuse()
   local u = lireUsine()
+  -- Apres un redemarrage au milieu d'une fabrication, des ingredients ou
+  -- un produit (la pioche, par exemple) attendent encore dans le coffre a
+  -- cuire : on les reprend d'abord (en gardant des cases libres) et on
+  -- compte aussi ce que la tortue porte.
+  viderTampon(8)
   local stock = contenuDepot()
-  local function a(nom) return stock[nom] or 0 end
+  local function a(nom) return (stock[nom] or 0) + compterInventaire(estNom(nom)) end
   local tortue = a(K.TORTUE) > 0
   if tortue and u.equipee then return true end
+  -- Redemarrage pendant l'assemblage de la Mining Turtle : la pioche a ete
+  -- consommee, mais « equipee » n'a pas eu le temps d'etre ecrit.
+  if tortue and u.mineuseEnCours and a(K.PIOCHE) == 0 then
+    u.equipee, u.mineuseEnCours = true, nil
+    ecrireUsine(u)
+    return true
+  end
 
   local ordi = not tortue and a(K.ORDI) == 0
   local coffre = not tortue and a(K.COFFRE) == 0
@@ -2639,11 +2651,12 @@ local function fabriquerMineuse()
   end
   if ok and not tortue then
     ok, err = fabriquer(K.GRILLE_TORTUE, 1, "tortue")
-    if ok then u.equipee = false; ecrireUsine(u) end
+    if ok then u.equipee, u.mineuseEnCours = false, nil; ecrireUsine(u) end
   end
   if ok then
+    u.mineuseEnCours = true; ecrireUsine(u)
     ok, err = fabriquer(K.GRILLE_MINEUSE, 1, "Mining Turtle")
-    if ok then u.equipee = true; ecrireUsine(u) end
+    if ok then u.equipee, u.mineuseEnCours = true, nil; ecrireUsine(u) end
   end
   if not ok then return false, err, false end
   return true

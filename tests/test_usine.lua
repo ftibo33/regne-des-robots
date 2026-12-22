@@ -157,6 +157,31 @@ do
   verifier(f["mining_turtle"] == 1, "1 Mining Turtle fabriquee")
 end
 
+print("3b. redemarrage pendant une fabrication : la pioche attend dans le coffre a cuire")
+do
+  local S = base({ depot = {} })
+  S.depot.inv[20] = { name = "computercraft:turtle_normal", count = 1 }
+  S.tampon.inv[1] = { name = "minecraft:diamond_pickaxe", count = 1 }
+  local f = io.open(S.dossier .. "/usine", "w"); f:write("{ equipee = false }"); f:close()
+  local ok, err = sim.lancer(S, PROG, "tortue")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(not table.concat(S.sortie, " | "):find("diamants", 1, true), "ne reclame pas de diamants")
+  verifierTortue(S, "")
+  verifier((S.fabrique or {})["mining_turtle"] == 1, "Mining Turtle assemblee avec la pioche reprise")
+end
+
+print("3c. redemarrage apres l'assemblage de la Mining Turtle, avant d'ecrire l'etat")
+do
+  local S = base({ depot = {} })
+  S.depot.inv[20] = { name = "computercraft:turtle_normal", count = 1 }
+  local f = io.open(S.dossier .. "/usine", "w"); f:write("{ equipee = false, mineuseEnCours = true }"); f:close()
+  local ok, err = sim.lancer(S, PROG, "tortue")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(not table.concat(S.sortie, " | "):find("diamants", 1, true), "ne reclame pas de diamants")
+  verifierTortue(S, "")
+  verifier(not (S.fabrique or {})["mining_turtle"], "pas refabriquee")
+end
+
 print("4. berceau occupe : la tortue fabriquee attend au depot")
 do
   local S = S1
@@ -179,7 +204,7 @@ do
 end
 
 print("5. redemarrages au hasard pendant pionniere tortue")
-math.randomseed(13)
+math.randomseed(11)
 local total = 0
 for essai = 1, 30 do
   local S = base()
