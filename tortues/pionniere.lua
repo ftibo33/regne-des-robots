@@ -3694,7 +3694,7 @@ end
 -- Deux reseaux de galeries : « profond » (fond du puits + 5, diamants,
 -- redstone, or) et « haut » (vers y = 24 : fer abondant, un peu de charbon,
 -- jamais de charbon sous y = 0). Les champs etat.niveau / tunnel / etape
--- sont ceux du reseau actif ; l'autre est range dans etat.autre. Le choix
+-- sont ceux du reseau actif ; les autres sont ranges dans etat.ranges. Le choix
 -- se fait a la base (le depot est a portee), selon ce qui manque :
 --   fer pour les tortues pas encore fabriquees, ou charbon bas tant que la
 --   bucheronne n'existe pas -> haut ; sinon profond. Chaque reseau garde sa
@@ -3704,6 +3704,9 @@ end
 --   est deja creuse jusque-la) : pas de GPS.
 -- ---------------------------------------------------------------------
 K.ECART_HAUT = 81            -- niveau haut = niveau profond + 81 (y -57 -> 24)
+K.ECART_OR = 41              -- niveau « or » = niveau profond + 41 (y -57 -> -16,
+                             -- pic de l'or) : les 32 lingots des 4 hotes GPS
+K.OR_PAR_HOTE = 8            -- lingots d'or par modem Ender (un par hote GPS)
 K.ETAPES_MIN = 150           -- etapes minimum dans un reseau avant d'en changer
 K.ETAPES_ALTERNE = 600       -- tranche d'alternance quand seul le charbon manque
 K.FER_PAR_TORTUE = 7         -- lingots de fer par tortue fabriquee
@@ -3751,19 +3754,67 @@ function K.reseauVoulu(actif)
     local charbon = n(estCombustible) + (compterDans("top", estCombustible) or 0)
     if charbon < K.CHARBON_BAS then return "haut", "charbon" end
   end
+  -- fer et diamants des tortues, charbon : acquis. Tant que la constellation
+  -- GPS n'est pas complete et que l'or manque, on va au niveau de l'or.
+  local besoin = K.orVoulu()
+  if besoin > 0 then
+    local or_ = n(estNom(K.OR)) + n(estNom("minecraft:raw_gold"))
+      + (compterDans("front", estNom("minecraft:raw_gold")) or 0)
+    if or_ < besoin then return "or", "or" end
+  end
   return "profond"
+end
+
+-- Lingots d'or qu'il faut encore pour finir le GPS : 8 par modem Ender
+-- (hotes pas encore poses, plus celui du central s'il manque). 0 : rien.
+function K.orVoulu()
+  if not K.GPS then return 0 end
+  local g = lireGps()
+  if g.fini then return 0 end
+  local restants = 0
+  for i = 1, #K.GPS_HOTES do
+    if not g.hotes[i] then restants = restants + 1 end
+  end
+  local besoin = restants * K.OR_PAR_HOTE
+  local c = lireCentral()
+  if CENTRAL_ENDER and not c.ender then besoin = besoin + K.OR_MODEM_ENDER end
+  return besoin
+end
+
+-- Reseaux ranges (tous sauf l'actif), par nom. Un ancien etat n'avait qu'un
+-- etat.autre : on le range sous le nom de l'autre reseau.
+function K.reseauxRanges()
+  if not etat.ranges then
+    etat.ranges = {}
+    if etat.autre then
+      etat.ranges[K.reseauActif() == "haut" and "profond" or "haut"] = etat.autre
+    end
+    etat.autre = nil
+  end
+  return etat.ranges
+end
+
+-- Niveau d'un reseau (y relatif a la base). Le niveau profond est celui du
+-- puits ; les autres s'en deduisent (pas de GPS ici).
+function K.niveauReseau(nom)
+  local r = K.reseauxRanges()[nom]
+  if r then return r.niveau end
+  local profond = (K.reseauActif() == "profond") and etat.niveau
+    or (K.reseauxRanges().profond or {}).niveau or etat.niveau
+  local ecart = (nom == "or") and K.ECART_OR or K.ECART_HAUT
+  return nom == "profond" and profond or math.min(profond + ecart, -3)
 end
 
 function K.changerReseau(nom, raison)
   if nom == K.reseauActif() then return end
+  local ranges = K.reseauxRanges()
+  local niveauNouveau = K.niveauReseau(nom)
   local actif = { niveau = etat.niveau, tunnel = etat.tunnel, etape = etat.etape,
                   bras = etat.bras, tour = etat.tour, fait = etat.fait,
                   hub = etat.hub, hx = etat.hx, hz = etat.hz, ox = etat.ox, oz = etat.oz }
-  local autre = etat.autre
+  local autre = ranges[nom]
   if not autre then
-    if nom ~= "haut" then return end
-    autre = { niveau = math.min(etat.niveau + K.ECART_HAUT, -3),
-              tunnel = K.GALERIE_TUNNEL, etape = 0 }
+    autre = { niveau = niveauNouveau, tunnel = K.GALERIE_TUNNEL, etape = 0 }
     if etat.nomade then
       -- mineuse nomade : le nouveau reseau a son premier hub ici, au-dessus
       -- ou au-dessous du hub actuel (le puits qu'elle vient de creuser)
@@ -3772,10 +3823,11 @@ function K.changerReseau(nom, raison)
       autre.hub, autre.hx, autre.hz, autre.ox, autre.oz = 0, cx, cz, cx, cz
     end
   end
+  ranges[K.reseauActif()] = actif
+  ranges[nom] = nil
   etat.niveau, etat.tunnel, etat.etape = autre.niveau, autre.tunnel, autre.etape
   etat.bras, etat.tour, etat.fait = autre.bras, autre.tour, autre.fait
   etat.hub, etat.hx, etat.hz, etat.ox, etat.oz = autre.hub, autre.hx, autre.hz, autre.ox, autre.oz
-  etat.autre = actif
   K.normaliserBras()
   etat.reseau = nom
   etat.pasReseau = 0
@@ -3847,6 +3899,9 @@ function K.choisirReseau()
   if actif == "haut" and voulu == "haut" and raison == "charbon"
       and depuis >= K.ETAPES_ALTERNE then
     voulu, raison = "profond", "alternance (charbon rare en haut)"
+  end
+  if actif == "or" and voulu == "or" and depuis >= K.ETAPES_ALTERNE then
+    voulu, raison = "profond", "alternance (or rare, retour au fond)"
   end
   -- 3 diamants trouves au fond et fer a chercher : on monte tout de suite
   -- (sans attendre ETAPES_MIN, qui ne sert qu'a eviter les allers-retours)
@@ -3931,11 +3986,7 @@ function K.changerNiveauNomade(voulu)
   local cx, cz = K.centreHub()
   local ok, err = K.allerGalerie(cx, etat.y, cz)
   if not ok then journal("Changement de niveau impossible : " .. tostring(err)) return false end
-  local cible = etat.autre and etat.autre.niveau
-  if not cible then
-    if voulu ~= "haut" then return false end
-    cible = math.min(etat.niveau + K.ECART_HAUT, -3)
-  end
+  local cible = K.niveauReseau(voulu)
   journal(("Changement de niveau : reseau %s (y = %d)"):format(voulu, cible))
   ok, err = K.allerGalerie(cx, cible, cz)
   if not ok then
@@ -3943,7 +3994,7 @@ function K.changerNiveauNomade(voulu)
     -- elle reste ou elle est : le reseau actuel reprend (hub suivant)
     return false
   end
-  K.changerReseau(voulu, voulu == "haut" and "le jumeau demande du fer" or "assez de fer")
+  K.changerReseau(voulu, "voeu de la gardienne : " .. voulu)
   -- son hub dans ce reseau n'est pas forcement ici
   local hx, hz = K.centreHub()
   if hx ~= etat.x or hz ~= etat.z then
@@ -3959,7 +4010,7 @@ function K.nouveauHub()
   -- fin de tronc : echange (le coffre jumeau dit s'il faut du fer, voir
   -- K.voeuHaut), puis changement de niveau si le besoin a change
   K.echangeEnder("fin de tronc")
-  local voulu = etat.voeuHaut and "haut" or "profond"
+  local voulu = etat.voeuNiveau or (etat.voeuHaut and "haut") or "profond"
   if voulu ~= K.reseauActif() and (etat.pasReseau or 0) >= K.ETAPES_MIN then
     etat.bras = 4          -- le bras 4 reste « fini » : au retour, hub suivant
     if K.changerNiveauNomade(voulu) then return end
@@ -4084,17 +4135,20 @@ function K.prendreDansEnder(cible)
   turtle.select(1)
 end
 
--- Le voeu de la gardienne : une cobblestone dans le coffre = « il faut du
--- fer, va au niveau haut ». La mineuse ne depose jamais de cobblestone (elle en
--- garde 64 et jette le reste), donc c'est sans ambiguite. nil : illisible.
+-- Le voeu de la gardienne : des cobblestones dans le coffre. 1 = « il faut du
+-- fer, va au niveau haut », 2 = « il faut de l'or, va au niveau de l'or ».
+-- La mineuse ne depose jamais de cobblestone (elle en garde 64 et jette le
+-- reste), donc c'est sans ambiguite. nil : illisible.
 K.MARQUEUR_HAUT = "minecraft:cobblestone"
+K.VOEUX = { [0] = "profond", [1] = "haut", [2] = "or" }
 function K.lireVoeu()
   local ok, liste = pcall(peripheral.call, "top", "list")
   if not ok or type(liste) ~= "table" then return nil end
+  local n = 0
   for _, it in pairs(liste) do
-    if it.name == K.MARQUEUR_HAUT then return true end
+    if it.name == K.MARQUEUR_HAUT then n = n + (it.count or 1) end
   end
-  return false
+  return K.VOEUX[math.min(n, 2)]
 end
 
 -- Echange complet avec le coffre Ender, a l'endroit ou elle se trouve. Chaque
@@ -4136,7 +4190,7 @@ function K.echangeEnder(raison)
   end
   if etat.echange == "echange" or etat.echange == "attente" then
     local voeu = K.lireVoeu()
-    if voeu ~= nil then etat.voeuHaut = voeu end
+    if voeu ~= nil then etat.voeuNiveau, etat.voeuHaut = voeu, nil end
     local tours = 0
     while true do
      K.deposerDansEnder()
@@ -4306,8 +4360,8 @@ function K.jumeauService()
         end
       end
       -- le voeu : une cobblestone du coffre veut dire « niveau haut »
-      local c = (voulu == "haut") and trouverItem(K.MARQUEUR_HAUT)
-      if c then turtle.select(c); turtle.dropDown(1) end
+      local c = (voulu ~= "profond") and trouverItem(K.MARQUEUR_HAUT)
+      if c then turtle.select(c); turtle.dropDown(voulu == "or" and 2 or 1) end
       turtle.select(1)
     end
   end

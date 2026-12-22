@@ -31,6 +31,7 @@ do
   sub("K%.RALLONGE_BRAS = 60", "K.RALLONGE_BRAS = 3")
   sub("K%.NIVEAU_MAX_ARRIERE = %-16", "K.NIVEAU_MAX_ARRIERE = -2")
   sub("K%.ECART_HAUT = 81", "K.ECART_HAUT = 10")
+  sub("K%.ECART_OR = 41", "K.ECART_OR = 5")
   sub("K%.ETAPES_ALTERNE = 600", "K.ETAPES_ALTERNE = 100000")
   local f = assert(io.open(PROG, "w")); f:write(t); f:close()
 end
