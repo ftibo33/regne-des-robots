@@ -298,6 +298,7 @@ do
   verifier(ok, "elle passe au reseau de l'or a la fin du tronc")
   if ok then
     verifier(e.niveau == profond + 5, "niveau or = fond + ecart (" .. tostring(e.niveau) .. ")")
+    verifier(e.ranges.profond.bras == 4, "le tronc profond est fini avant le changement (bras " .. tostring(e.ranges.profond.bras) .. ")")
     verifier(e.ranges and e.ranges.profond and e.ranges.profond.niveau == profond, "le reseau profond garde sa progression")
     -- le voeu change : une cobblestone = niveau haut
     S.ender = { [1] = { name = "minecraft:coal", count = 60 }, [2] = { name = "minecraft:cobblestone", count = 1 } }
