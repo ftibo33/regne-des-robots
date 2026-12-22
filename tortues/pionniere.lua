@@ -681,6 +681,20 @@ local function estSable(nom)
   return nom == "minecraft:sand" or nom == "minecraft:red_sand"
 end
 
+-- Quartz de l'Overworld (mod Sky's Overworld Quartz 1.2 : le minerai donne
+-- des fragments, `overworldquartzore:quartz_fragment`, et la recette est
+-- 4 fragments = 1 quartz, sans forme). Verifie dans le jar du mod. Par
+-- prudence (autre version du mod), on reconnait aussi tout item hors
+-- Minecraft dont le nom contient « quartz » et « fragment ». Sans le mod,
+-- rien de tout cela ne se declenche. Plafond du stock au depot :
+-- K.LIMITE_QUARTZ quartz (fragments comptes pour un quart).
+K.QUARTZ = "minecraft:quartz"
+K.LIMITE_QUARTZ = 64
+function K.estFragment(nom)
+  return nom:find("quartz", 1, true) ~= nil and nom:find("fragment", 1, true) ~= nil
+    and nom:match("^minecraft:") == nil
+end
+
 local function estACuire(nom)
   return CUIRE[nom] == true or (CUIRE_BUCHES and estBuche(nom))
 end
@@ -777,6 +791,30 @@ local function deposer()
       end
     end
   end
+
+  -- Quartz et fragments au-dela du plafond : a la poubelle (ou devant).
+  -- Le depot n'est lu que si la tortue porte du quartz ou des fragments.
+  local stockQ
+  for slot = 1, 16 do
+    local d = turtle.getItemDetail(slot)
+    if d and (d.name == K.QUARTZ or K.estFragment(d.name)) then
+      if not stockQ then
+        orienter(2)
+        stockQ = 4 * (compterDans("front", estNom(K.QUARTZ)) or 0)
+          + (compterDans("front", K.estFragment) or 0)
+      end
+      local poids = d.name == K.QUARTZ and 4 or 1
+      local garde = math.min(d.count, math.max(0, math.floor((4 * K.LIMITE_QUARTZ - stockQ) / poids)))
+      stockQ = stockQ + garde * poids
+      if d.count > garde then
+        turtle.select(slot)
+        if not (etat.poubelle and turtle.dropDown(d.count - garde)) then
+          orienter(0); turtle.drop(d.count - garde); orienter(2)
+        end
+      end
+    end
+  end
+  turtle.select(1)
 
   orienter(2)     -- coffre derriere
   local garde = {}
@@ -1944,6 +1982,32 @@ local function poudreDeBlaze()
   end
 end
 
+-- Quartz de l'Overworld : 4 fragments (mod Sky's Overworld Quartz) -> 1
+-- quartz a l'etabli, tant que le depot a moins de K.LIMITE_QUARTZ quartz.
+-- Recette posee en 2x2 (cases 1, 2, 5, 6), valable en forme ou sans forme.
+-- Nom des fragments lu dans le depot ; rien a faire sans le mod.
+local function quartzDeFragments()
+  if not atelierActif() or etat.cuisson then return end
+  for _ = 1, 4 do
+    if slotsLibres() < 3 then return end
+    orienter(2)
+    local ok, contenu = pcall(peripheral.call, "front", "list")
+    if not ok or type(contenu) ~= "table" then return end
+    local nom, fragments, quartz = nil, 0, 0
+    for _, it in pairs(contenu) do
+      if K.estFragment(it.name) then nom = it.name; fragments = fragments + it.count end
+      if it.name == K.QUARTZ then quartz = quartz + it.count end
+    end
+    if not nom then return end
+    -- 16 fabrications au plus : 4 fragments par fabrication tiennent en une pile
+    local nb = math.min(16, math.floor(fragments / 4), K.LIMITE_QUARTZ - quartz)
+    if nb <= 0 then return end
+    if not avoir(nom, 4 * nb) then return end
+    local ok2, err = fabriquer({ [1] = nom, [2] = nom, [5] = nom, [6] = nom }, nb, "quartz")
+    if not ok2 then journal("Atelier : " .. tostring(err)); return end
+  end
+end
+
 -- Pose le bloc `nom` sous la tortue (creuse ce qui est la : terre, sable).
 local function poserDessous(nom)
   local vu, bloc = turtle.inspectDown()
@@ -2491,10 +2555,22 @@ end
 -- garde). Renvoie true, ou false, la raison et attendre (cuisson).
 local function fabriquerMineuse()
   local u = lireUsine()
+  -- Apres un redemarrage au milieu d'une fabrication, des ingredients ou
+  -- un produit (la pioche, par exemple) attendent encore dans le coffre a
+  -- cuire : on les reprend d'abord (en gardant des cases libres) et on
+  -- compte aussi ce que la tortue porte.
+  viderTampon(8)
   local stock = contenuDepot()
-  local function a(nom) return stock[nom] or 0 end
+  local function a(nom) return (stock[nom] or 0) + compterInventaire(estNom(nom)) end
   local tortue = a(K.TORTUE) > 0
   if tortue and u.equipee then return true end
+  -- Redemarrage pendant l'assemblage de la Mining Turtle : la pioche a ete
+  -- consommee, mais « equipee » n'a pas eu le temps d'etre ecrit.
+  if tortue and u.mineuseEnCours and a(K.PIOCHE) == 0 then
+    u.equipee, u.mineuseEnCours = true, nil
+    ecrireUsine(u)
+    return true
+  end
 
   local ordi = not tortue and a(K.ORDI) == 0
   local coffre = not tortue and a(K.COFFRE) == 0
@@ -2575,11 +2651,12 @@ local function fabriquerMineuse()
   end
   if ok and not tortue then
     ok, err = fabriquer(K.GRILLE_TORTUE, 1, "tortue")
-    if ok then u.equipee = false; ecrireUsine(u) end
+    if ok then u.equipee, u.mineuseEnCours = false, nil; ecrireUsine(u) end
   end
   if ok then
+    u.mineuseEnCours = true; ecrireUsine(u)
     ok, err = fabriquer(K.GRILLE_MINEUSE, 1, "Mining Turtle")
-    if ok then u.equipee = true; ecrireUsine(u) end
+    if ok then u.equipee, u.mineuseEnCours = true, nil; ecrireUsine(u) end
   end
   if not ok then return false, err, false end
   return true
@@ -2716,6 +2793,7 @@ local function passageBase()
   end
   construireAtelier()
   poudreDeBlaze()
+  quartzDeFragments()
   if tournee() then deposer() end
   if CENTRAL and not centralFini() then
     local ok, raison, attendre = installerCentral()

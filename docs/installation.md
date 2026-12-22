@@ -30,6 +30,8 @@ Crée un profil CurseForge **Minecraft 1.21.1** avec le chargeur **NeoForge**, p
 | Mekanism | 10.7.19 | Base perso (jetpack) ; les tortues jettent ses minerais pour l'instant |
 | Trash Cans (SuperMartijn642) | dernière 1.21.1 | Poubelle sous la tortue à la base |
 | Ender Tendril | dernière NeoForge 1.21.1 (Modrinth) | Perles de l'Ender sans mobs (modem sans fil) |
+| Enriching Blaze Powder | dernière 1.21.1 | Bloc de redstone cuit = poudre de blaze (yeux de l'Ender sans Nether) |
+| Sky's Overworld Quartz | 1.2 NeoForge 1.21.1 (Modrinth) | Minerai de quartz dans l'Overworld (fragments, 4 = 1 quartz) pour le Geo Scanner. **À installer avant de créer le monde** : le minerai n'apparaît que dans les chunks générés après son installation |
 | JEI (Just Enough Items) | dernière 1.21.1 | Recettes, aide pour toi seulement |
 | spark | 1.10.97 (**version 1.21.1**, pas 1.21.11 qui fait planter) | Profilage du lag |
 | Chunky | 1.4.23 | Prégénération du monde (facultatif) |
