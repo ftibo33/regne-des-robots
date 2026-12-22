@@ -864,8 +864,13 @@ local function refaireLePleinBase(besoin, cibleMax)
       -- coffre du haut vide : les buches du depot (bucheronne) amorcent un
       -- four, qui cuit le reste en charbon de bois. Sans buches : on attend.
       if not K.amorcer() then
-        journal(("Carburant %d / %d requis. Mets du charbon dans le coffre du haut.")
-          :format(turtle.getFuelLevel(), besoin))
+        if K.raisonAmorce then
+          journal(("Carburant %d / %d requis, plus de charbon : %s. Mets du charbon dans le coffre du haut (ou des buches en plus au depot).")
+            :format(turtle.getFuelLevel(), besoin, K.raisonAmorce))
+        else
+          journal(("Carburant %d / %d requis. Mets du charbon dans le coffre du haut.")
+            :format(turtle.getFuelLevel(), besoin))
+        end
       end
       sleep(30)
     elseif turtle.refuel(0) then
@@ -1874,20 +1879,35 @@ end
 K.AMORCE_CARBURANT = 60
 K.AMORCE_RESERVE = 2
 K.AMORCE_BUCHES = 8          -- buches prises au depot, au plus, par passage
+K.BUCHES_PAR_TORTUE = 3      -- 8 planches (coffre) + 2 (batons) = 10 planches = 3 buches
+                             -- d'une MEME sorte par tortue de base a fabriquer
+
+-- Raison du dernier refus de K.amorcer (pour le journal de refaireLePleinBase).
+K.raisonAmorce = nil
+
 function K.amorcer()
+  K.raisonAmorce = nil
   if carburantIllimite() or not atelierActif() then return false end
   if etat.fours == nil then placerFours() end   -- recensement des fours (apres un redemarrage)
   if (etat.fours or 0) == 0 then return false end
-  -- buches du depot (meme celles que le depot garde d'habitude)
+  -- buches du depot, SAUF la reserve des tortues a fabriquer : 3 buches
+  -- d'une meme sorte par tortue (coffre + batons de la pioche), prises sur la
+  -- sorte la plus abondante. Sans cela, le bois du coffre et de la pioche de
+  -- la bucheronne partirait en carburant.
   orienter(2)
   local ok, contenu = pcall(peripheral.call, "front", "list")
-  local nom
+  local compte, nom, gardees = {}, nil, 0
   if ok and type(contenu) == "table" then
     for _, it in pairs(contenu) do
-      if estBuche(it.name) then nom = it.name; break end
+      if estBuche(it.name) then compte[it.name] = (compte[it.name] or 0) + it.count end
+    end
+    for n, k in pairs(compte) do
+      if not nom or k > compte[nom] then nom = n end
     end
   end
-  local voulu = K.AMORCE_BUCHES - compterInventaire(estBuche)
+  local disponible = nom and (compte[nom] - K.BUCHES_PAR_TORTUE * K.rolesRestants()) or 0
+  if nom then gardees = compte[nom] - math.max(0, disponible) end
+  local voulu = math.min(K.AMORCE_BUCHES - compterInventaire(estBuche), disponible)
   if nom and voulu > 0 and slotsLibres() > CASES_LIBRES_BUCHES then
     prendreDuDepot(nom, voulu)
   end
@@ -1895,7 +1915,12 @@ function K.amorcer()
   if compterInventaire(estBuche) == 0 then
     -- plus de buches : si des fours cuisent encore, on les releve (le
     -- charbon de bois produit va au coffre du haut)
-    if not etat.cuisson or turtle.getFuelLevel() < 20 then return false end
+    if not etat.cuisson or turtle.getFuelLevel() < 20 then
+      if gardees > 0 then
+        K.raisonAmorce = ("il ne reste que %d buche(s), gardees pour fabriquer la bucheronne et la fermiere"):format(gardees)
+      end
+      return false
+    end
     etat.amorce = true
     sauver()
     tournee()
@@ -2479,6 +2504,16 @@ local function ecrireUsine(u)
   local f = fs.open(K.FICHIER_USINE, "w")
   f.write(textutils.serialize(u))
   f.close()
+end
+
+-- Nombre de tortues de base pas encore fabriquees (K.ROLES_BASE).
+function K.rolesRestants()
+  local u = lireUsine()
+  local n = 0
+  for _, r in ipairs(K.ROLES_BASE) do
+    if not (u.roles and u.roles[r]) then n = n + 1 end
+  end
+  return n
 end
 
 -- Planches d'une buche : minecraft:<bois>_log -> minecraft:<bois>_planks
