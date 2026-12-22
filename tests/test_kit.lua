@@ -23,6 +23,7 @@ local KIT = {
   { "minecraft:ender_pearl", 16 }, { "endertendril:ender_tendril_seed", 4 },
   { "minecraft:oak_sapling", 16 }, { "minecraft:dirt", 8 },
   { "advancedperipherals:chunk_controller", 1 },
+  { "enderstorage:ender_chest", 2 },
 }
 
 -- manquants : { nom = quantite } ; remplace la quantite du kit (0 = absent)

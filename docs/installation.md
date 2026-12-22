@@ -30,6 +30,7 @@ Crée un profil CurseForge **Minecraft 1.21.1** avec le chargeur **NeoForge**, p
 | Mekanism | 10.7.19 | Base perso (jetpack) ; les tortues jettent ses minerais pour l'instant |
 | Trash Cans (SuperMartijn642) | dernière 1.21.1 | Poubelle sous la tortue à la base |
 | Ender Tendril | dernière NeoForge 1.21.1 (Modrinth) | Perles de l'Ender sans mobs (modem sans fil) |
+| Ender Storage (+ CodeChicken Lib) | 2.13 NeoForge 1.21.1 (Modrinth) | Coffres Ender de couleur : deux coffres de même couleur partagent leur contenu. La mineuse nomade en porte un et n'a plus à rentrer à la base. Demande **CodeChicken Lib** |
 | Enriching Blaze Powder | dernière 1.21.1 | Bloc de redstone cuit = poudre de blaze (yeux de l'Ender sans Nether) |
 | Sky's Overworld Quartz | 1.2 NeoForge 1.21.1 (Modrinth) | Minerai de quartz dans l'Overworld (fragments, 4 = 1 quartz) pour le Geo Scanner. **À installer avant de créer le monde** : le minerai n'apparaît que dans les chunks générés après son installation |
 | JEI (Just Enough Items) | dernière 1.21.1 | Recettes, aide pour toi seulement |
@@ -182,6 +183,7 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Floppy Disk | 1 | Transmettre les programmes au central et aux nouvelles tortues |
 | Wireless Modem | 1 | Le sien, pour parler au central. Il reste dans l'inventaire (voir Chunky Turtle plus bas) ; elle l'échange brièvement contre son contrôleur de chunks toutes les 5 minutes pour envoyer son état |
 | Ender Pearl | 16 (une pile) | Une perle par modem sans fil (8 pierres + 1 perle) : ordinateur central, pionnière, 4 hôtes GPS, les premières tortues, plus une réserve. Voir plus bas |
+| Ender Chest (Ender Storage) | 2 | Mineuse nomade : le 1er reste sur elle, le 2e (même couleur) va au dépôt et sert de coffre jumeau à la base (voir « Mineuse nomade » plus bas) |
 | Graines d'Ender Tendril | 4 | Culture de perles : la pionnière les donne à la première tortue fermière, qui les plante sous la base |
 | Oak Sapling (pousse de chêne) | 16 | `pionniere base` les dépose au coffre de dépôt dès le premier passage ; la bûcheronne les reçoit à sa naissance (voir plus bas) |
 | Dirt (terre) | 8 | Idem : sol des arbres de la bûcheronne |
@@ -242,9 +244,12 @@ Pour obtenir la **Chunky Mining Turtle**, pose la tortue et la pioche en diamant
 /give @s computercraft:wireless_modem_normal 1
 /give @s minecraft:ender_pearl 16
 /give @s endertendril:ender_tendril_seed 4
+/give @s enderstorage:ender_chest 2
 /give @s minecraft:oak_sapling 16
 /give @s minecraft:dirt 8
 ```
+
+Les deux coffres Ender donnés ainsi ont la même couleur par défaut (ils partagent donc leur contenu). Si la commande refuse l'identifiant, tape `/give @s enderstorage:` puis Tab.
 
 Le second établi donné plus haut va aussi dans l'inventaire de la tortue. Si une commande répond « Unknown item », tape le début de l'identifiant (par exemple `/give @s endertendril:`) et appuie sur **Tab** : le jeu propose les noms exacts.
 
@@ -364,3 +369,13 @@ Dans `pionniere base`, une fois le central et son modem Ender posés, la pionni�
 - **Pour tester sans attendre l'or** : `/give @s minecraft:gold_ingot 40` dans le coffre de dépôt (derrière la tortue), puis `pionniere gps`.
 - **Vérification** : à la fin, si la pionnière a un modem, elle se localise à la base et écrit au journal `GPS verifié : la base se lit en (0, 0, 0)`. Autrement, depuis une tortue avec modem : `lua` puis `print(gps.locate(2))`.
 - **Chaque hôte** est programmé dans le berceau (à côté du lecteur) : un `startup.lua` lance `gps host x y z` quand un modem sans fil est présent, et l'ordinateur s'appelle `gps-1` à `gps-4`. Il redémarre seul avec le monde.
+
+
+## Mineuse nomade (coffre Ender Storage)
+
+Au lieu de rentrer à la base quand son inventaire est plein ou son carburant bas, la pionnière peut porter un coffre Ender (mod Ender Storage) : elle le pose sur place (au-dessus d'elle), y vide son stock, y prend du charbon qu'elle brûle, puis le casse et le reprend. Un coffre de même couleur à la base partage son contenu : celui qui tient la base le vide dans le dépôt et y met du charbon.
+
+- **Activer** : arrête-la (Ctrl+T) quand elle mine en galeries, puis tape `pionniere nomade`. Elle doit porter un coffre Ender (le 2e du kit est au dépôt : pose-le à côté du dépôt avec un coffre quelconque à vider). `pionniere nomade arret` annule, seulement tant qu'elle est au premier hub.
+- **Charbon** : il doit être en tête du coffre jumeau. Vide-le entièrement, puis remets-y du charbon d'abord. Sans charbon, elle attend sur place et le central affiche « coffre:attente ».
+- **Sans fin** : quand les quatre bras d'un tronc (hub) sont finis, elle creuse jusqu'au hub voisin (grille en spirale, espacement 2 x (bras + branche) + 3) et recommence. Elle reste sur le réseau (niveau) où elle se trouve quand tu l'actives.
+- **Vérifié par lecture du code, pas encore en jeu** : l'identifiant `enderstorage:ender_chest`, l'accès des tortues au coffre, et le fait qu'un coffre cassé se rend avec sa couleur.
