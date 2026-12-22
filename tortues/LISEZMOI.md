@@ -343,7 +343,7 @@ La liane d'Ender Tendril se plante **sous** un bloc et pousse vers le bas, lente
 1. Au premier démarrage, dans le berceau, elle se tourne vers le lecteur de disquette pour connaître son orientation.
 2. Elle sort par la droite (x = 1, près de la base elle ne creuse que le naturel (herbe, terre, sable, pierre, tronc, feuilles), jamais ce que la pionnière a posé), creuse un puits en (1, y, -5) jusqu'à y = -14, puis la salle : une allée et 8 colonnes de 9 blocs. Elle bouche le plafond avec de la cobblestone s'il est creux. Elle garde les minerais (fer et or bruts, diamants, redstone, lapis, émeraudes...) et le charbon, et dépose les minerais au coffre de dépôt avec les perles ; le reste des gravats est jeté par piles dans la salle (il disparaît en 5 minutes).
 3. Elle plante une graine sous le plafond de chaque colonne (4 avec les 4 graines du kit), en se mettant juste dessous puis en s'écartant.
-4. Toutes les **30 minutes**, elle passe dans l'allée et regarde le bas de chaque colonne. Quand une liane touche le sol, elle note l'heure ; **2 heures après**, elle la casse, ramasse ce qui tombe (perles, graines) et replante.
+4. Toutes les **30 minutes**, elle passe dans l'allée et regarde le bas de chaque colonne. Quand une liane touche le sol, elle note l'heure ; elle monte dans l'allée lire l'**âge de chaque fleur** (0 à 15, environ 7 h pour mûrir, au hasard) ; elle ne la casse que lorsque **toutes** les fleurs sont à 15 (casser la liane fait tomber les perles des seules fleurs mûres), ramasse ce qui tombe (perles, graines) et replante. Les contrôles sont espacés selon l'âge de la fleur la plus jeune (économie de carburant).
 5. Après une récolte, elle monte déposer les perles dans le **coffre de dépôt**, par son côté droit (depuis (1, 0, -1)). Elle garde une graine par colonne ; les graines en trop vont au dépôt.
 6. Sous 400 de carburant, elle va au **coffre carburant** par le côté (depuis (1, 1, 0), au-dessus du coffre à cuire) et se remplit jusqu'à 1500.
 
@@ -353,7 +353,7 @@ Elle reprend seule après un redémarrage ou un déchargement de chunk (fichiers
 
 **Les perles et la pionnière** : pour un modem sans fil, la pionnière prend une vraie perle de l'Ender si elle en a, sinon une perle de liane (nom contenant `tendril` et `pearl`).
 
-**À confirmer en jeu** : la durée réelle de pousse et de maturité (le réglage `MATURITE` de 2 h est une estimation), et le nom exact des perles récoltées. `fermiere etat` affiche l'état du bloc du bas : envoie une capture quand une liane est au sol, on ajustera.
+**À confirmer en jeu** : la durée réelle de pousse et de maturité (l'âge se lit sur l'état `age` du bloc `flowering_ender_tendril`), et le nom exact des perles récoltées. `fermiere etat` affiche l'état du bloc du bas : envoie une capture quand une liane est au sol, on ajustera.
 
 ### Tester la fermière en jeu
 
@@ -404,7 +404,7 @@ Central : `CENTRAL` (`false` = ne le fabrique jamais), `CENTRAL_MODEM` (`false` 
 
 Usine : `ROLE_TORTUE` (`fermiere` : rôle par défaut des tortues fabriquées), `CHARBON_TORTUE` (16 charbons donnés à chaque tortue neuve), `DOTATION` (items du dépôt donnés selon le rôle : graines d'Ender Tendril pour la fermière).
 
-Fermière (en haut de `fermiere.lua`) : `PLANCHER` (-14), `HAUTEUR` (9 : longueur des lianes), `NB_RANGS` (4 rangs de 2 lianes), `MATURITE` (7200 s après l'arrivée au sol), `ATTENTE` (1800 s entre deux tournées), `CARBURANT_MIN` (400) et `CARBURANT_VISE` (1500).
+Fermière (en haut de `fermiere.lua`) : `PLANCHER` (-14), `HAUTEUR` (9 : longueur des lianes), `NB_RANGS` (4 rangs de 2 lianes), `AGE_MUR` (15 : âge d'une fleur mûre), `PAS_MIN` (600 s : espacement optimiste des contrôles par cran d'âge), `ATTENTE` (1800 s entre deux tournées), `CARBURANT_MIN` (400) et `CARBURANT_VISE` (1500).
 
 Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A_GARDER` (16), `LIMITE_SABLE` (256 : au-delà, le sable va à la poubelle), `LIMITE_VERRE` (128 : au-delà, le sable n'est plus cuit), `COMBUSTIBLE` (charbon, charbon de bois, bloc de charbon ; en plus, tout item dont le nom contient « coal », comme les blocs de charbon de bois de Mekanism, compte comme combustible et n'est jamais jeté), `ATTENTE_ATELIER` (30 s).
 

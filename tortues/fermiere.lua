@@ -24,10 +24,17 @@
 --    vue de cote : plafond (roche) en PLANCHER + HAUTEUR, la liane pend
 --    de dessous jusqu'au plancher, la tortue roule dans l'allee (x = 1).
 --
+--  Les fleurs (vrilles) naissent a l'age 0 et murissent tres lentement
+--  (age 0..15, ~7 h en moyenne) ; casser la liane fait tomber les perles
+--  des seules fleurs MURES. Il ne faut donc casser qu'une fois toutes les
+--  fleurs a l'age 15.
+--
 --  Cycle : tous les ATTENTE secondes, elle passe devant chaque liane au
---  niveau du plancher. Liane arrivee au sol depuis MATURITE secondes :
---  elle la casse, ramasse perles et graines, et replante. Emplacement
---  vide : elle plante si elle a une graine. Apres une recolte, elle monte
+--  niveau du plancher. Liane arrivee au sol : elle monte dans l'allee lire
+--  l'age de chaque fleur (controles espaces selon l'age le plus bas) ;
+--  quand toutes sont mures, elle casse la liane, ramasse perles et
+--  graines, et replante. Emplacement vide : elle plante si elle a une
+--  graine. Apres une recolte, elle monte
 --  deposer les perles au coffre de depot (par le cote droit, en
 --  (1,0,-1)) et refait le plein au coffre carburant (depuis (1,1,0)).
 --
@@ -36,7 +43,8 @@
 --                          fait a chaque demarrage
 --      fermiere etat       ce qu'elle sait de ses lianes
 --      fermiere journal [n]     les n dernieres lignes du journal (fichier « journal »)
---      fermiere recolter   recolte tout de suite les lianes au sol
+--      fermiere recolter   casse tout de suite les lianes au sol (meme pas mures :
+--                          perd les perles des fleurs vertes)
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -45,7 +53,9 @@
 local PLANCHER = -14        -- couche ou roule la tortue dans la salle (y)
 local HAUTEUR = 9           -- longueur des lianes (fleurs a 4 et 8 blocs)
 local NB_RANGS = 4          -- rangs de 2 lianes : 8 lianes
-local MATURITE = 7200       -- s apres l'arrivee au sol avant de recolter
+local AGE_MUR = 15          -- age d'une fleur (vrille) mure : 0..15
+local PAS_MIN = 600         -- s : borne basse (optimiste) d'un cran d'age ; sert
+                            -- a espacer les controles (le vrai : ~28 min, au hasard)
 local ATTENTE = 1800        -- s entre deux tournees
 local CARBURANT_MIN = 400   -- sous ce niveau, elle va au coffre carburant
 local CARBURANT_VISE = 1500
@@ -497,6 +507,38 @@ local function regarder(l)
   return false
 end
 
+-- Monte dans l'allee devant un rang (z) et lit l'age des fleurs des deux
+-- lianes (x = 0 a gauche, x = 2 a droite). Rend { [cle] = { tete, fleurs,
+-- mini } } : tete = la liane touche le sol, mini = age le plus bas.
+local function examiner(z)
+  local res = {}
+  for _, l in ipairs(LIANES) do
+    if l.z == z then res[l.cle] = { tete = false, fleurs = 0, mini = AGE_MUR, x = l.x } end
+  end
+  local ok, err = allerA(X_ALLEE, PLANCHER, z)
+  if not ok then return nil, err end
+  for y = PLANCHER, HAUT_LIANE - 1 do
+    ok, err = axe("y", y)
+    if not ok then return nil, err end
+    for _, d in ipairs({ 3, 1 }) do
+      tourner(d)
+      local vu, bloc = turtle.inspect()
+      local r = res[(d == 3 and 0 or 2) .. "," .. z]
+      if vu and r and estLiane(bloc.name) then
+        if y == PLANCHER then r.tete = true end
+        if bloc.name:find("flowering", 1, true) then
+          r.fleurs = r.fleurs + 1
+          local age = bloc.state and tonumber(bloc.state.age) or 0
+          if age < r.mini then r.mini = age end
+        end
+      end
+    end
+  end
+  ok, err = allerA(X_ALLEE, PLANCHER, z)
+  if not ok then return nil, err end
+  return res
+end
+
 -- ---------------------------------------------------------------------
 -- Depot et carburant
 -- ---------------------------------------------------------------------
@@ -578,35 +620,78 @@ local function tournee(forcer)
   local f = lireFerme()
   f.lianes = f.lianes or {}
   local recolte = false
+  local rangs, vus = {}, {}
   for _, l in ipairs(LIANES) do
-    local s = f.lianes[l.cle] or {}
-    local bloc, err = regarder(l)
-    if bloc == nil then return false, err end
-    local t = maintenant()
-    if bloc then
-      s.vu = { name = bloc.name, state = bloc.state }
-      if not s.sol then
-        s.sol = t
-        s.plante = s.plante or t
-        journal("Liane " .. l.cle .. " arrivee au sol")
+    if not vus[l.z] then vus[l.z] = true; rangs[#rangs + 1] = l.z end
+  end
+  for _, z in ipairs(rangs) do
+    -- 1. coup d'oeil au sol : liane arrivee ? a controler ?
+    local aControler = false
+    for _, l in ipairs(LIANES) do
+      if l.z == z then
+        local s = f.lianes[l.cle] or {}
+        local bloc, err = regarder(l)
+        if bloc == nil then return false, err end
+        local t = maintenant()
+        if bloc then
+          s.vu = { name = bloc.name, state = bloc.state }
+          if not s.sol then
+            s.sol = t
+            s.plante = s.plante or t
+            journal("Liane " .. l.cle .. " arrivee au sol")
+          end
+          if forcer or t >= (s.verif or 0) then aControler = true end
+        elseif s.sol then
+          s = {}                -- cassee ou recoltee a la main
+        end
+        f.lianes[l.cle] = s
       end
-      if forcer or t - s.sol >= MATURITE then
+    end
+    ecrireFerme(f)
+    -- 2. lecture de l'age des fleurs, recolte seulement si toutes sont mures
+    if aControler and not forcer then
+      local res, err = examiner(z)
+      if not res then return false, err end
+      local t = maintenant()
+      for _, l in ipairs(LIANES) do
+        local r = res[l.cle]
+        local s = f.lianes[l.cle]
+        if r and s and s.sol then
+          if r.tete and r.fleurs > 0 and r.mini >= AGE_MUR then
+            s.pret = true
+          else
+            s.pret = false
+            s.fleurs, s.mini = r.fleurs, r.mini
+            s.verif = t + math.max(ATTENTE, (AGE_MUR - (r.fleurs > 0 and r.mini or 0)) * PAS_MIN)
+            if r.tete then
+              journal(("Liane %s : %d fleur(s), la plus jeune a %d/%d"):format(l.cle, r.fleurs,
+                r.fleurs > 0 and r.mini or 0, AGE_MUR))
+            end
+          end
+        end
+      end
+      ecrireFerme(f)
+    end
+    -- 3. recolte et replantage
+    for _, l in ipairs(LIANES) do
+      if l.z == z then
+        local s = f.lianes[l.cle] or {}
+        local t = maintenant()
+        if s.sol and (forcer or s.pret) then
+          ecrireFerme(f)
+          recolter(l)
+          f = lireFerme()
+          s = {}
+          recolte = true
+        end
+        if not s.sol and not s.plante and compter(estGraine) > 0 then
+          local ok = planter(l)
+          if ok then s.plante = t end
+        end
         f.lianes[l.cle] = s
         ecrireFerme(f)
-        recolter(l)
-        f = lireFerme()
-        s = {}
-        recolte = true
       end
-    elseif s.sol then
-      s = {}                -- cassee ou recoltee a la main
     end
-    if not s.plante and compter(estGraine) > 0 then
-      local ok = planter(l)
-      if ok then s.plante = t end
-    end
-    f.lianes[l.cle] = s
-    ecrireFerme(f)
   end
   return true, recolte
 end
@@ -672,6 +757,9 @@ if args[1] == "etat" then
     local txt = "vide"
     if s.sol then
       txt = ("au sol depuis %d min"):format(math.floor((t - s.sol) / 60))
+      if s.fleurs then
+        txt = txt .. ((", %d fleur(s), la plus jeune a %d/%d"):format(s.fleurs, s.mini or 0, AGE_MUR))
+      end
     elseif s.plante then
       txt = ("plantee il y a %d min"):format(math.floor((t - s.plante) / 60))
     end

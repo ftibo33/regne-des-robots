@@ -3267,7 +3267,7 @@ end
 -- quelques essais, jamais bloquant ; sans modem sur elle, rien a faire.
 function K.gpsVerifier()
   local g = lireGps()
-  if g.verifie or (g.essais or 0) >= 5 then return end
+  if not g.fini or g.verifie or (g.essais or 0) >= 5 then return end   -- pas d'hotes : rien a lire
   if etat.x ~= 0 or etat.y ~= 0 or etat.z ~= 0 then return end
   if not (radio.localiser and radio.actif()) then return end
   g.essais = (g.essais or 0) + 1
