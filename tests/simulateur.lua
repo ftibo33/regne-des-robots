@@ -331,6 +331,7 @@ function M.nouveau(opts)
     turtle["attack" .. suf] = function() tic(0.05); return false end
     turtle["drop" .. suf] = function(n)
       tic(0.05)
+      if n ~= nil and (n < 0 or n > 64) then error("Item count " .. n .. " out of range", 2) end
       local it = T.inv[T.sel]
       if not it then return false, "No items to drop" end
       n = math.min(n or it.count, it.count)
@@ -353,6 +354,7 @@ function M.nouveau(opts)
     end
     turtle["suck" .. suf] = function(n)
       tic(0.05)
+      if n ~= nil and (n < 0 or n > 64) then error("Item count " .. n .. " out of range", 2) end
       n = n or 64
       local b = S.bloc(devant(sens))
       local sol = S.sol and S.sol[cle(devant(sens))]

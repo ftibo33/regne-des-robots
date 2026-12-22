@@ -153,22 +153,18 @@ do
     end
   end
   verifier(fer >= 9, "le fer est au depot, a cuire ou cuit (" .. fer .. ")")
-  -- voeu : peu de fer au depot -> une cobblestone dans le coffre (niveau haut)
+  -- toutes les tortues de base sont faites : l'or du GPS passe avant la
+  -- reserve de fer -> deux cobblestones (niveau de l'or)
+  verifier(nb(S.ender, "minecraft:cobblestone") == 2, "voeu : GPS sans or, deux cobblestones (avant la reserve de fer)")
+  -- de l'or au depot : reste la reserve de fer -> une cobblestone (niveau haut)
+  S.depot.inv[25] = { name = "minecraft:gold_ingot", count = 64 }
+  S.depot.inv[24] = { name = "minecraft:gold_ingot", count = 64 }
+  S.limiteActions = S.actions + 3000
+  sim.lancer(S, PROG, "reprendre")
   verifier(nb(S.ender, "minecraft:cobblestone") == 1, "voeu : peu de fer, une cobblestone dans le jumeau")
   -- beaucoup de fer : le voeu disparait
   S.depot.inv[27] = { name = "minecraft:iron_ingot", count = 64 }
   S.depot.inv[26] = { name = "minecraft:iron_ingot", count = 64 }
-  S.limiteActions = S.actions + 3000
-  for _ = 1, 8 do   -- le service vient a son tour (mineuse nomade : 3000 actions par passage)
-    sim.lancer(S, PROG, "reprendre")
-    if nb(S.ender, "minecraft:cobblestone") == 2 then break end
-    S.limiteActions = S.actions + 3000
-  end
-  -- plus de fer, mais le GPS attend de l'or : deux cobblestones (niveau de l'or)
-  verifier(nb(S.ender, "minecraft:cobblestone") == 2, "voeu : fer ok mais or du GPS a trouver, deux cobblestones")
-  -- de l'or au depot : le voeu disparait
-  S.depot.inv[25] = { name = "minecraft:gold_ingot", count = 64 }
-  S.depot.inv[24] = { name = "minecraft:gold_ingot", count = 64 }
   S.limiteActions = S.actions + 3000
   sim.lancer(S, PROG, "reprendre")
   verifier(nb(S.ender, "minecraft:cobblestone") == 0, "voeu retire quand ni fer ni or ne manquent")
