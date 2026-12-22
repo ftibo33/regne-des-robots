@@ -104,6 +104,16 @@ do
   verifier(existe(S, "etat_pionniere"), "le chantier demarre")
 end
 
+print("3b. bûches et pousses de chene : indispensables")
+do
+  local S = base({ ["minecraft:oak_log"] = 2, ["minecraft:oak_sapling"] = 0 })
+  S.limiteActions = S.actions + 60
+  sim.lancer(S, "tortues/pionniere.lua", "base")
+  local o = sortie(S)
+  verifier(o:find("INDISPENSABLE") ~= nil and o:find("buches 2/16") ~= nil
+    and o:find("pousses chene 0/16") ~= nil, "bûches et pousses signalées comme manque")
+end
+
 print("4. coffre carburant absent : indispensable")
 do
   local S = base({}, true)

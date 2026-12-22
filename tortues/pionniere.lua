@@ -3535,9 +3535,9 @@ function K.bilanKit()
   end
   exiger("ender pearl", compterInventaire(contient("pearl")), 1, 16)
 
-  exiger("buches", compterInventaire(estBuche), 0, 16)
+  exiger("buches", compterInventaire(estBuche), 6, 16)
   exiger("sable", compterInventaire(estSable), 0, 64)
-  exiger("pousses chene", compterInventaire(estNom("minecraft:oak_sapling")), 0, 16)
+  exiger("pousses chene", compterInventaire(estNom("minecraft:oak_sapling")), 12, 16)
   exiger("terre", compterInventaire(estNom("minecraft:dirt")), 0, 8)
   exiger("graines tendril", compterInventaire(contient("tendril_seed")), 0, 4)
   if compterInventaire(estNom("minecraft:bucket")) < 1 then avert[#avert + 1] = "seau (bucket)" end

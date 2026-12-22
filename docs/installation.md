@@ -316,8 +316,8 @@ Une fois le kit, les coffres et les programmes en place (sections 5 à 7), **tap
 
 **Vérification du kit (premier départ seulement).** Dès que tu tapes `pionniere base` pour la première fois, la tortue contrôle son kit et sa base d'après la section 6 et écrit le résultat à l'écran :
 
-- **INDISPENSABLE** (elle attend, tu complètes, elle revérifie toute seule toutes les 10 secondes) : coffre de dépôt derrière elle, coffre carburant au-dessus, au moins 32 charbons, une crafting table, au moins 3 redstone, une disquette et au moins 1 perle de l'Ender.
-- **Facultatif** (simple avertissement, elle continue) : charbon sous 192, redstone sous 5, perles sous 16, bûches, sable, pousses, terre, graines d'Ender Tendril, seau, poubelle, modem sans fil, contrôleur de chunks.
+- **INDISPENSABLE** (elle attend, tu complètes, elle revérifie toute seule toutes les 10 secondes) : coffre de dépôt derrière elle, coffre carburant au-dessus, au moins 32 charbons, une crafting table, au moins 3 redstone, une disquette, au moins 1 perle de l'Ender, au moins 6 bûches (3 d'une même sorte par tortue à fabriquer) et au moins 12 pousses de chêne (les 12 arbres de la bûcheronne).
+- **Facultatif** (simple avertissement, elle continue) : charbon sous 192, redstone sous 5, perles sous 16, bûches sous 16, sable, pousses sous 16, terre, graines d'Ender Tendril, seau, poubelle, modem sans fil, contrôleur de chunks.
 
 Si tu quittes pendant l'attente, `pionniere reprendre` refait la vérification. `pionniere base tant-pis` continue malgré les manques. Aucune vérification à une reprise après redémarrage ni sur une base déjà avancée (central, sablière ou usine déjà commencés) : le kit est alors consommé.
 
