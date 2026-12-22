@@ -37,7 +37,7 @@ local function cle(x, y, z) return x .. "," .. y .. "," .. z end
 -- Base complete, la bucheronne dans le berceau (0, 0, -4), mal tournee.
 local function base(opts)
   opts = opts or {}
-  local S = sim.nouveau({ fuel = 0, monde = prairie })
+  local S = sim.nouveau({ fuel = 0, monde = opts.monde or prairie })
   S.depot = S.coffre(0, 0, -1)
   S.carbu = S.coffre(0, 1, 0)
   S.tampon = S.coffre(1, 0, 0)
@@ -54,8 +54,26 @@ local function base(opts)
   S.surTemps = function(dt)
     for k, b in pairs(S.blocs) do
       if b and b.name == POUSSE then
-        S.nees[k] = (S.nees[k] or S.temps) 
-        if S.temps - S.nees[k] >= CROISSANCE then
+        S.nees[k] = (S.nees[k] or S.temps)
+        local x0, y0, z0 = k:match("(-?%d+),(-?%d+),(-?%d+)")
+        x0, y0, z0 = tonumber(x0), tonumber(y0), tonumber(z0)
+        local libre = true
+        if opts.exigeColonne then
+          -- comme le jeu : 3 x 3 libre de y+1 a y+7 (air ou feuilles), colonne libre au-dessus
+          local function vide(x, y, z)
+            local b = S.bloc(x, y, z)
+            return b == nil or b.name == FEUILLE
+          end
+          for h = 1, 7 do
+            for dx = -1, 1 do for dz = -1, 1 do
+              if not vide(x0 + dx, y0 + h, z0 + dz) then libre = false end
+            end end
+          end
+          if opts.gros and opts.gros[k] then
+            for h = 8, 14 do if not vide(x0, y0 + h, z0) then libre = false end end
+          end
+        end
+        if libre and S.temps - S.nees[k] >= CROISSANCE then
           local x, y, z = k:match("(-?%d+),(-?%d+),(-?%d+)")
           x, y, z = tonumber(x), tonumber(y), tonumber(z)
           S.nees[k] = nil
@@ -222,7 +240,7 @@ do
   verifier(table.concat(S.sortie, "\n", n + 1):find("plante il y a 0 min") == nil, "l'age des plants avance")
 end
 
-print("9. 12 emplacements plantes : les plus anciens sont coupes d'abord")
+print("9. 12 emplacements plantes : tous les arbres murs sont coupes a chaque tournee")
 do
   local S = base({ pousses = 12 })
   S.fin = 30 * 3600
@@ -239,7 +257,13 @@ do
   verifier(distincts == 12, "les 12 emplacements ont ete coupes : " .. distincts)
   local max, min = 0, 1e9
   for _, n in pairs(vus) do max = math.max(max, n); min = math.min(min, n) end
-  verifier(max - min <= 1, ("coupes reparties (de %d a %d par arbre)"):format(min, max))
+  verifier(max - min <= 2, ("coupes reparties (de %d a %d par arbre)"):format(min, max))
+  local tourMax = 0
+  for _, l in ipairs(S.sortie) do
+    local n = l:match("Tournee : %d+ emplacement%(s%) regarde%(s%), (%d+) arbre")
+    if n then tourMax = math.max(tourMax, tonumber(n)) end
+  end
+  verifier(tourMax > 4, "une tournee coupe tous les arbres murs (plus de 4) : " .. tourMax)
 end
 
 print("10. berceau emmure de terre, de tronc et de feuilles : elle se degage sans rien abimer")
@@ -308,6 +332,73 @@ do
   local lignes = 0
   for _ in texte:gmatch("[^\n]+") do lignes = lignes + 1 end
   verifier(lignes < 200, "le journal ne se remplit pas (" .. lignes .. " lignes)")
+end
+
+print("13. colline : de la terre sur et autour des pousses (y 1 et 2), un gros chene sous un plafond a y = 9")
+do
+  local TX, TZ = { 8, 12, 16, 20 }, { -10, -14, -18 }
+  local function colline(x, y, z)
+    if y == 1 or y == 2 then
+      for _, tx in ipairs(TX) do for _, tz in ipairs(TZ) do
+        if math.abs(x - tx) <= 1 and math.abs(z - tz) <= 1 then return { name = "minecraft:dirt" } end
+      end end
+    end
+    if y == 9 and x == 12 and z == -14 then return { name = "minecraft:dirt" } end
+    return prairie(x, y, z)
+  end
+  local S = base({ monde = colline, exigeColonne = true, gros = { ["12,0,-14"] = true } })
+  -- une pousse deja plantee sous la terre, comme dans la capture de Frank
+  S.poser(8, 0, -18, { name = POUSSE })
+  S.fin = 36 * 3600
+  local perles = 0
+  S.surveiller = function(T)
+    if T.x >= 0 and T.x <= 2 and T.z >= -13 and T.z <= -5 then perles = perles + 1 end
+  end
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  intacte(S, "")
+  verifier(perles == 0, "jamais sur la ferme des perles : " .. perles)
+  local tout = table.concat(S.sortie, "\n")
+  local degages = 0
+  for _ in tout:gmatch("Place degagee autour de") do degages = degages + 1 end
+  verifier(degages >= 11, "places degagees : " .. degages)
+  verifier(S.arbres >= 12, ("arbres nes malgre la colline : %d"):format(S.arbres))
+  verifier(S.bloc(8, 0, -18) == nil or S.bloc(8, 0, -18).name ~= "minecraft:dirt", "la pousse sous la terre est libre")
+  verifier(S.t.fuel > 0, "carburant restant : " .. S.t.fuel)
+  if echecs > 0 then for i = math.max(1, #S.sortie - 25), #S.sortie do print("     > " .. S.sortie[i]) end end
+end
+
+print("14. peu de carburant, coffre du haut vide : jamais en panne seche, se depanne avec ses buches")
+do
+  local S = base()
+  S.carbu.inv[1] = nil
+  S.t.inv = {}
+  S.ajouter(POUSSE, 8)
+  S.t.fuel = 120
+  local mini = math.huge
+  S.surveiller = function(T) if T.fuel < mini then mini = T.fuel end end
+  S.fin = 24 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(mini >= 1, "carburant minimal : " .. tostring(mini))
+  verifier(not S.casse, "rien de casse")
+  local tout = table.concat(S.sortie, "\n")
+  verifier(tout:find("coupe") ~= nil or tout:find("faute de carburant") ~= nil, "elle coupe ou dit qu'elle manque de carburant")
+  if echecs > 0 then for i = math.max(1, #S.sortie - 15), #S.sortie do print("     > " .. S.sortie[i]) end end
+end
+
+print("15. depense : une coupe sans balayage coute bien moins qu'avant")
+do
+  local S = base({ pousses = 12 })
+  S.fin = 12 * 3600
+  lancer(S)
+  local n, somme = 0, 0
+  for _, l in ipairs(S.sortie) do
+    local g, f = l:match("coupe : (%d+) buche%(s%), (%d+) carburant")
+    if g and not l:find("balayees") then n = n + 1; somme = somme + tonumber(f) end
+  end
+  verifier(n >= 4, "coupes sobres : " .. n)
+  if n > 0 then verifier(somme / n <= 80, ("depense moyenne d'une coupe sobre : %.0f"):format(somme / n)) end
 end
 
 print("6. redemarrages au hasard")
