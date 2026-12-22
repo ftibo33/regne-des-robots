@@ -43,7 +43,7 @@ local KIT = {
   { "minecraft:crafting_table", 1 }, { "minecraft:sand", 128 },
   { "minecraft:oak_log", 32 }, { "minecraft:redstone", 5 },
   { "computercraft:disk", 1 }, { "minecraft:ender_pearl", 3 },
-  { "endertendril:ender_tendril_seed", 4 },
+  { "endertendril:ender_tendril_seed", 4 }, { "minecraft:oak_sapling", 16 },
 }
 
 local function base()

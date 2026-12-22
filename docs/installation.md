@@ -314,6 +314,13 @@ Toutes les commandes se tapent dans la tortue.
 
 Une fois le kit, les coffres et les programmes en place (sections 5 à 7), **tape `pionniere base`** et laisse faire. Rien d'autre à lancer : ni `central`, ni `tortue`, ni `galeries`. Garde le cycle jour/nuit actif (voir section 2) et passe le monde en 24/7 quand tu veux : un redémarrage reprend à la bonne étape.
 
+**Vérification du kit (premier départ seulement).** Dès que tu tapes `pionniere base` pour la première fois, la tortue contrôle son kit et sa base d'après la section 6 et écrit le résultat à l'écran :
+
+- **INDISPENSABLE** (elle attend, tu complètes, elle revérifie toute seule toutes les 10 secondes) : coffre de dépôt derrière elle, coffre carburant au-dessus, au moins 32 charbons, une crafting table, au moins 3 redstone, une disquette, au moins 1 perle de l'Ender, au moins 6 bûches (3 d'une même sorte par tortue à fabriquer) et au moins 12 pousses de chêne (les 12 arbres de la bûcheronne).
+- **Facultatif** (simple avertissement, elle continue) : charbon sous 192, redstone sous 5, perles sous 16, bûches sous 16, sable, pousses sous 16, terre, graines d'Ender Tendril, seau, poubelle, modem sans fil, contrôleur de chunks.
+
+Si tu quittes pendant l'attente, `pionniere reprendre` refait la vérification. `pionniere base tant-pis` continue malgré les manques. Aucune vérification à une reprise après redémarrage ni sur une base déjà avancée (central, sablière ou usine déjà commencés) : le kit est alors consommé.
+
 Ordre des tortues : la **bûcheronne** d'abord (charbon de bois renouvelable : le charbon est la ressource la plus rare), puis la **fermière** (perles pour les modems). Les deux attendent d'avoir 7 fer + 3 diamants chacune ; compte quelques heures de minage pour la première, plus pour la seconde.
 
 Ce qu'elle ne peut pas faire seule : un monde où manquent le sable, le bois ou l'eau près de la base (section 3), ou 192 charbons absents du coffre carburant. Si une étape bloque faute de ressource, elle l'écrit à l'écran (et sur le central) puis réessaie toutes les 10 minutes.
