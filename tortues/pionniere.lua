@@ -3078,6 +3078,9 @@ K.ECART_HAUT = 81            -- niveau haut = niveau profond + 81 (y -57 -> 24)
 K.ETAPES_MIN = 150           -- etapes minimum dans un reseau avant d'en changer
 K.ETAPES_ALTERNE = 600       -- tranche d'alternance quand seul le charbon manque
 K.FER_PAR_TORTUE = 7         -- lingots de fer par tortue fabriquee
+K.FER_RESERVE = 32           -- reserve de fer gardee apres les tortues de base :
+                             -- sous ce seuil, retour au reseau haut
+K.FER_RESERVE_ARRET = 64     -- ... et elle y reste jusqu'a ce seuil
 K.CHARBON_BAS = 64           -- charbon (coffre, depot, inventaire) sous lequel
                              -- on cherche du charbon tant que la bucheronne manque
 
@@ -3090,7 +3093,6 @@ function K.reseauVoulu()
   for _, r in ipairs(K.ROLES_BASE) do
     if not (u.roles and u.roles[r]) then restant = restant + 1 end
   end
-  if restant == 0 then return "profond" end
   local stock = contenuDepot()          -- depot + inventaire de la tortue
   local function n(test)
     local t = 0
@@ -3101,7 +3103,14 @@ function K.reseauVoulu()
   orienter(1)
   local cuire = compterDans("front", brut) or 0     -- coffre a cuire
   local fer = n(estNom(K.FER)) + n(brut) + cuire
-  if fer < K.FER_PAR_TORTUE * restant then return "haut", "fer" end
+  local seuil = K.FER_PAR_TORTUE * restant
+  if restant == 0 then
+    -- plus de tortue de base a fabriquer : on garde une reserve de fer
+    -- (atelière, colonies...). Seuil d'arret plus haut que le seuil de
+    -- depart : une fois montee, elle reste en haut jusqu'a FER_RESERVE_ARRET.
+    seuil = (K.reseauActif() == "haut") and K.FER_RESERVE_ARRET or K.FER_RESERVE
+  end
+  if fer < seuil then return "haut", "fer" end
   if not (u.roles and u.roles.bucheronne) then
     local charbon = n(estCombustible) + (compterDans("top", estCombustible) or 0)
     if charbon < K.CHARBON_BAS then return "haut", "charbon" end
