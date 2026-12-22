@@ -100,7 +100,7 @@ do
       S.depot.inv[23] = { name = "minecraft:dirt", count = 8 }
     end
     if S.bloc(0, 0, -4) and u.roles and not (u.roles.fermiere and u.roles.bucheronne) then S.poser(0, 0, -4, nil) end
-    if vuProfond and u.roles and u.roles.bucheronne then break end
+    if vuProfond and u.roles and u.roles.bucheronne and u.roles.fermiere then break end
   end
 end
 local e = etat(S)

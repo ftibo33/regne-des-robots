@@ -179,7 +179,7 @@ do
 end
 
 print("5. redemarrages au hasard pendant pionniere tortue")
-math.randomseed(11)
+math.randomseed(13)
 local total = 0
 for essai = 1, 30 do
   local S = base()

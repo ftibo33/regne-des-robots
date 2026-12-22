@@ -681,6 +681,19 @@ local function estSable(nom)
   return nom == "minecraft:sand" or nom == "minecraft:red_sand"
 end
 
+-- Quartz de l'Overworld (mod Sky's Overworld Quartz : le minerai donne des
+-- fragments, 4 fragments = 1 quartz). L'identifiant exact des fragments
+-- n'est pas confirme : on reconnait tout item hors Minecraft dont le nom
+-- contient « quartz » et « fragment ». Sans le mod, rien de tout cela ne
+-- se declenche. Plafond du stock au depot : K.LIMITE_QUARTZ quartz
+-- (fragments comptes pour un quart).
+K.QUARTZ = "minecraft:quartz"
+K.LIMITE_QUARTZ = 64
+function K.estFragment(nom)
+  return nom:find("quartz", 1, true) ~= nil and nom:find("fragment", 1, true) ~= nil
+    and nom:match("^minecraft:") == nil
+end
+
 local function estACuire(nom)
   return CUIRE[nom] == true or (CUIRE_BUCHES and estBuche(nom))
 end
@@ -777,6 +790,30 @@ local function deposer()
       end
     end
   end
+
+  -- Quartz et fragments au-dela du plafond : a la poubelle (ou devant).
+  -- Le depot n'est lu que si la tortue porte du quartz ou des fragments.
+  local stockQ
+  for slot = 1, 16 do
+    local d = turtle.getItemDetail(slot)
+    if d and (d.name == K.QUARTZ or K.estFragment(d.name)) then
+      if not stockQ then
+        orienter(2)
+        stockQ = 4 * (compterDans("front", estNom(K.QUARTZ)) or 0)
+          + (compterDans("front", K.estFragment) or 0)
+      end
+      local poids = d.name == K.QUARTZ and 4 or 1
+      local garde = math.min(d.count, math.max(0, math.floor((4 * K.LIMITE_QUARTZ - stockQ) / poids)))
+      stockQ = stockQ + garde * poids
+      if d.count > garde then
+        turtle.select(slot)
+        if not (etat.poubelle and turtle.dropDown(d.count - garde)) then
+          orienter(0); turtle.drop(d.count - garde); orienter(2)
+        end
+      end
+    end
+  end
+  turtle.select(1)
 
   orienter(2)     -- coffre derriere
   local garde = {}
@@ -1944,6 +1981,32 @@ local function poudreDeBlaze()
   end
 end
 
+-- Quartz de l'Overworld : 4 fragments (mod Sky's Overworld Quartz) -> 1
+-- quartz a l'etabli, tant que le depot a moins de K.LIMITE_QUARTZ quartz.
+-- Recette posee en 2x2 (cases 1, 2, 5, 6), valable en forme ou sans forme.
+-- Nom des fragments lu dans le depot ; rien a faire sans le mod.
+local function quartzDeFragments()
+  if not atelierActif() or etat.cuisson then return end
+  for _ = 1, 4 do
+    if slotsLibres() < 3 then return end
+    orienter(2)
+    local ok, contenu = pcall(peripheral.call, "front", "list")
+    if not ok or type(contenu) ~= "table" then return end
+    local nom, fragments, quartz = nil, 0, 0
+    for _, it in pairs(contenu) do
+      if K.estFragment(it.name) then nom = it.name; fragments = fragments + it.count end
+      if it.name == K.QUARTZ then quartz = quartz + it.count end
+    end
+    if not nom then return end
+    -- 16 fabrications au plus : 4 fragments par fabrication tiennent en une pile
+    local nb = math.min(16, math.floor(fragments / 4), K.LIMITE_QUARTZ - quartz)
+    if nb <= 0 then return end
+    if not avoir(nom, 4 * nb) then return end
+    local ok2, err = fabriquer({ [1] = nom, [2] = nom, [5] = nom, [6] = nom }, nb, "quartz")
+    if not ok2 then journal("Atelier : " .. tostring(err)); return end
+  end
+end
+
 -- Pose le bloc `nom` sous la tortue (creuse ce qui est la : terre, sable).
 local function poserDessous(nom)
   local vu, bloc = turtle.inspectDown()
@@ -2716,6 +2779,7 @@ local function passageBase()
   end
   construireAtelier()
   poudreDeBlaze()
+  quartzDeFragments()
   if tournee() then deposer() end
   if CENTRAL and not centralFini() then
     local ok, raison, attendre = installerCentral()

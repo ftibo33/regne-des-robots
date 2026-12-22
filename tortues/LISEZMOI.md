@@ -171,6 +171,8 @@ Elle laisse des trous de 3 blocs dans la plage, jamais collés à l'eau. Les fle
 
 **Poudre de blaze** (mod Enriching Blaze Powder, bloc de redstone cuit = 1 poudre) : à chaque passage à la base, avec l'atelier, la tortue met en blocs (à l'établi, 9 → 1) la redstone du dépôt **au-delà d'une pile gardée (64)**, jusqu'à 7 blocs par fabrication. Les blocs vont aux fours comme le reste et la poudre revient au dépôt. Elle vise **128 poudres** (`K.LIMITE_POUDRE`, blocs en route compris) et ne fabrique rien tant que les fours cuisent. Une pile de poudre (`K.RESERVE_POUDRE`, 64) est réservée : les futures fabrications (yeux de l'Ender) ne doivent prendre que `poudreUtilisable()`. À vérifier en jeu : dépose 200 redstone au dépôt, lance `pionniere atelier`, il doit rester 64 redstone et apparaître des poudres de blaze.
 
+**Quartz de l'Overworld** (mod Sky's Overworld Quartz) : la tortue garde les fragments trouvés en minant. À chaque passage à la base, avec l'atelier, elle assemble **4 fragments → 1 quartz** (2×2 à l'établi) tant que le dépôt a moins de **64 quartz** (`K.LIMITE_QUARTZ`, fragments comptés pour un quart). Au-delà, quartz et fragments en trop vont à la poubelle. L'identifiant exact des fragments n'est pas confirmé : elle reconnaît tout item hors Minecraft dont le nom contient « quartz » et « fragment » (`K.estFragment`). Sans le mod, rien ne se déclenche. À vérifier en jeu : le nom réel des fragments (journal ou `/give @s ` + Tab) et que la recette 2×2 passe à l'établi de la tortue.
+
 ### Tester la récolte de sable en jeu
 
 1. Fusionne la PR, puis tape `maj` dans la tortue.

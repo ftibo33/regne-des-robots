@@ -385,6 +385,31 @@ do
   verifier(tout(S, "minecraft:redstone") == 64 and tout(S, "minecraft:blaze_powder") == 0, "redstone intacte")
 end
 
+print("15b. fragments de quartz du depot -> quartz (plafond 64, surplus jete)")
+do
+  local FRAG = "skysoverworldquartz:quartz_fragment"
+  local S = base({ kit = KIT, monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  S.depot.inv[5] = { name = FRAG, count = 4 * 5 + 3 }
+  S.depot.inv[6] = { name = "minecraft:quartz", count = 3 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "atelier termine " .. tostring(err))
+  verifier(tout(S, "minecraft:quartz") == 8, ("3 + 5 quartz (%d)"):format(tout(S, "minecraft:quartz")))
+  verifier(tout(S, FRAG) == 3, ("3 fragments restent (%d)"):format(tout(S, FRAG)))
+end
+
+print("15c. quartz au plafond : plus de fabrication")
+do
+  local FRAG = "skysoverworldquartz:quartz_fragment"
+  local S = base({ kit = KIT, monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  S.depot.inv[5] = { name = FRAG, count = 40 }
+  S.depot.inv[6] = { name = "minecraft:quartz", count = 64 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "atelier termine " .. tostring(err))
+  verifier(tout(S, "minecraft:quartz") == 64 and tout(S, FRAG) == 40, "rien fabrique")
+end
+
 print("16. plus de charbon, carburant bas, buches au depot : amorcage du charbon de bois")
 do
   local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
