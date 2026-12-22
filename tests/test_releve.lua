@@ -150,6 +150,14 @@ do
     end
   end
   verifier(fer >= 9, "le fer est au depot, a cuire ou cuit (" .. fer .. ")")
+  -- voeu : peu de fer au depot -> une cobblestone dans le coffre (niveau haut)
+  verifier(nb(S.ender, "minecraft:cobblestone") == 1, "voeu : peu de fer, une cobblestone dans le jumeau")
+  -- beaucoup de fer : le voeu disparait
+  S.depot.inv[27] = { name = "minecraft:iron_ingot", count = 64 }
+  S.depot.inv[26] = { name = "minecraft:iron_ingot", count = 64 }
+  S.limiteActions = S.actions + 3000
+  sim.lancer(S, PROG, "reprendre")
+  verifier(nb(S.ender, "minecraft:cobblestone") == 0, "voeu retire quand le fer ne manque plus")
   -- elle ne mine plus et reste a la base
   local etape = e.etape
   S.limiteActions = S.actions + 3000

@@ -293,7 +293,7 @@ local function journal(...)
   print(pos .. " " .. msg)
   signaler(msg)
   if msg == K.journalDernier then
-  K.journalRepetes = K.journalRepetes + 1
+    K.journalRepetes = K.journalRepetes + 1
     local n = K.journalRepetes
     -- puissances de 10 seulement
     local p = 1
@@ -301,10 +301,10 @@ local function journal(...)
     if p ~= n then return end
     msg = ("(repete %d fois) %s"):format(n + 1, msg)
   else
-  K.journalDernier, K.journalRepetes = msg, 0
+    K.journalDernier, K.journalRepetes = msg, 0
   end
   local ok, heure = pcall(os.date, "%d/%m %H:%M:%S")
-K.journalEcrire(("%s j%d %s %s"):format(ok and heure or "?", os.day(), pos, msg))
+  K.journalEcrire(("%s j%d %s %s"):format(ok and heure or "?", os.day(), pos, msg))
 end
 
 -- ---------------------------------------------------------------------
@@ -2003,10 +2003,10 @@ K.BUCHES_PAR_TORTUE = 3      -- 8 planches (coffre) + 2 (batons) = 10 planches =
                              -- d'une MEME sorte par tortue de base a fabriquer
 
 -- Raison du dernier refus de K.amorcer (pour le journal de refaireLePleinBase).
-K.raisonAmorce = nil
+  K.raisonAmorce = nil
 
 function K.amorcer()
-K.raisonAmorce = nil
+  K.raisonAmorce = nil
   if carburantIllimite() or not atelierActif() then return false end
   if etat.fours == nil then placerFours() end   -- recensement des fours (apres un redemarrage)
   if (etat.fours or 0) == 0 then return false end
@@ -2041,7 +2041,7 @@ K.raisonAmorce = nil
     -- les buches repartent au coffre, reviennent, etc.)
     if not etat.cuisson or turtle.getFuelLevel() < 20 then
       if surMoi > 0 or gardees > 0 then
-      K.raisonAmorce = ("trop peu de buches pour faire du charbon de bois (%d sur moi, %d gardees pour fabriquer la bucheronne et la fermiere)")
+        K.raisonAmorce = ("trop peu de buches pour faire du charbon de bois (%d sur moi, %d gardees pour fabriquer la bucheronne et la fermiere)")
           :format(surMoi, gardees)
       end
       return false
@@ -2115,7 +2115,7 @@ local function poudreDeBlaze()
     enRoute = enRoute + (compterDans("front", estNom(K.BLOC_REDSTONE)) or 0)
     -- 7 blocs au plus par fabrication : 9 x 7 redstone tiennent en une pile
     local nb = math.min(7, math.floor((redstone - K.RESERVE_REDSTONE) / 9),
-    K.LIMITE_POUDRE - enRoute)
+      K.LIMITE_POUDRE - enRoute)
     if nb <= 0 then return end
     if not avoir(K.REDSTONE, 9 * nb) then return end
     local grille = {}
@@ -2887,7 +2887,7 @@ local function fabriquerTortue(role)
   if charbon < K.CHARBON_TORTUE then
     return false, ("pas assez de charbon pour la tortue neuve (%d sur %d) : mets du charbon dans le coffre du haut"):format(charbon, K.CHARBON_TORTUE), false
   end
-K.prendreDotation(role)
+  K.prendreDotation(role)
   local avecModem = K.modemPourTortue()
 
   -- par le couloir des fours, au-dessus du lecteur, puis du berceau
@@ -3260,7 +3260,7 @@ function K.gps()
   if ok then K.fichierDisquette("gps_hote", nil) end
   finSortie(ok, err)
   journal("Constellation GPS en place : 4 hotes")
-K.gpsVerifier()
+  K.gpsVerifier()
 end
 
 -- A la base (0, 0, 0) : la tortue doit se lire en (0, 0, 0). Au plus
@@ -3313,10 +3313,10 @@ local function passageBase()
     sauver()
     if ok then deposer() end    -- vitres en trop, etc.
   end
-K.usineBase()
-K.modemEnder()
-K.gps()
-K.gpsVerifier()
+  K.usineBase()
+  K.modemEnder()
+  K.gps()
+  K.gpsVerifier()
   -- sans modem equipe (central deja equipe du sien) : en prend un au depot
   if radioPermise and not radio.actif() then
     orienter(2)
@@ -3343,7 +3343,7 @@ function K.pleinAvantDepart(besoin, trajet)
     tours = tours + 1
     local msg = ("Carburant %d : il m'en faut %d pour repartir (aller-retour %d + reserve de minage %d). J'attends le charbon de bois a la base%s")
       :format(turtle.getFuelLevel(), besoin, trajet, besoin - trajet,
-      K.raisonAmorce and (" (" .. K.raisonAmorce .. ")") or "")
+        K.raisonAmorce and (" (" .. K.raisonAmorce .. ")") or "")
     if tours % 10 == 1 then journal(msg) else signaler(msg) end
     -- les fours (charbon de bois) : tous les 5 passages, et sans se mettre
     -- en panne en les servant (chaque tournee coute quelques pas)
@@ -3380,7 +3380,7 @@ local function voyageALaBase()
   end
   if etat.etape < nbEtapes() then
     if etat.plan == "galeries" then
-    K.pleinAvantDepart(besoin, besoin - K.RESERVE_MINAGE)
+      K.pleinAvantDepart(besoin, besoin - K.RESERVE_MINAGE)
     else
       refaireLePleinBase(besoin)
     end
@@ -3716,7 +3716,8 @@ K.CHARBON_BAS = 64           -- charbon (coffre, depot, inventaire) sous lequel
 function K.reseauActif() return etat.reseau or "profond" end
 
 -- "haut" ou "profond", et la raison ("fer" ou "charbon") pour "haut".
-function K.reseauVoulu()
+function K.reseauVoulu(actif)
+  actif = actif or K.reseauActif()
   local u = lireUsine()
   local restant = 0
   for _, r in ipairs(K.ROLES_BASE) do
@@ -3737,7 +3738,7 @@ function K.reseauVoulu()
     -- plus de tortue de base a fabriquer : on garde une reserve de fer
     -- (atelière, colonies...). Seuil d'arret plus haut que le seuil de
     -- depart : une fois montee, elle reste en haut jusqu'a FER_RESERVE_ARRET.
-    seuil = (K.reseauActif() == "haut") and K.FER_RESERVE_ARRET or K.FER_RESERVE
+    seuil = (actif == "haut") and K.FER_RESERVE_ARRET or K.FER_RESERVE
   end
   if fer < seuil then
     -- d'abord les 3 diamants de la pioche (fond), puis aussitot le fer (haut).
@@ -3756,17 +3757,26 @@ end
 function K.changerReseau(nom, raison)
   if nom == K.reseauActif() then return end
   local actif = { niveau = etat.niveau, tunnel = etat.tunnel, etape = etat.etape,
-                  bras = etat.bras, tour = etat.tour, fait = etat.fait }
+                  bras = etat.bras, tour = etat.tour, fait = etat.fait,
+                  hub = etat.hub, hx = etat.hx, hz = etat.hz, ox = etat.ox, oz = etat.oz }
   local autre = etat.autre
   if not autre then
     if nom ~= "haut" then return end
     autre = { niveau = math.min(etat.niveau + K.ECART_HAUT, -3),
               tunnel = K.GALERIE_TUNNEL, etape = 0 }
+    if etat.nomade then
+      -- mineuse nomade : le nouveau reseau a son premier hub ici, au-dessus
+      -- ou au-dessous du hub actuel (le puits qu'elle vient de creuser)
+      local cx, cz = K.centreHub()
+      autre.tunnel = K.limiteBras(1)
+      autre.hub, autre.hx, autre.hz, autre.ox, autre.oz = 0, cx, cz, cx, cz
+    end
   end
   etat.niveau, etat.tunnel, etat.etape = autre.niveau, autre.tunnel, autre.etape
   etat.bras, etat.tour, etat.fait = autre.bras, autre.tour, autre.fait
+  etat.hub, etat.hx, etat.hz, etat.ox, etat.oz = autre.hub, autre.hx, autre.hz, autre.ox, autre.oz
   etat.autre = actif
-K.normaliserBras()
+  K.normaliserBras()
   etat.reseau = nom
   etat.pasReseau = 0
   sauver()
@@ -3790,7 +3800,7 @@ function K.normaliserBras()
   local fini = 3 * math.floor((etat.etape or 0) / etapesParNoeud())
   if fini >= K.limiteBras(1) then
     etat.fait[1] = fini
-  K.prochainBras()
+    K.prochainBras()
   else
     etat.tunnel = K.limiteBras(1)
     sauver()
@@ -3815,7 +3825,8 @@ function K.prochainBras()
     local L = K.limiteBras(etat.tour)
     local fait = etat.fait[etat.bras] or 0
     -- le bras arriere du hub de la base passe sous la ferme des perles
-    local saute = etat.bras == 3 and etat.niveau > K.NIVEAU_MAX_ARRIERE and (etat.hub or 0) == 0
+    local cx, cz = K.centreHub()
+    local saute = etat.bras == 3 and etat.niveau > K.NIVEAU_MAX_ARRIERE and cx == 0 and cz == 1
     if fait < L and not saute then
       etat.tunnel = L
       etat.etape = fait > 0 and K.etapesBras(etat.bras, fait) or 0
@@ -3842,7 +3853,7 @@ function K.choisirReseau()
   local monteAussitot = actif == "profond" and voulu == "haut" and raison == "fer"
   if voulu == actif or (depuis < K.ETAPES_MIN and not monteAussitot) then return end
   if voulu == "haut" and raison == "charbon" and depuis < K.ETAPES_ALTERNE then return end
-K.changerReseau(voulu, raison or "plus rien a chercher en haut")
+  K.changerReseau(voulu, raison or "plus rien a chercher en haut")
 end
 
 -- Le puits : descend de case en case jusqu'a la roche-mere (ou jusqu'au
@@ -3909,17 +3920,56 @@ function K.centreHubN(n)
     end
   end
   local g = K.espaceHub()
-  return i * g, 1 + j * g
+  return (etat.ox or 0) + i * g, (etat.oz or 1) + j * g
+end
+
+
+-- Change de reseau (niveau) a la fin d'un tronc : va au centre du hub, creuse
+-- le puits jusqu'au niveau de l'autre reseau, echange les etats (K.changerReseau)
+-- et rejoint le hub ou elle s'etait arretee dans ce reseau. Renvoie true si fait.
+function K.changerNiveauNomade(voulu)
+  local cx, cz = K.centreHub()
+  local ok, err = K.allerGalerie(cx, etat.y, cz)
+  if not ok then journal("Changement de niveau impossible : " .. tostring(err)) return false end
+  local cible = etat.autre and etat.autre.niveau
+  if not cible then
+    if voulu ~= "haut" then return false end
+    cible = math.min(etat.niveau + K.ECART_HAUT, -3)
+  end
+  journal(("Changement de niveau : reseau %s (y = %d)"):format(voulu, cible))
+  ok, err = K.allerGalerie(cx, cible, cz)
+  if not ok then
+    journal("Puits vers l'autre niveau impossible : " .. tostring(err))
+    -- elle reste ou elle est : le reseau actuel reprend (hub suivant)
+    return false
+  end
+  K.changerReseau(voulu, voulu == "haut" and "le jumeau demande du fer" or "assez de fer")
+  -- son hub dans ce reseau n'est pas forcement ici
+  local hx, hz = K.centreHub()
+  if hx ~= etat.x or hz ~= etat.z then
+    etat.transit = { n = etat.hub or 0, x = hx, z = hz, reprise = true }
+    sauver()
+    return K.allerHub()
+  end
+  return true
 end
 
 -- Les quatre bras du hub sont finis : prepare le trajet vers le hub suivant.
 function K.nouveauHub()
+  -- fin de tronc : echange (le coffre jumeau dit s'il faut du fer, voir
+  -- K.voeuHaut), puis changement de niveau si le besoin a change
+  K.echangeEnder("fin de tronc")
+  local voulu = etat.voeuHaut and "haut" or "profond"
+  if voulu ~= K.reseauActif() and (etat.pasReseau or 0) >= K.ETAPES_MIN then
+    etat.bras = 4          -- le bras 4 reste « fini » : au retour, hub suivant
+    if K.changerNiveauNomade(voulu) then return end
+  end
   local n = (etat.hub or 0) + 1
   local x, z = K.centreHubN(n)
   etat.transit = { n = n, x = x, z = z }
   sauver()
   journal(("Tronc termine : je creuse vers le hub %d (x=%d, z=%d)"):format(n, x, z))
-K.allerHub()
+  K.allerHub()
 end
 
 -- Creuse jusqu'au centre du hub en cours de transit (reprenable). Le hub
@@ -3931,7 +3981,7 @@ function K.allerHub()
   -- d'abord au centre de l'ancien hub (dans ses galeries), sauf si deja sur
   -- la ligne de liaison
   local surLigne = (etat.z == ancienZ and etat.z == tr.z) or (etat.x == ancienX and etat.x == tr.x)
-  if not surLigne then
+  if not surLigne and not tr.reprise then
     local ok, err = K.allerGalerie(ancienX, etat.y, ancienZ)
     if not ok then return K.echec("Transit impossible (" .. tostring(err) .. ")") end
   end
@@ -3947,6 +3997,14 @@ function K.allerHub()
     else
       creuserCellule()
     end
+  end
+  if tr.reprise then
+    -- retour a un reseau deja commence : son hub et sa progression sont gardes
+    etat.transit = nil
+    sauver()
+    journal(("Retour au hub %d du reseau %s (x=%d z=%d, y=%d)"):format(
+      etat.hub or 0, K.reseauActif(), etat.x, etat.z, etat.y))
+    return true
   end
   etat.hub, etat.hx, etat.hz = tr.n, tr.x, tr.z
   etat.transit = nil
@@ -4026,6 +4084,19 @@ function K.prendreDansEnder(cible)
   turtle.select(1)
 end
 
+-- Le voeu de la gardienne : une cobblestone dans le coffre = « il faut du
+-- fer, va au niveau haut ». La mineuse ne depose jamais de cobblestone (elle en
+-- garde 64 et jette le reste), donc c'est sans ambiguite. nil : illisible.
+K.MARQUEUR_HAUT = "minecraft:cobblestone"
+function K.lireVoeu()
+  local ok, liste = pcall(peripheral.call, "top", "list")
+  if not ok or type(liste) ~= "table" then return nil end
+  for _, it in pairs(liste) do
+    if it.name == K.MARQUEUR_HAUT then return true end
+  end
+  return false
+end
+
 -- Echange complet avec le coffre Ender, a l'endroit ou elle se trouve. Chaque
 -- etape est notee dans etat.echange (reprise apres un redemarrage, meme coffre
 -- pose) : pose -> echange -> reprise. Attend (et previent le central) tant qu'il
@@ -4064,6 +4135,8 @@ function K.echangeEnder(raison)
     sauver()
   end
   if etat.echange == "echange" or etat.echange == "attente" then
+    local voeu = K.lireVoeu()
+    if voeu ~= nil then etat.voeuHaut = voeu end
     local tours = 0
     while true do
      K.deposerDansEnder()
@@ -4183,6 +4256,13 @@ function K.jumeauService()
   local dispo = inventaire("top") and (compterDans("top", estCombustible) or 0) or 0
   local n = math.max(0, math.min(K.CHARBON_JUMEAU, dispo - RESERVE_FOURS))
   if n > 0 then prendreCharbon(n) end
+  -- de quoi la mineuse a-t-elle besoin ? (le depot est ici, pas chez elle)
+  local voulu = K.reseauVoulu(etat.voeuMineuse or "profond")
+  if voulu ~= (etat.voeuMineuse or "profond") then
+    journal("La mineuse devrait miner au niveau " .. voulu)
+  end
+  etat.voeuMineuse = voulu
+  sauver()
   local ok, err = K.allerJumeau()
   local raison
   if ok then
@@ -4225,6 +4305,9 @@ function K.jumeauService()
           if turtle.dropDown(k) then reste = reste - k end
         end
       end
+      -- le voeu : une cobblestone du coffre veut dire « niveau haut »
+      local c = (voulu == "haut") and trouverItem(K.MARQUEUR_HAUT)
+      if c then turtle.select(c); turtle.dropDown(1) end
       turtle.select(1)
     end
   end
@@ -4299,7 +4382,7 @@ function K.creuserPuits()
     local ok, err = true, nil
     local raisonEch = etat.nomade and K.raisonEchange(0, etat.puitsY, 1)
     if raisonEch then
-    K.echangeEnder(raisonEch)
+      K.echangeEnder(raisonEch)
     elseif not etat.nomade and doitRentrer(0, etat.puitsY, 1) then
       ok, err = voyageALaBase()
       if ok and etat.gardienne then return false end   -- la relève est faite : elle reste a la base
@@ -4352,7 +4435,7 @@ function K.minerGaleries()
     if etat.gardienne then return K.garder() end
     return
   end
-K.normaliserBras()
+  K.normaliserBras()
   if etat.nomade then
     -- reprise apres un redemarrage : echange ou transit interrompu
     if etat.echange then K.echangeEnder() end
@@ -4365,7 +4448,7 @@ K.normaliserBras()
       local pret = true
       local raisonEch = etat.nomade and K.raisonEchange(x, y, z)
       if raisonEch then
-      K.echangeEnder(raisonEch)
+        K.echangeEnder(raisonEch)
       elseif not etat.nomade and doitRentrer(x, y, z) then
         local avant = K.reseauActif()
         local ok, err = voyageALaBase()
@@ -4376,7 +4459,7 @@ K.normaliserBras()
             print("Bloquee en rentrant : " .. tostring(err))
             return
           end
-        K.echec("Retour impossible (" .. tostring(err) .. ")")
+          K.echec("Retour impossible (" .. tostring(err) .. ")")
         end
       end
       if pret then
@@ -4392,7 +4475,7 @@ K.normaliserBras()
         else
           creuserCellule()
           if K.LATERAL and genre ~= "noeud" then
-          K.flancs(K.cotesFlancs(genre))
+            K.flancs(K.cotesFlancs(genre))
           end
           etat.etape = i
           etat.pasReseau = (etat.pasReseau or 0) + 1
@@ -4406,7 +4489,7 @@ K.normaliserBras()
     if not etat.infini then break end
     -- bras fini : on passe au suivant, puis, apres les quatre, a un tour de
     -- plus (chaque bras rallonge de K.RALLONGE_BRAS blocs)
-  K.prochainBras()
+    K.prochainBras()
   end
   terminer("Galeries terminees !")
 end
@@ -4472,7 +4555,7 @@ function K.afficherJournal(n)
 end
 
 if args[1] == "journal" then
-K.afficherJournal(tonumber(args[2]) or 20)
+  K.afficherJournal(tonumber(args[2]) or 20)
   return
 end
 
@@ -4867,12 +4950,12 @@ if args[1] == "reprendre" then
   end
   if etat.type == "base" then
     if etat.kitAVerifier then
-    K.verifierKit(args[2] == "tant-pis")
+      K.verifierKit(args[2] == "tant-pis")
       etat.kitAVerifier = nil
       sauver()
     end
     journal("Reprise de la mise en place de la base")
-  K.bouclerBase()
+    K.bouclerBase()
     return
   end
   if etat.type == "central" then
@@ -4970,13 +5053,13 @@ if args[1] == "base" then
   -- Premier depart seulement : pas de reprise, pas de base avancee
   -- (le kit est alors consomme). `pionniere base tant-pis` : sans attendre.
   if etat.kitAVerifier then
-  K.verifierKit(args[2] == "tant-pis")
+    K.verifierKit(args[2] == "tant-pis")
     etat.kitAVerifier = nil
   end
   sauver()
   installerStartup()
   installerPoubelle()
-K.bouclerBase()
+  K.bouclerBase()
   return
 end
 
