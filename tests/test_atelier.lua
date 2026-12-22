@@ -456,7 +456,7 @@ do
   verifier(msg ~= nil and msg:find("6 gardees") ~= nil, "message : " .. tostring(msg))
 end
 
-print("18. buches de deux sortes : la reserve (3 par tortue) est prise sur la sorte la plus abondante")
+print("18. buches de deux sortes : la reserve (3 par tortue a fabriquer) est prise sur la sorte la plus abondante")
 do
   local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
     monde = prairie, charbon = 64 })
@@ -465,10 +465,10 @@ do
   verifier(ok, "atelier construit " .. tostring(err))
   S.carbu.inv = {}
   S.t.fuel = 50
-  S.depot.inv = { [1] = { name = "minecraft:oak_log", count = 10 }, [2] = { name = "minecraft:birch_log", count = 3 } }
+  S.depot.inv = { [1] = { name = "minecraft:oak_log", count = 14 }, [2] = { name = "minecraft:birch_log", count = 3 } }
   S.surTemps = function() if S.temps > 3000 then error("FIN_TEST", 0) end end
   sim.lancer(S, PROG, "atelier", "veille")
-  verifier(tout(S, "minecraft:oak_log") >= 6, ("au moins 6 chenes gardes (%d)"):format(tout(S, "minecraft:oak_log")))
+  verifier(tout(S, "minecraft:oak_log") >= 9, ("au moins 9 chenes gardes (%d)"):format(tout(S, "minecraft:oak_log")))
   verifier(S.t.fuel >= 50, "les chenes en trop ont servi a amorcer (carburant " .. S.t.fuel .. ")")
 end
 

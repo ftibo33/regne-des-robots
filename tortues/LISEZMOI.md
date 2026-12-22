@@ -434,3 +434,12 @@ reprend, et continue. Etat : `etat.nomade`, `etat.echange` (pose, echange,
 attente, reprise : reprenable apres un redemarrage), `etat.hub` / `hx` / `hz`
 (hub courant, grille en spirale), `etat.transit`. Le central affiche
 `nomade h<n> <reseau> coffre:<etape>`. Tests : `lua tests/test_nomade.lua`.
+
+### Relève (mineuse + gardienne)
+
+`K.ROLES_BASE` finit par « mineuse ». `mineuse.lua` (sur la disquette) telecharge
+`pionniere.lua` (`maj mineuse`) puis lance `pionniere mineuse` (repere : le berceau,
+`etat.sansBase`, `etat.nomade`). La pionniere, une fois la mineuse nee
+(`usine.roles.mineuse`), passe en gardienne (`etat.gardienne`, `K.garder`) : fours,
+sable, usine, et `K.jumeauService` toutes les `K.PAS_JUMEAU` s (jumeau en
+(0, 0, -5), charbon en tete). Tests : `lua tests/test_releve.lua`.
