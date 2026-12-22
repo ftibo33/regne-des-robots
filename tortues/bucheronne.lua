@@ -60,7 +60,7 @@ local CARBURANT_VISE = 900
 local SEC = 40              -- sous ce niveau, elle ne bouge plus : elle attend du charbon
 local RESERVE = 60          -- carburant jamais depense en tournee (de quoi rentrer et se depanner)
 local DEPANNAGE = 150       -- sous ce niveau, sans charbon au coffre, elle brule des buches de sa recolte
-local POUSSES_MIN = 6       -- sous ce stock de pousses, elle balaie les feuilles (elles en donnent)
+local POUSSES_MIN = 3       -- sous ce stock de pousses, elle balaie les feuilles (elles en donnent)
 local GROS_ARBRE = 6        -- tronc de plus de 6 buches (gros chene a branches) : toujours balaye
 local H_ANNEAU = 7          -- hauteur degagee en 3x3 autour de la pousse (un chene a besoin de 4 a 7 blocs libres)
 local H_COLONNE = 14        -- gros chene : colonne libre jusque-la
@@ -727,9 +727,9 @@ local function refaireLePlein()
   if carburant() >= CARBURANT_MIN then return true end
   bruler(CARBURANT_VISE)
   if carburant() >= CARBURANT_MIN then return true end
-  -- le coffre etait vide il y a moins d'une heure, ou plus assez de carburant
+  -- le coffre etait vide il y a moins de 20 min, ou plus assez de carburant
   -- pour l'aller-retour : inutile de s'user en trajets a vide
-  if etat.videLe and maintenant() - etat.videLe < 3600 then return false end
+  if etat.videLe and maintenant() - etat.videLe < 1200 then return false end
   if carburant() < SEC then return false end
   local ok, err = allerA(1, -1)
   if not ok and etat.x == 2 and etat.z == -1 and etat.y == 0 then
@@ -740,21 +740,28 @@ local function refaireLePlein()
   if ok then ok, err = axe("x", 1) end
   if not ok then return false, err end
   tourner(3)
-  local slot
-  for s = 1, 16 do if turtle.getItemCount(s) == 0 then slot = s; break end end
-  if slot then
+  -- plusieurs piles s'il le faut : suck ne prend que la premiere pile du coffre
+  local vide = false
+  for _ = 1, 8 do
+    if carburant() >= CARBURANT_VISE then break end
+    local slot
+    for sl = 1, 16 do if turtle.getItemCount(sl) == 0 then slot = sl; break end end
+    if not slot then break end
     turtle.select(slot)
     local n = math.ceil((CARBURANT_VISE - carburant()) / 80)
-    if turtle.suck(math.min(64, n)) then
-      local d = turtle.getItemDetail(slot)
-      if d and estCharbon(d.name) then bruler(CARBURANT_VISE)
-      else turtle.drop() end
-      if turtle.getItemCount(slot) > 0 then turtle.drop() end
+    if not turtle.suck(math.min(64, n)) then vide = true; break end
+    local d = turtle.getItemDetail(slot)
+    if d and estCharbon(d.name) then
+      bruler(CARBURANT_VISE)
+      if turtle.getItemCount(slot) > 0 then turtle.drop() end   -- le reste retourne au coffre
+    else
+      turtle.drop()          -- pas du charbon : remis, on ne peut pas passer a la pile suivante
+      break
     end
-    turtle.select(1)
   end
+  turtle.select(1)
   journal("Carburant : " .. tostring(turtle.getFuelLevel()))
-  etat.videLe = carburant() < CARBURANT_MIN and maintenant() or nil
+  etat.videLe = (vide and carburant() < CARBURANT_MIN) and maintenant() or nil   -- note seulement si le coffre est vraiment vide
   sauver()
   return carburant() >= CARBURANT_MIN
 end
