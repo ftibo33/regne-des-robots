@@ -280,7 +280,7 @@ function M.nouveau(opts)
       tic(0.05)
       local b = S.bloc(devant(sens))
       if not b then return false, "No block to inspect" end
-      return true, { name = b.name, state = { level = 0 }, tags = b.tags or {} }
+      return true, { name = b.name, state = b.state or { level = 0 }, tags = b.tags or {} }
     end
     turtle["dig" .. suf] = function()
       tic()

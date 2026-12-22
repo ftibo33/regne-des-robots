@@ -19,7 +19,9 @@ local function nom(n) return function(x) return x == n end end
 local GRAINE = "endertendril:ender_tendril_seed"
 local LIANE = "endertendril:ender_tendril"
 local PERLE = "endertendril:tendril_pearl"
+local FLEUR = "endertendril:flowering_ender_tendril"
 local POUSSE = 900          -- s par bloc de liane (simulation)
+local AGE_PAS = 1200        -- s par cran d'age d'une fleur (0..15)
 
 -- Prairie : herbe haute au-dessus du sol, terre, pierre, bedrock
 local function prairie(x, y, z)
@@ -51,46 +53,59 @@ local function base(opts)
   S.ajouter("minecraft:charcoal", 16)
   if opts.graines ~= 0 then S.ajouter(GRAINE, opts.graines or 4) end
   S.sol = {}
-  -- pousse des lianes : un bloc toutes les POUSSE s sous la plus basse
+  -- pousse des lianes : un bloc toutes les POUSSE s sous la plus basse ;
+  -- fleurs aux blocs 3 et 7 sous la graine, dont l'age monte d'un cran
+  -- toutes les AGE_PAS s (0..15)
   S.surTemps = function(dt)
     S.horloge = (S.horloge or 0) + dt
+    S.horlogeAge = (S.horlogeAge or 0) + dt
+    while S.horlogeAge >= AGE_PAS do
+      S.horlogeAge = S.horlogeAge - AGE_PAS
+      for _, bl in pairs(S.blocs) do
+        if bl and bl.name == FLEUR and bl.state.age < 15 then bl.state.age = bl.state.age + 1 end
+      end
+    end
     while S.horloge >= POUSSE do
       S.horloge = S.horloge - POUSSE
       local racines = {}
-      for k, b in pairs(S.blocs) do
-        if b and b.name == GRAINE then racines[#racines + 1] = k end
+      for k, bl in pairs(S.blocs) do
+        if bl and bl.name == GRAINE then racines[#racines + 1] = k end
       end
       for _, k in ipairs(racines) do
         local x, y, z = k:match("(-?%d+),(-?%d+),(-?%d+)")
         x, y, z = tonumber(x), tonumber(y), tonumber(z)
         local yy = y - 1
-        while S.bloc(x, yy, z) and S.bloc(x, yy, z).name == LIANE do yy = yy - 1 end
+        while S.bloc(x, yy, z) and (S.bloc(x, yy, z).name == LIANE or S.bloc(x, yy, z).name == FLEUR) do yy = yy - 1 end
         if S.bloc(x, yy, z) == nil and not (S.t.x == x and S.t.y == yy and S.t.z == z) then
-          S.poser(x, yy, z, { name = LIANE, rien = true })
+          local k2 = y - yy
+          if k2 == 3 or k2 == 7 then S.poser(x, yy, z, { name = FLEUR, rien = true, state = { age = 0 } })
+          else S.poser(x, yy, z, { name = LIANE, rien = true }) end
         end
       end
     end
     if S.fin and S.temps >= S.fin then error("FIN_TEST", 0) end
   end
   -- cassee : toute la liane tombe ; la graine du bas va dans la tortue,
-  -- une perle par tranche de 4 blocs tombe au sol en bas de la colonne
+  -- une perle par fleur MURE (age 15) tombe au sol en bas de la colonne
+  local function partie(b) return b.name == LIANE or b.name == GRAINE or b.name == FLEUR end
   S.creuse = function(x, y, z, b)
-    if not (b.name == LIANE or b.name == GRAINE) then return end
-    local n, bas = 1, y
-    local yy = y + 1
-    while S.bloc(x, yy, z) and (S.bloc(x, yy, z).name == LIANE or S.bloc(x, yy, z).name == GRAINE) do
-      S.poser(x, yy, z, nil); n = n + 1; yy = yy + 1
+    if not partie(b) then return end
+    S.poser(x, y, z, b)    -- le bloc casse fait partie de la colonne
+    local perles, bas = 0, y
+    local yy = y
+    while S.bloc(x, yy + 1, z) and partie(S.bloc(x, yy + 1, z)) do yy = yy + 1 end
+    while S.bloc(x, yy, z) and partie(S.bloc(x, yy, z)) do
+      local bl = S.bloc(x, yy, z)
+      if bl.name == FLEUR and bl.state.age >= 15 then perles = perles + 1 end
+      if bl.name == FLEUR then S.fleursCassees = (S.fleursCassees or 0) + 1 end
+      if bl.name == FLEUR and bl.state.age < 15 then S.vertesCassees = (S.vertesCassees or 0) + 1 end
+      S.poser(x, yy, z, nil); bas = yy; yy = yy - 1
     end
-    yy = y - 1
-    while S.bloc(x, yy, z) and S.bloc(x, yy, z).name == LIANE do
-      S.poser(x, yy, z, nil); n = n + 1; bas = yy; yy = yy - 1
-    end
-    if b.name == GRAINE then S.ajouter(GRAINE, 1) end
+    S.ajouter(GRAINE, 1)
     S.recoltes = (S.recoltes or 0) + 1
     local k = cle(x, bas, z)
     S.sol[k] = S.sol[k] or {}
-    if b.name == LIANE then S.ajouter(GRAINE, 1) end
-    if math.floor(n / 4) > 0 then table.insert(S.sol[k], { name = PERLE, count = math.floor(n / 4) }) end
+    if perles > 0 then table.insert(S.sol[k], { name = PERLE, count = perles }) end
   end
   return S
 end
@@ -173,6 +188,33 @@ do
   local lignes = 0
   for _ in texte:gmatch("[^\n]+") do lignes = lignes + 1 end
   verifier(lignes < 200, "le journal ne se remplit pas (" .. lignes .. " lignes)")
+end
+
+print("1e. ne casse jamais une liane dont une fleur est verte")
+do
+  local S = base()
+  S.fin = 6 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier((S.vertesCassees or 0) == 0, "aucune fleur verte cassee : " .. tostring(S.vertesCassees))
+  verifier((S.recoltes or 0) == 0, "aucune recolte avant maturite (6 h) : " .. tostring(S.recoltes))
+  local n = 0
+  for _, b in pairs(S.blocs) do if b and b.name == FLEUR then n = n + 1 end end
+  verifier(n == 8, "8 fleurs encore en place : " .. n)
+end
+
+print("1f. une ferme deja plantee (ancien etat : 'sol' ancien) n'est pas recoltee verte")
+do
+  local S = base()
+  S.fin = 3 * 3600
+  lancer(S)
+  -- ancien format : liane au sol depuis 10 h (ancienne MATURITE depassee)
+  local f = io.open(S.dossier .. "/ferme", "r"); local t = S.textutils.unserialize(f:read("a")); f:close()
+  for _, l in pairs(t.lianes) do l.sol = 0; l.verif = nil; l.pret = nil end
+  f = io.open(S.dossier .. "/ferme", "w"); f:write(S.textutils.serialize(t)); f:close()
+  S.fin = S.temps + 3600
+  lancer(S)
+  verifier((S.vertesCassees or 0) == 0, "toujours aucune fleur verte cassee : " .. tostring(S.vertesCassees))
 end
 
 print("2. fermiere etat")
