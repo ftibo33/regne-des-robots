@@ -80,6 +80,17 @@ local function base(opts)
           S.poser(x, y, z, nil)
           S.arbres = S.arbres + 1
           for h = 0, 4 do S.poser(x, y + h, z, { name = BUCHE }) end
+          if opts.limbes then
+            -- gros chene : branches en diagonale (face, arete et coin), entourees de feuilles
+            for _, l in ipairs(opts.limbes) do
+              for dx = -1, 1 do for dy = -1, 1 do for dz = -1, 1 do
+                if not S.bloc(x + l[1] + dx, y + l[2] + dy, z + l[3] + dz) then
+                  S.poser(x + l[1] + dx, y + l[2] + dy, z + l[3] + dz, { name = FEUILLE, rien = true })
+                end
+              end end end
+            end
+            for _, l in ipairs(opts.limbes) do S.poser(x + l[1], y + l[2], z + l[3], { name = BUCHE }) end
+          end
           for h = 2, 5 do
             local r = h <= 3 and 2 or 1
             for dx = -r, r do for dz = -r, r do
@@ -440,6 +451,82 @@ do
   verifier(compte(S.depot.inv, nom(BUCHE)) > 0, "des buches au depot ensuite : " .. compte(S.depot.inv, nom(BUCHE)))
   intacte(S, "")
   if echecs > 0 then for i = 1, math.min(25, #S.sortie) do print("     > " .. S.sortie[i]) end end
+end
+
+print("18. gros chenes a branches en diagonale : elle les suit, rien ne reste en l'air")
+do
+  local LIMBES = { { 1, 5, 0 }, { 2, 6, 1 }, { 3, 6, 1 }, { 3, 7, 2 }, { 1, 5, 1 }, { -1, 5, 0 }, { -2, 6, -1 } }
+  local S = base({ pousses = 12, limbes = LIMBES })
+  S.fin = 2 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  intacte(S, "")
+  local restes = 0
+  for x = 8, 20, 4 do for z = -10, -18, -4 do
+    local tronc = S.bloc(x, 0, z)
+    if not (tronc and tronc.name == BUCHE) then          -- site coupe (pas un arbre en cours de pousse)
+      for _, l in ipairs(LIMBES) do
+        local b = S.bloc(x + l[1], l[2], z + l[3])
+        if b and b.name == BUCHE then restes = restes + 1 end
+      end
+    end
+  end end
+  verifier(restes == 0, "buches de branches restees en l'air : " .. restes)
+  local tout = table.concat(S.sortie, "\n")
+  verifier(tout:find("Branches suivies", 1, true) ~= nil, "annonce les branches suivies")
+  local n, somme = 0, 0
+  for g, f in tout:gmatch("coupe : (%d+) buche%(s%), (%d+) carburant") do n = n + 1; somme = somme + tonumber(f) end
+  verifier(n >= 8, "arbres coupes : " .. n)
+  if n > 0 then
+    local moy = somme / n
+    verifier(moy <= 160, ("carburant moyen par gros chene : %.0f"):format(moy))
+  end
+  verifier(S.t.fuel > 0, "carburant restant " .. S.t.fuel)
+  if echecs > 0 then for i = math.max(1, #S.sortie - 25), #S.sortie do print("     > " .. S.sortie[i]) end end
+end
+
+print("19. branches laissees par d'anciennes coupes : ratissage unique par emplacement")
+do
+  local LIMBES = { { 1, 5, 0 }, { 2, 6, 1 }, { 3, 6, 1 }, { 3, 7, 2 }, { -1, 6, 0 }, { -2, 7, -1 } }
+  local S = base({ pousses = 4 })
+  S.carbu.inv[1].count = 512
+  local fiche = { "{ coupes = 5, buches = 30, arbres = {" }
+  for x = 8, 20, 4 do for z = -10, -18, -4 do
+    S.poser(x, 0, z, { name = POUSSE })
+    for _, l in ipairs(LIMBES) do
+      for dx = -1, 1 do for dy = -1, 1 do for dz = -1, 1 do
+        if not S.bloc(x + l[1] + dx, l[2] + dy, z + l[3] + dz) then
+          S.poser(x + l[1] + dx, l[2] + dy, z + l[3] + dz, { name = FEUILLE, rien = true })
+        end
+      end end end
+    end
+    for _, l in ipairs(LIMBES) do S.poser(x + l[1], l[2], z + l[3], { name = BUCHE }) end
+    fiche[#fiche + 1] = ('["%d,%d"] = { plante = 1, degage = true },'):format(x, z)
+  end end
+  fiche[#fiche + 1] = "} }"
+  local f = io.open(S.dossier .. "/bois", "w"); f:write(table.concat(fiche, "\n")); f:close()
+  S.fin = 6 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  intacte(S, "")
+  local restes, pousses = 0, 0
+  for x = 8, 20, 4 do for z = -10, -18, -4 do
+    for _, l in ipairs(LIMBES) do
+      local b = S.bloc(x + l[1], l[2], z + l[3])
+      if b and b.name == BUCHE then restes = restes + 1 end
+    end
+    local b = S.bloc(x, 0, z)
+    if b and (b.name == POUSSE or b.name == BUCHE) then pousses = pousses + 1 end
+  end end
+  verifier(restes == 0, "branches laissees encore en l'air : " .. restes)
+  verifier(pousses == 12, "les 12 emplacements gardent pousse ou arbre : " .. pousses)
+  local tout = table.concat(S.sortie, "\n")
+  verifier(tout:find("Branches laissees retrouvees", 1, true) ~= nil, "annonce le ratissage")
+  local n = 0
+  for _ in tout:gmatch("Branches laissees retrouvees") do n = n + 1 end
+  verifier(n <= 12, "au plus un ratissage par emplacement : " .. n)
+  verifier(S.t.fuel > 0, "carburant restant " .. S.t.fuel)
+  if echecs > 0 then for i = math.max(1, #S.sortie - 25), #S.sortie do print("     > " .. S.sortie[i]) end end
 end
 
 print("6. redemarrages au hasard")
