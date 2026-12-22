@@ -430,6 +430,7 @@ function M.nouveau(opts)
   turtle.getEquippedLeft = function() return T.gauche and { name = T.gauche, count = 1 } or nil end
   turtle.getEquippedRight = function() return T.droite and { name = T.droite, count = 1 } or nil end
   S.turtle = turtle
+  S.tortue = T
 
   -- Etabli : recettes a grille fixe (cases de l'inventaire)
   local C, P, V, R = "minecraft:cobblestone", "minecraft:stone", "minecraft:glass", "minecraft:redstone"

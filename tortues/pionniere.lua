@@ -631,23 +631,61 @@ end
 -- 3 cases de tunnel, puis la branche de droite, puis celle de gauche.
 local function etapesParNoeud() return 3 + 2 * etat.branche end
 
+-- Les galeries partent du meme puits dans QUATRE directions (« bras ») :
+-- 1 = avant (+z), 2 = droite (+x), 3 = arriere (-z), 4 = gauche (-x). Les
+-- bras 2 a 4 commencent par un tronc nu de K.decalage cases (sans branches),
+-- pour que leurs branches ne croisent jamais celles des bras voisins.
+-- etat.bras = bras actif, etat.tour = numero du tour (voir K.prochainBras).
 local function nbEtapes()
   if etat.plan == "galeries" then
-    return math.ceil(etat.tunnel / 3) * etapesParNoeud()
+    return K.etapesBras(etat.bras or 1, etat.tunnel)
   end
   return nbCouches() * etat.largeur * etat.longueur
+end
+
+-- Cases de tunnel nu avant les premieres branches (0 pour le bras 1).
+function K.decalage(bras)
+  if (bras or 1) == 1 then return 0 end
+  return 3 * math.ceil(((etat.branche or 0) + 3) / 3)
+end
+
+-- Nombre d'etapes d'un bras dont le tunnel fait L blocs.
+function K.etapesBras(bras, L)
+  local dec = K.decalage(bras)
+  if L <= dec then return math.max(L, 0) end
+  return dec + math.ceil((L - dec) / 3) * etapesParNoeud()
+end
+
+-- Case du monde : a = distance au puits le long du bras, l = decalage lateral
+-- (branches). Le puits est en (0, *, 1).
+function K.caseBras(bras, a, l)
+  if bras == 2 then return a, 1 + l end
+  if bras == 3 then return l, 1 - a end
+  if bras == 4 then return -a, 1 + l end
+  return l, 1 + a
 end
 
 -- Position de l'etape i, et sa nature : "tunnel", "noeud" (derniere case
 -- du tunnel avant les branches) ou "branche" (j = rang dans le noeud).
 function K.etapeGalerie(i)
+  local bras = etat.bras or 1
+  local dec = K.decalage(bras)
+  if i <= dec then
+    local x, z = K.caseBras(bras, i, 0)
+    return x, etat.niveau, z, "tunnel", 0
+  end
   local par = etapesParNoeud()
-  local n = math.floor((i - 1) / par)
-  local j = (i - 1) % par
-  local zn = 4 + 3 * n
-  if j < 3 then return 0, etat.niveau, zn - 2 + j, j == 2 and "noeud" or "tunnel", j end
-  if j < 3 + etat.branche then return j - 2, etat.niveau, zn, "branche", j end
-  return -(j - 2 - etat.branche), etat.niveau, zn, "branche", j
+  local n = math.floor((i - dec - 1) / par)
+  local j = (i - dec - 1) % par
+  local a = dec + 3 * n + 3
+  local x, z
+  if j < 3 then
+    x, z = K.caseBras(bras, a - 2 + j, 0)
+    return x, etat.niveau, z, j == 2 and "noeud" or "tunnel", j
+  end
+  local l = (j < 3 + etat.branche) and (j - 2) or -(j - 2 - etat.branche)
+  x, z = K.caseBras(bras, a, l)
+  return x, etat.niveau, z, "branche", j
 end
 
 local function etapeVersPosition(i)
@@ -882,7 +920,7 @@ local function deposer()
   compacter()
 end
 
-local function refaireLePleinBase(besoin, cibleMax)
+local function refaireLePleinBase(besoin, cibleMax, sansAttendre)
   if carburantIllimite() then return end
   local cible = math.min(math.max(cibleMax or CIBLE_CARBURANT, besoin), turtle.getFuelLimit())
   while turtle.getFuelLevel() < cible do
@@ -907,7 +945,7 @@ local function refaireLePleinBase(besoin, cibleMax)
       if turtle.getFuelLevel() >= besoin then break end
       -- coffre du haut vide : les buches du depot (bucheronne) amorcent un
       -- four, qui cuit le reste en charbon de bois. Sans buches : on attend.
-      if not K.amorcer() then
+      if not K.amorcer() and not sansAttendre then
         if K.raisonAmorce then
           journal(("Carburant %d / %d requis, plus de charbon : %s. Mets du charbon dans le coffre du haut (ou des buches en plus au depot).")
             :format(turtle.getFuelLevel(), besoin, K.raisonAmorce))
@@ -916,6 +954,7 @@ local function refaireLePleinBase(besoin, cibleMax)
             :format(turtle.getFuelLevel(), besoin))
         end
       end
+      if sansAttendre then break end   -- l'appelant decide de l'attente
       sleep(30)
     elseif turtle.refuel(0) then
       while turtle.getFuelLevel() < cible and turtle.getItemCount(slotVide) > 0 do
@@ -3273,6 +3312,30 @@ local function passageBase()
   recolterSable()
 end
 
+-- Avant de repartir en galeries : assez de carburant pour l'aller-retour
+-- (`trajet` plus la marge) ET une vraie reserve pour miner (besoin =
+-- trajet + K.RESERVE_MINAGE). Sinon elle attend a la base, sans rester
+-- bloquee dans le plein : a chaque tour d'attente elle sert les fours et
+-- l'atelier (passageBase, toutes les 5 attentes), ce qui fait aussi cuire le charbon de bois.
+function K.pleinAvantDepart(besoin, trajet)
+  if carburantIllimite() then return end
+  besoin = math.min(besoin, turtle.getFuelLimit())
+  local tours = 0
+  while true do
+    refaireLePleinBase(besoin, nil, true)
+    if turtle.getFuelLevel() >= besoin then return end
+    tours = tours + 1
+    local msg = ("Carburant %d : il m'en faut %d pour repartir (aller-retour %d + reserve de minage %d). J'attends le charbon de bois a la base%s")
+      :format(turtle.getFuelLevel(), besoin, trajet, besoin - trajet,
+        K.raisonAmorce and (" (" .. K.raisonAmorce .. ")") or "")
+    if tours % 10 == 1 then journal(msg) else signaler(msg) end
+    -- les fours (charbon de bois) : tous les 5 passages, et sans se mettre
+    -- en panne en les servant (chaque tournee coute quelques pas)
+    if tours % 5 == 0 and turtle.getFuelLevel() >= 100 then passageBase() end
+    sleep(K.ATTENTE_CARBURANT)
+  end
+end
+
 local function voyageALaBase()
   -- retient ce qu'elle faisait (minage, puits) pour le reprendre au retour
   if etat.mode ~= "retour" then etat.reprise = etat.mode end
@@ -3290,8 +3353,15 @@ local function voyageALaBase()
   local besoin = 2 * (math.abs(x) + math.abs(y) + math.abs(z)) + MARGE_CARBURANT
   if etat.plan == "galeries" then
     besoin = 2 * K.coutGalerie(0, 0, 0, x, y, z) + MARGE_CARBURANT
+    besoin = besoin + K.RESERVE_MINAGE
   end
-  if etat.etape < nbEtapes() then refaireLePleinBase(besoin) end
+  if etat.etape < nbEtapes() then
+    if etat.plan == "galeries" then
+      K.pleinAvantDepart(besoin, besoin - K.RESERVE_MINAGE)
+    else
+      refaireLePleinBase(besoin)
+    end
+  end
   etat.mode = etat.reprise or "minage"
   etat.reprise = nil
   sauver()
@@ -3444,23 +3514,78 @@ end
 -- Les deplacements ne passent que par des cases deja creusees : tunnel
 -- (x=0), branche, puits. Elle ne creuse jamais la surface.
 -- ---------------------------------------------------------------------
-K.GALERIE_TUNNEL = 60       -- longueur du tunnel principal (en blocs)
+K.GALERIE_TUNNEL = 60       -- longueur du tunnel principal (`pionniere galeries`)
+K.LIMITE_BRAS = 120         -- `pionniere base` : longueur d'un bras au 1er tour,
+K.RALLONGE_BRAS = 60        -- puis chaque bras s'allonge de tant a chaque tour
+K.NIVEAU_MAX_ARRIERE = -16  -- le bras arriere (-z) passe sous la ferme des perles
+                            -- (jusqu'a y = -14) : pas de bras arriere plus haut
+K.NOMS_BRAS = { "avant", "droite", "arriere", "gauche" }
+K.RESERVE_MINAGE = 300      -- carburant a avoir EN PLUS de l'aller-retour pour
+                            -- repartir miner (sinon elle attend a la base)
+K.ATTENTE_CARBURANT = 60    -- s entre deux passages a la base pendant l'attente
 K.GALERIE_BRANCHE = 24      -- longueur de chaque branche, a droite et a gauche
 K.MONTEE_FOND = 5           -- niveau = fond du puits + 5 : au-dessus de la
                             -- roche-mere melee (fond a -64, melee -60)
 K.LATERAL = true            -- regarde les minerais sur les flancs
 
--- Nombre de pas pour aller d'une case a l'autre par les galeries.
-function K.coutGalerie(x1, y1, z1, x2, y2, z2)
-  local a = math.abs
-  if y1 == y2 then
-    if z1 == z2 then return a(x1 - x2) end
-    return a(x1) + a(z1 - z2) + a(x2)
-  end
-  return a(x1) + a(z1 - 1) + a(y1 - y2) + a(z2 - 1) + a(x2)
+-- Les galeries forment une croix : tronc de +z/-z sur x = 0, tronc de +x/-x
+-- sur z = 1, centre = le puits (0, *, 1). Une branche du bras +z/-z est
+-- reliee au tronc en (0, z) ; une branche du bras +x/-x en (x, 1).
+-- Case du tronc ou se rattache (x, z) (elle-meme si elle est sur un tronc).
+function K.attache(x, z)
+  if z == 1 then return x, 1 end
+  if x == 0 then return 0, z end
+  if math.abs(x) > etat.branche then return x, 1 end   -- branche d'un bras x
+  return 0, z                                          -- branche d'un bras z
 end
 
--- Va a (x, y, z) en ne suivant que le tunnel, les branches et le puits
+-- Deplacements (axe, cible) pour aller de (x1, z1) a (x2, z2) au meme niveau
+-- en ne suivant que les troncs, les branches et le centre.
+function K.cheminPlat(x1, z1, x2, z2)
+  local chemin = {}
+  if x1 == x2 and z1 == z2 then return chemin end
+  local function va(axe, cible) chemin[#chemin + 1] = { axe, cible } end
+  local ax, az = K.attache(x1, z1)
+  local bx, bz = K.attache(x2, z2)
+  if ax == bx and az == bz then            -- meme branche (ou son tronc)
+    if x1 == x2 then va("z", z2) else va("x", x2) end
+    return chemin
+  end
+  if ax ~= x1 or az ~= z1 then             -- de la branche au tronc
+    if ax == x1 then va("z", az) else va("x", ax) end
+  end
+  if az == 1 and bz == 1 then va("x", bx)          -- meme tronc (x)
+  elseif ax == 0 and bx == 0 then va("z", bz)      -- meme tronc (z)
+  else                                             -- par le centre
+    if az == 1 then va("x", 0) else va("z", 1) end
+    if bz == 1 then va("x", bx) else va("z", bz) end
+  end
+  if bx ~= x2 or bz ~= z2 then             -- du tronc a la branche
+    if bx == x2 then va("z", z2) else va("x", x2) end
+  end
+  return chemin
+end
+
+local function coutChemin(chemin, x, z)
+  local n = 0
+  for _, c in ipairs(chemin) do
+    if c[1] == "x" then n = n + math.abs(c[2] - x); x = c[2]
+    else n = n + math.abs(c[2] - z); z = c[2] end
+  end
+  return n
+end
+
+-- Nombre de pas pour aller d'une case a l'autre par les galeries.
+function K.coutGalerie(x1, y1, z1, x2, y2, z2)
+  if y1 == y2 then
+    return coutChemin(K.cheminPlat(x1, z1, x2, z2), x1, z1)
+  end
+  local a = math.abs
+  return coutChemin(K.cheminPlat(x1, z1, 0, 1), x1, z1) + a(y1 - y2)
+    + coutChemin(K.cheminPlat(0, 1, x2, z2), 0, 1)
+end
+
+-- Va a (x, y, z) en ne suivant que les troncs, les branches et le puits
 -- (0, y, 1). Le niveau ne change que dans le puits.
 function K.allerGalerie(x, y, z)
   local function aller(axe, cible)
@@ -3468,19 +3593,32 @@ function K.allerGalerie(x, y, z)
     if not ok then return false, err end
     return true
   end
+  local function plat(px, pz)
+    for _, c in ipairs(K.cheminPlat(etat.x, etat.z, px, pz)) do
+      local ok, err = aller(c[1], c[2])
+      if not ok then return false, err end
+    end
+    return true
+  end
   if etat.y ~= y then
     local ok, err
-    if etat.y >= 0 and etat.x ~= 0 then ok, err = allerA(0, 0, 0)
-    elseif etat.y < 0 and etat.x ~= 0 then ok, err = aller("x", 0)
-    else ok = true end
-    if not ok then return false, err end
-    if not (etat.z == 1 or (etat.y >= 0 and etat.z == 0 and y >= 0)) then
-      ok, err = aller("z", 1)
+    if etat.y >= 0 then
+      if etat.x ~= 0 then ok, err = allerA(0, 0, 0) else ok = true end
+      if not ok then return false, err end
+      if not (etat.z == 1 or (etat.z == 0 and y >= 0)) then
+        ok, err = aller("z", 1)
+        if not ok then return false, err end
+      end
+    else
+      ok, err = plat(0, 1)
       if not ok then return false, err end
     end
     ok, err = aller("y", y)
     if not ok then return false, err end
-  elseif etat.x ~= 0 and z ~= etat.z then
+  end
+  if y < 0 then return plat(x, z) end
+  -- en surface (base) : x puis z puis x, comme avant
+  if etat.x ~= 0 and z ~= etat.z then
     local ok, err = aller("x", 0)
     if not ok then return false, err end
   end
@@ -3500,6 +3638,12 @@ function K.estMinerai(nom)
 end
 
 -- Regarde les flancs (cotes d) : un minerai visible est creuse.
+function K.cotesFlancs(genre)
+  local axeZ = ((etat.bras or 1) % 2) == 1
+  if (genre == "tunnel") == axeZ then return { 1, 3 } end
+  return { 0, 2 }
+end
+
 function K.flancs(cotes)
   for _, d in ipairs(cotes) do
     orienter(d)
@@ -3581,7 +3725,8 @@ end
 
 function K.changerReseau(nom, raison)
   if nom == K.reseauActif() then return end
-  local actif = { niveau = etat.niveau, tunnel = etat.tunnel, etape = etat.etape }
+  local actif = { niveau = etat.niveau, tunnel = etat.tunnel, etape = etat.etape,
+                  bras = etat.bras, tour = etat.tour, fait = etat.fait }
   local autre = etat.autre
   if not autre then
     if nom ~= "haut" then return end
@@ -3589,12 +3734,61 @@ function K.changerReseau(nom, raison)
               tunnel = K.GALERIE_TUNNEL, etape = 0 }
   end
   etat.niveau, etat.tunnel, etat.etape = autre.niveau, autre.tunnel, autre.etape
+  etat.bras, etat.tour, etat.fait = autre.bras, autre.tour, autre.fait
   etat.autre = actif
+  K.normaliserBras()
   etat.reseau = nom
   etat.pasReseau = 0
   sauver()
   journal(("Reseau %s (niveau y = %d, etape %d / %d) : %s"):format(
     nom, etat.niveau, etat.etape, nbEtapes(), tostring(raison)))
+end
+
+-- Longueur d'un bras (tunnel depuis le puits) au tour `tour`.
+function K.limiteBras(tour)
+  return K.LIMITE_BRAS + K.RALLONGE_BRAS * ((tour or 1) - 1)
+end
+
+-- Bras et tour du reseau actif. etat.fait[b] = longueur deja minee du bras b.
+-- Un ancien etat (un seul tunnel vers l'avant, parfois deja tres long) devient
+-- le bras 1 : ses noeuds finis comptent, et s'il a deja la longueur du tour,
+-- on passe au bras suivant.
+function K.normaliserBras()
+  if etat.plan ~= "galeries" or not etat.infini then return end
+  if etat.bras then etat.fait = etat.fait or {} ; return end
+  etat.bras, etat.tour, etat.fait = 1, 1, {}
+  local fini = 3 * math.floor((etat.etape or 0) / etapesParNoeud())
+  if fini >= K.limiteBras(1) then
+    etat.fait[1] = fini
+    K.prochainBras()
+  else
+    etat.tunnel = K.limiteBras(1)
+    sauver()
+  end
+end
+
+-- Le bras actif est fini : passe au suivant (avant, droite, arriere, gauche,
+-- puis un nouveau tour : chaque bras est rallonge de K.RALLONGE_BRAS, ce qui
+-- reprend ses branches la ou elles s'etaient arretees). Un bras deja assez
+-- long est saute ; le bras arriere est saute si les galeries passeraient
+-- dans la ferme des perles.
+function K.prochainBras()
+  etat.fait[etat.bras] = math.max(etat.fait[etat.bras] or 0, math.min(etat.tunnel, K.limiteBras(etat.tour)))
+  local ancien = etat.bras
+  for _ = 1, 40 do
+    etat.bras = etat.bras + 1
+    if etat.bras > 4 then etat.bras = 1; etat.tour = etat.tour + 1 end
+    local L = K.limiteBras(etat.tour)
+    local fait = etat.fait[etat.bras] or 0
+    if fait < L and not (etat.bras == 3 and etat.niveau > K.NIVEAU_MAX_ARRIERE) then
+      etat.tunnel = L
+      etat.etape = fait > 0 and K.etapesBras(etat.bras, fait) or 0
+      sauver()
+      journal(("Bras %s termine : je passe au bras %s (tour %d, %d blocs, %d etapes)")
+        :format(K.NOMS_BRAS[ancien], K.NOMS_BRAS[etat.bras], etat.tour, L, nbEtapes()))
+      return
+    end
+  end
 end
 
 -- A la base : change de reseau si le besoin l'exige.
@@ -3689,6 +3883,7 @@ function K.minerGaleries()
     if not ok then return terminer("Retour impossible : " .. tostring(err)) end
   end
   if etat.mode == "puits" and not K.creuserPuits() then return end
+  K.normaliserBras()
   while true do
     while etat.etape < nbEtapes() do
       local i = etat.etape + 1
@@ -3719,7 +3914,7 @@ function K.minerGaleries()
         else
           creuserCellule()
           if K.LATERAL and genre ~= "noeud" then
-            K.flancs(genre == "tunnel" and { 1, 3 } or { 0, 2 })
+            K.flancs(K.cotesFlancs(genre))
           end
           etat.etape = i
           etat.pasReseau = (etat.pasReseau or 0) + 1
@@ -3731,11 +3926,9 @@ function K.minerGaleries()
       end
     end
     if not etat.infini then break end
-    -- reseau epuise : on prolonge le tunnel principal (les branches
-    -- suivent), loin des zones de la fermiere et de la bucheronne (z < 0)
-    etat.tunnel = 3 * math.ceil(etat.tunnel / 3) + 3 * math.ceil(K.GALERIE_TUNNEL / 3)
-    sauver()
-    journal(("Reseau de galeries epuise : tunnel prolonge a %d blocs"):format(etat.tunnel))
+    -- bras fini : on passe au suivant, puis, apres les quatre, a un tour de
+    -- plus (chaque bras rallonge de K.RALLONGE_BRAS blocs)
+    K.prochainBras()
   end
   terminer("Galeries terminees !")
 end
@@ -3950,8 +4143,9 @@ end
 function K.commencerGaleries()
   etat.type = nil
   etat.plan = "galeries"
-  etat.tunnel = K.GALERIE_TUNNEL
+  etat.tunnel = K.limiteBras(1)
   etat.branche = K.GALERIE_BRANCHE
+  etat.bras, etat.tour, etat.fait = 1, 1, {}
   etat.niveau = nil
   etat.profondeur = 1000
   etat.etape = 0
