@@ -443,3 +443,9 @@ attente, reprise : reprenable apres un redemarrage), `etat.hub` / `hx` / `hz`
 (`usine.roles.mineuse`), passe en gardienne (`etat.gardienne`, `K.garder`) : fours,
 sable, usine, et `K.jumeauService` toutes les `K.PAS_JUMEAU` s (jumeau en
 (0, 0, -5), charbon en tete). Tests : `lua tests/test_releve.lua`.
+
+Voeu de niveau : `K.jumeauService` met une cobblestone (`K.MARQUEUR_HAUT`) dans
+le jumeau quand `K.reseauVoulu` dit « haut ». La mineuse la lit a chaque
+echange (`K.lireVoeu`, `etat.voeuHaut`) et, a la fin d'un tronc
+(`K.nouveauHub`), change de reseau (`K.changerNiveauNomade`) : chaque reseau
+garde son hub (`hub`, `hx`, `hz`, `ox`, `oz`) et sa progression (`etat.autre`).

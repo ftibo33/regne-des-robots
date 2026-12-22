@@ -31,6 +31,7 @@ do
   sub("K%.NIVEAU_MAX_ARRIERE = %-16", "K.NIVEAU_MAX_ARRIERE = -2")
   sub("K%.ECART_HAUT = 81", "K.ECART_HAUT = 10")
   sub("K%.ETAPES_ALTERNE = 600", "K.ETAPES_ALTERNE = 100000")
+  sub("K%.ETAPES_MIN = 150", "K.ETAPES_MIN = 3")
   local f = assert(io.open(PROG, "w")); f:write(t); f:close()
 end
 
@@ -257,6 +258,32 @@ do
   end
   -- n'est jamais rentree a la base
   verifier(etat(S).mode ~= "retour", "jamais en retour")
+end
+
+print("7. voeu de la gardienne (une cobblestone dans le coffre) : niveau haut, puis retour au fond")
+do
+  local S = auMinage()
+  S.limiteActions = S.actions + 800
+  sim.lancer(S, PROG, "nomade")
+  local profond = etat(S).niveau
+  S.ender = { [1] = { name = "minecraft:coal", count = 60 }, [2] = { name = "minecraft:cobblestone", count = 1 } }
+  local e, ok = jusqua(S, function(x) return x.reseau == "haut" and x.etape >= 2 end, 80, 3000)
+  verifier(ok, "elle passe au reseau haut a la fin du tronc")
+  if ok then
+    verifier(e.niveau == profond + 10, "niveau haut = fond + ecart (" .. tostring(e.niveau) .. ")")
+    verifier(e.autre and e.autre.niveau == profond, "le reseau profond garde sa progression")
+    verifier(e.autre and e.autre.bras == 4, "le tronc profond reste fini (bras 4)")
+    local puits = true
+    for y = profond, e.niveau do if not libre(S, 0, y, 1) then puits = false end end
+    verifier(puits, "puits creuse entre les deux niveaux")
+    verifier(e.hx == 0 and e.hz == 1 and e.hub == 0, "premier hub du reseau haut au puits")
+    -- plus de voeu : retour au fond
+    S.ender = { [1] = { name = "minecraft:coal", count = 60 } }
+    local e2, ok2 = jusqua(S, function(x) return (x.reseau or "profond") == "profond" and x.etape >= 0 and (x.hub or 0) >= 1 end, 80, 3000)
+    verifier(ok2, "sans voeu, retour au fond puis hub suivant (hub " .. tostring(e2 and e2.hub) .. ")")
+    verifier(e2 and e2.autre and e2.autre.niveau == e.niveau, "le reseau haut garde sa progression")
+  end
+  verifier(etat(S).mode ~= "retour", "jamais rentree a la base")
 end
 
 os.remove(PROG)
