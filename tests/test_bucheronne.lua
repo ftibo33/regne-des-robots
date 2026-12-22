@@ -286,6 +286,30 @@ do
   if o then o:close() end
 end
 
+print("12. signe de vie regulier pendant l'attente (central : muette apres 15 min)")
+do
+  local S = base()
+  os.execute(("cp tortues/radio.lua %s/radio.lua"):format(S.dossier))
+  S.ajouter("computercraft:wireless_modem_normal", 1)
+  S.fin = 6 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  local ecart, dernier, n = 0, nil, 0
+  for _, r in ipairs(S.radio or {}) do
+    n = n + 1
+    if dernier then ecart = math.max(ecart, r.t - dernier) end
+    dernier = r.t
+  end
+  verifier(n > 100, "messages envoyes : " .. n)
+  verifier(ecart <= 300, "jamais plus de 5 min de silence (muette a 15 min) (ecart max " .. math.floor(ecart) .. " s)")
+  local f = io.open(S.dossier .. "/journal", "r")
+  local texte = f and f:read("a") or ""
+  if f then f:close() end
+  local lignes = 0
+  for _ in texte:gmatch("[^\n]+") do lignes = lignes + 1 end
+  verifier(lignes < 200, "le journal ne se remplit pas (" .. lignes .. " lignes)")
+end
+
 print("6. redemarrages au hasard")
 math.randomseed(7)
 local total = 0

@@ -653,7 +653,7 @@ function M.lancer(S, fichier, ...)
       broadcast = function(m, p)
         if not S.rednetOuvert then error("No open sides") end
         S.radio = S.radio or {}
-        S.radio[#S.radio + 1] = { msg = m, protocole = p }
+        S.radio[#S.radio + 1] = { msg = m, protocole = p, t = S.temps }
       end },
     sleep = function(t) S.avancerTemps(t or 0) end,
     print = function(...)

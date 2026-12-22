@@ -644,7 +644,10 @@ local function boucle(forcer)
     if forcer then return end
     signaler(("%d graine(s), prochaine tournee dans %d min"):format(compter(estGraine),
       math.floor(ATTENTE / 60)), true)
-    sleep(ATTENTE)
+    -- signe de vie toutes les minutes pendant l'attente (central : muette apres 15 min)
+    local info = { role = "fermiere", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
+      mode = etat.mode, message = "en attente de la prochaine tournee" }
+    if radio and radio.dormir then radio.dormir(ATTENTE, info) else sleep(ATTENTE) end
   end
 end
 

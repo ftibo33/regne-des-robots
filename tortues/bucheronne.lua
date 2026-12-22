@@ -751,7 +751,10 @@ local function boucle()
     sauver()
     signaler(("%d buche(s) au depot, %d pousse(s) sur moi, prochaine tournee dans %d min")
       :format(buches or -1, compter(estLaPousse), math.floor(ATTENTE / 60)), true)
-    sleep(ATTENTE)
+    -- signe de vie toutes les minutes pendant l'attente (central : muette apres 15 min)
+    local info = { role = "bucheronne", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
+      mode = etat.mode, message = "en attente de la prochaine tournee" }
+    if radio and radio.dormir then radio.dormir(ATTENTE, info) else sleep(ATTENTE) end
   end
 end
 

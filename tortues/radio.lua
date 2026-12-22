@@ -187,6 +187,22 @@ function R.etat(info, force)
   return envoyer()
 end
 
+-- Dort `secondes` en envoyant un signe de vie toutes les PAS_VEILLE s
+-- (le central declare muette une tortue sans nouvelles depuis 15 min, et la
+-- bucheronne ou la fermiere dorment 15 a 30 min d'un coup). R.etat limite
+-- deja les envois (30 s, ou 5 min avec une Chunky Turtle) : rien n'est ecrit
+-- au journal, aucun deplacement, aucun carburant.
+local PAS_VEILLE = 60
+function R.dormir(secondes, info)
+  local reste = secondes
+  while reste > 0 do
+    local t = math.min(PAS_VEILLE, reste)
+    sleep(t)
+    reste = reste - t
+    if reste > 0 then pcall(R.etat, info) end
+  end
+end
+
 -- ---------------------------------------------------------------------
 -- Journal sur disque (bucheronne, fermiere : `<programme> journal [n]`).
 -- Une ligne par message avec l'heure reelle et le jour du jeu, dans le
