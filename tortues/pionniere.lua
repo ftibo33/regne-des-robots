@@ -4521,10 +4521,6 @@ function K.minerGaleries()
       local raisonEch = etat.nomade and K.raisonEchange(x, y, z)
       if raisonEch then
         K.echangeEnder(raisonEch)
-        -- le voeu a peut-etre change : chaque reseau garde sa progression,
-        -- inutile d'attendre la fin du tronc
-        local voulu = K.voeuMineuse()
-        if voulu and K.changerNiveauNomade(voulu) then pret = false end
       elseif not etat.nomade and doitRentrer(x, y, z) then
         local avant = K.reseauActif()
         local ok, err = voyageALaBase()
