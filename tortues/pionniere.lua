@@ -956,7 +956,7 @@ local function refaireLePleinBase(besoin, cibleMax, sansAttendre)
       n = math.min(n, dispo - RESERVE_FOURS)
       if n <= 0 then break end
     end
-    if not turtle.suckUp(n) then
+    if not turtle.suckUp(math.min(64, n)) then
       if turtle.getFuelLevel() >= besoin then break end
       -- coffre du haut vide : les buches du depot (bucheronne) amorcent un
       -- four, qui cuit le reste en charbon de bois. Sans buches : on attend.
@@ -1919,7 +1919,7 @@ local function prendreDuDepot(nom, n)
     end
     local avant = compterInventaire(estNom(nom))
     turtle.select(1)
-    if not turtle.suck(n - pris) then break end
+    if not turtle.suck(math.min(64, n - pris)) then break end
     local apres = compterInventaire(estNom(nom))
     if apres <= avant then break end
     pris = pris + apres - avant
@@ -2703,7 +2703,7 @@ local function prendreCharbon(n)
     for s = 1, 16 do if turtle.getItemCount(s) == 0 then slot = s; break end end
     if not slot then break end
     turtle.select(slot)
-    if not turtle.suckUp(n - a) then break end
+    if not turtle.suckUp(math.min(64, n - a)) then break end
     local d = turtle.getItemDetail(slot)
     if d and not estCombustible(d.name) then turtle.dropUp(); break end
   end
