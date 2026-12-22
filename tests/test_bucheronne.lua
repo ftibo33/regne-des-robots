@@ -416,6 +416,32 @@ do
   verifier(plein >= 800, "carburant apres le plein : " .. plein)
 end
 
+print("17. entre 'a sec' et 'depannage' (84), sans charbon ni buche : tournee de depannage, pas de blocage")
+do
+  local S = base()
+  S.carbu.inv = {}
+  S.t.inv = {}
+  S.ajouter(POUSSE, 8)
+  S.t.fuel = 84
+  for x = 8, 20, 4 do for z = -10, -18, -4 do
+    for h = 0, 4 do S.poser(x, h, z, { name = BUCHE }) end
+  end end
+  local mini = math.huge
+  S.surveiller = function(T) if T.fuel < mini then mini = T.fuel end end
+  S.fin = 3 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  local tout = table.concat(S.sortie, "\n")
+  verifier(tout:find("tournee de depannage", 1, true) ~= nil, "annonce la tournee de depannage")
+  verifier(tout:find("coupe :", 1, true) ~= nil, "coupe au moins un arbre")
+  verifier(tout:find("Depannage :", 1, true) ~= nil, "brule des buches de sa recolte")
+  verifier(tout:find("Depot illisible", 1, true) == nil, "pas de faux « depot illisible »")
+  verifier(mini >= 1, "jamais en panne seche : " .. tostring(mini))
+  verifier(compte(S.depot.inv, nom(BUCHE)) > 0, "des buches au depot ensuite : " .. compte(S.depot.inv, nom(BUCHE)))
+  intacte(S, "")
+  if echecs > 0 then for i = 1, math.min(25, #S.sortie) do print("     > " .. S.sortie[i]) end end
+end
+
 print("6. redemarrages au hasard")
 math.randomseed(7)
 local total = 0

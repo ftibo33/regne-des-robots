@@ -714,7 +714,9 @@ local function deposer()
   end
   turtle.select(1)
   local okL, contenu = pcall(peripheral.call, "front", "list")
-  if not okL or type(contenu) ~= "table" then return nil end
+  if not okL or type(contenu) ~= "table" then
+    return nil, "rien de lisible devant moi (" .. tostring(peripheral.getType("front")) .. ")"
+  end
   local n = 0
   for _, it in pairs(contenu) do
     if estBuche(it.name) then n = n + it.count end
@@ -727,9 +729,9 @@ local function refaireLePlein()
   if carburant() >= CARBURANT_MIN then return true end
   bruler(CARBURANT_VISE)
   if carburant() >= CARBURANT_MIN then return true end
-  -- le coffre etait vide il y a moins de 20 min, ou plus assez de carburant
+  -- le coffre etait vide il y a moins de 30 min, ou plus assez de carburant
   -- pour l'aller-retour : inutile de s'user en trajets a vide
-  if etat.videLe and maintenant() - etat.videLe < 1200 then return false end
+  if etat.videLe and maintenant() - etat.videLe < 1800 then return false end
   if carburant() < SEC then return false end
   local ok, err = allerA(1, -1)
   if not ok and etat.x == 2 and etat.z == -1 and etat.y == 0 then
@@ -787,16 +789,20 @@ end
 -- ---------------------------------------------------------------------
 -- Tournee
 -- ---------------------------------------------------------------------
-local function distance(x1, z1, x2, z2) return math.abs(x1 - x2) + math.abs(z1 - z2) + 6 end
+local function distance(x1, z1, x2, z2) return math.abs(x1 - x2) + math.abs(z1 - z2) + 3 end
 
 -- Le carburant permet-il ce travail (aller, cout, retour au parking) en
 -- gardant RESERVE ? Elle ne depense jamais la reserve : c'est ce qui la
 -- sauvait avant (panne a 3 de carburant en pleine coupe).
-local function peutPayer(a, cout)
+-- urgence : tournee de depannage (voir boucle) : reserve ramenee a 10, parce
+-- que chaque arbre coupe rapporte ~5 buches, soit ~75 de carburant une fois
+-- brulees, pour une dizaine de depense.
+local function peutPayer(a, cout, urgence)
   local f = carburant()
   if f == math.huge then return true end
   local ax, az = a.x, a.z + 1
-  return f - distance(etat.x, etat.z, ax, az) - cout - distance(ax, az, PARKING_X, PARKING_Z) >= RESERVE
+  return f - distance(etat.x, etat.z, ax, az) - cout - distance(ax, az, PARKING_X, PARKING_Z)
+    >= (urgence and 10 or RESERVE)
 end
 
 -- Les rangs tournent d'une tournee a l'autre et se parcourent en serpentin :
@@ -827,11 +833,11 @@ end
 
 -- permis : elle peut couper (le depot n'est pas plein de buches).
 -- buches : buches au depot (pour s'arreter au plafond en cours de tournee).
-local function tournee(permis, buches)
+local function tournee(permis, buches, urgence)
   local b = lireBois()
   b.arbres = b.arbres or {}
   b.cout = b.cout or {}
-  local cout = { sobre = b.cout.sobre or 40, balai = b.cout.balai or 110, degage = b.cout.degage or 60 }
+  local cout = { sobre = b.cout.sobre or 20, balai = b.cout.balai or 110, degage = b.cout.degage or 60 }
   local coupes, vus, recolte, manque = 0, 0, 0, false
   local ordre = ordreArbres(b)
   b.cout = cout
@@ -849,12 +855,12 @@ local function tournee(permis, buches)
     if aVoir and s.plante and not permis then aVoir = false end
     if aVoir and s.plante and (coupes >= COUPES_PAR_TOUR or (buches or 0) + recolte >= LIMITE_BUCHES) then aVoir = false end
     -- place a degager (jamais fait, ou plus de 2 echecs aujourd'hui)
-    local aDeg = not s.degage and not ((s.degEchecs or 0) >= 2 and (t - (s.degEssai or 0)) < 24 * 3600)
+    local aDeg = not urgence and not s.degage and not ((s.degEchecs or 0) >= 2 and (t - (s.degEssai or 0)) < 24 * 3600)
     if aVoir or aDeg then
       local prix = 0
       if aDeg then prix = prix + cout.degage end
       if aVoir then prix = prix + (compter(estLaPousse) < POUSSES_MIN and cout.balai or cout.sobre) end
-      if not peutPayer(a, math.floor(prix * 1.3)) then
+      if not peutPayer(a, urgence and prix or math.floor(prix * 1.3), urgence) then
         manque = true
         aVoir, aDeg = false, false
       end
@@ -864,7 +870,7 @@ local function tournee(permis, buches)
       if libres() < 4 then
         local n = deposer()
         if n == nil then manque = true; break end
-        if not peutPayer(a, cout.sobre) then manque = true; break end
+        if not peutPayer(a, cout.sobre, urgence) then manque = true; break end
       end
       vus = vus + 1
       local ok, err = versArbre(a)
@@ -875,7 +881,7 @@ local function tournee(permis, buches)
         s.degage = true                  -- un arbre a pousse ici : la place est libre
         if permis and coupes < COUPES_PAR_TOUR and (buches or 0) + recolte < LIMITE_BUCHES then
           local avant, f0, br0 = compter(estBuche), carburant(), brulees
-          local c, balaye = couper(a, function() return peutPayer(a, cout.balai) end)
+          local c, balaye = couper(a, function() return not urgence and peutPayer(a, cout.balai) end)
           if not c then return false, balaye end
           coupes = coupes + 1
           local gain = compter(estBuche) - avant + (brulees - br0)
@@ -935,27 +941,37 @@ local function boucle()
     refaireLePlein()
     depanner()
     local buches, err
+    local urgence = false
     if carburant() < SEC then
       journal(("A sec (carburant %s) : j'attends du charbon (coffre du haut) ou des buches dans mon inventaire")
         :format(tostring(turtle.getFuelLevel())))
       bruler(CARBURANT_VISE)
-    elseif carburant() >= 300 or aDeposer() then
-      buches, err = deposer()
-      if buches == nil then journal("Depot : " .. tostring(err or "illisible")) end
+    else
+      -- entre SEC et DEPANNAGE, sans charbon ni buche sur elle : elle ne va pas
+      -- au depot pour rien ; elle coupe un ou deux arbres, brule ses buches,
+      -- puis tout redevient normal (tournee de depannage)
+      urgence = carburant() < DEPANNAGE and not aDeposer()
+      if urgence then
+        journal(("Carburant bas (%s), coffre du haut vide : tournee de depannage, je coupe sans balayer"):format(tostring(turtle.getFuelLevel())))
+      else
+        buches, err = deposer()
+        if buches == nil then journal("Depot illisible : " .. tostring(err or "?")) end
+      end
     end
-    local permis = buches ~= nil and buches < LIMITE_BUCHES
+    local permis = urgence or (buches ~= nil and buches < LIMITE_BUCHES)
     do
       local b = lireBois()
       b.depot, b.permis, b.vuLe = buches, permis, maintenant()
       ecrireBois(b)
     end
-    if not permis and (buches ~= nil or carburant() >= SEC) then
+    if not permis and not urgence and carburant() >= SEC then
       journal(buches and ("Depot : %d buches (plafond %d) : je ne coupe pas"):format(buches, LIMITE_BUCHES)
         or "Depot illisible : je ne coupe pas")
     end
     local ok, res, vus, manque
     if carburant() < SEC then ok, res, vus, manque = true, 0, 0, true
-    else ok, res, vus, manque = tournee(permis, buches) end
+    else ok, res, vus, manque = tournee(permis, buches, urgence) end
+    if urgence then depanner() end
     if not ok then journal("Tournee interrompue : " .. tostring(res))
     else
       journal(("Tournee : %d emplacement(s) regarde(s), %d arbre(s) coupe(s), carburant %s%s")
