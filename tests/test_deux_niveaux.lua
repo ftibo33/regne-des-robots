@@ -50,13 +50,14 @@ local KIT = {
   { "endertendril:ender_tendril_seed", 4 }, { "minecraft:oak_sapling", 16 },
 }
 
-local function base()
+local function base(sansDiamants)
   local S = sim.nouveau({ fuel = 3000, monde = monde })
   S.depot = S.coffre(0, 0, -1)
   S.carbu = S.coffre(0, 1, 0)
   S.tampon = S.coffre(1, 0, 0)
   for i = 1, 3 do S.carbu.inv[i] = { name = "minecraft:coal", count = 64 } end
   for _, it in ipairs(KIT) do S.ajouter(it[1], it[2]) end
+  if not sansDiamants then S.ajouter("minecraft:diamond", 3) end   -- la pioche est assuree
   for _, n in ipairs({ "central.lua", "maj.lua", "fermiere.lua", "bucheronne.lua" }) do
     os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
   end
@@ -120,6 +121,28 @@ verifier(haut and libre(S, 0, haut, 1), "puits traverse le niveau haut")
 verifier(haut and S.bloc(0, haut + 5, 3) and not libre(S, 0, haut + 5, 3), "rien creuse hors des galeries")
 local u = S.textutils.unserialize(lireFichier(S.dossier .. "/usine") or "nil") or {}
 verifier(u.roles and u.roles.bucheronne and u.roles.fermiere, "les deux tortues fabriquees")
+
+print("1b. sans fer ET sans 3 diamants : elle reste au fond ; avec 3 diamants elle monte aussitot")
+do
+  local S1 = base(true)
+  local vu = false
+  for tour = 1, 12 do
+    S1.limiteActions = S1.actions + 3000
+    if tour == 1 then sim.lancer(S1, PROG, "base") else sim.lancer(S1, PROG, "reprendre") end
+    local e1 = etat(S1)
+    if e1 and e1.reseau == "haut" then vu = true end
+  end
+  verifier(not vu, "pas de montee avant les 3 diamants")
+  S1.depot.inv[24] = { name = "minecraft:diamond", count = 3 }
+  local montee = false
+  for tour = 1, 12 do
+    S1.limiteActions = S1.actions + 3000
+    sim.lancer(S1, PROG, "reprendre")
+    local e1 = etat(S1)
+    if e1 and e1.reseau == "haut" then montee = true; break end
+  end
+  verifier(montee, "monte au reseau haut des les 3 diamants")
+end
 
 print("2. reprise apres redemarrage au milieu : meme reseau, meme etape")
 do

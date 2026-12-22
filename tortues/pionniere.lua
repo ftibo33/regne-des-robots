@@ -94,6 +94,15 @@ local JETER = {
   ["minecraft:short_grass"] = true, ["minecraft:tall_grass"] = true,
   ["minecraft:fern"] = true, ["minecraft:large_fern"] = true,
   ["minecraft:dead_bush"] = true,
+  -- blocs souterrains inutiles aux tortues (decision de Frank, 21 dec.)
+  ["minecraft:basalt"] = true, ["minecraft:smooth_basalt"] = true,
+  ["minecraft:amethyst_block"] = true, ["minecraft:budding_amethyst"] = true,
+  ["minecraft:amethyst_cluster"] = true, ["minecraft:amethyst_shard"] = true,
+  ["minecraft:small_amethyst_bud"] = true, ["minecraft:medium_amethyst_bud"] = true,
+  ["minecraft:large_amethyst_bud"] = true, ["minecraft:tinted_glass"] = true,
+  ["minecraft:moss_block"] = true, ["minecraft:moss_carpet"] = true,
+  ["minecraft:glow_lichen"] = true, ["minecraft:hanging_roots"] = true,
+  ["minecraft:rooted_dirt"] = true, ["minecraft:cobweb"] = true,
 }
 -- Mods dont TOUS les items sont jetes (pour l'instant : Mekanism)
 local JETER_MODS = { ["mekanism"] = true }
@@ -247,11 +256,46 @@ local function signaler(message, force)
     mode = mode, message = message }, force)
 end
 
+-- Journal sur disque (fichier « journal », a lire avec `pionniere journal`).
+-- Une ligne par message, avec l'heure reelle et le jour du jeu. Borne en
+-- taille : au-dela de JOURNAL_MAX octets, le fichier devient « journal.old »
+-- (l'ancien .old est ecrase) : au plus ~2 x JOURNAL_MAX sur le disque. Un
+-- message repete identique n'est ecrit que a sa 1re, 2e, 10e, 100e... fois
+-- (« repete N fois »), pour qu'une boucle ne remplisse pas le disque.
+K.JOURNAL_FICHIER = "journal"
+K.JOURNAL_MAX = 24000
+K.journalDernier, K.journalRepetes = nil, 0
+
+function K.journalEcrire(ligne)
+  pcall(function()
+    if fs.exists(K.JOURNAL_FICHIER) and fs.getSize(K.JOURNAL_FICHIER) > K.JOURNAL_MAX then
+      if fs.exists(K.JOURNAL_FICHIER .. ".old") then fs.delete(K.JOURNAL_FICHIER .. ".old") end
+      fs.move(K.JOURNAL_FICHIER, K.JOURNAL_FICHIER .. ".old")
+    end
+    local f = fs.open(K.JOURNAL_FICHIER, "a")
+    if f then f.writeLine(ligne); f.close() end
+  end)
+end
+
 local function journal(...)
   local msg = table.concat({ ... }, " ")
-  print(("[%d,%d,%d] %s"):format(etat and etat.x or 0, etat and etat.y or 0,
-    etat and etat.z or 0, msg))
+  local pos = ("[%d,%d,%d]"):format(etat and etat.x or 0, etat and etat.y or 0,
+    etat and etat.z or 0)
+  print(pos .. " " .. msg)
   signaler(msg)
+  if msg == K.journalDernier then
+    K.journalRepetes = K.journalRepetes + 1
+    local n = K.journalRepetes
+    -- puissances de 10 seulement
+    local p = 1
+    while p < n do p = p * 10 end
+    if p ~= n then return end
+    msg = ("(repete %d fois) %s"):format(n + 1, msg)
+  else
+    K.journalDernier, K.journalRepetes = msg, 0
+  end
+  local ok, heure = pcall(os.date, "%d/%m %H:%M:%S")
+  K.journalEcrire(("%s j%d %s %s"):format(ok and heure or "?", os.day(), pos, msg))
 end
 
 -- ---------------------------------------------------------------------
@@ -954,12 +998,14 @@ local function finSortie(ok, err)
   local ok2, err2 = rentrerAtelier()
   if not ok2 then
     journal("Atelier : retour impossible (" .. tostring(err2) .. ")")
-    return false
+    return false, false
   end
   etat.mode = etat.modeAvantAtelier or "minage"
   etat.modeAvantAtelier = nil
   sauver()
-  return ok
+  -- 2e valeur : le retour a reussi (false = c'est lui qui a echoue ; sinon
+  -- un `false` seul ne dit pas si l'aller ou le retour est en cause)
+  return ok, true
 end
 
 -- Etabli : equipe celui de l'inventaire sur le cote libre si besoin.
@@ -1912,12 +1958,17 @@ function K.amorcer()
     prendreDuDepot(nom, voulu)
   end
   viderTampon(CASES_LIBRES_BUCHES)       -- les buches deja en attente a cuire
-  if compterInventaire(estBuche) == 0 then
-    -- plus de buches : si des fours cuisent encore, on les releve (le
-    -- charbon de bois produit va au coffre du haut)
+  local surMoi = compterInventaire(estBuche)
+  if surMoi <= K.AMORCE_RESERVE then
+    -- pas assez de buches pour en tirer du charbon de bois (les
+    -- AMORCE_RESERVE premieres restent combustible du four) : si des fours
+    -- cuisent encore, on les releve (le charbon de bois produit va au coffre
+    -- du haut) ; sinon on le dit, sans rien faire (sinon boucle sans fin :
+    -- les buches repartent au coffre, reviennent, etc.)
     if not etat.cuisson or turtle.getFuelLevel() < 20 then
-      if gardees > 0 then
-        K.raisonAmorce = ("il ne reste que %d buche(s), gardees pour fabriquer la bucheronne et la fermiere"):format(gardees)
+      if surMoi > 0 or gardees > 0 then
+        K.raisonAmorce = ("trop peu de buches pour faire du charbon de bois (%d sur moi, %d gardees pour fabriquer la bucheronne et la fermiere)")
+          :format(surMoi, gardees)
       end
       return false
     end
@@ -2711,7 +2762,18 @@ local function fabriquerTortue(role)
       return false, "je n'arrive pas a prendre la tortue au depot", false
     end
   end
-  prendreCharbon(K.CHARBON_TORTUE)
+  -- Etat incoherent : tortue marquee « posee » mais ni sur moi ni au berceau
+  -- (la pose a echoue, puis deposer() l'a rangee au depot) : on la reprend,
+  -- sinon « plus de tortue sur moi » reviendrait a chaque passage.
+  if u.enPose and compterInventaire(estNom(K.TORTUE)) == 0
+      and (contenuDepot()[K.TORTUE] or 0) > 0 then
+    avoir(K.TORTUE, 1)
+  end
+  -- sans charbon, la tortue neuve resterait au berceau (et le bloquerait)
+  local charbon = prendreCharbon(K.CHARBON_TORTUE)
+  if charbon < K.CHARBON_TORTUE then
+    return false, ("pas assez de charbon pour la tortue neuve (%d sur %d) : mets du charbon dans le coffre du haut"):format(charbon, K.CHARBON_TORTUE), false
+  end
   K.prendreDotation(role)
 
   -- par le couloir des fours, au-dessus du lecteur, puis du berceau
@@ -2776,8 +2838,11 @@ local function fabriquerTortue(role)
     ecrireUsine(u)
     journal(("Tortue %s #%s posee dans le berceau et allumee"):format(role, tostring(id)))
   end
-  if not finSortie(ok, err) then return false, "retour du berceau impossible", false end
-  if not ok then return false, err, false end
+  local _, retourOk = finSortie(ok, err)
+  if not retourOk then
+    return false, "retour du berceau impossible" .. (ok and "" or " (apres : " .. tostring(err) .. ")"), false
+  end
+  if not ok then return false, tostring(err), false end
   return true, id
 end
 
@@ -3140,7 +3205,13 @@ function K.reseauVoulu()
     -- depart : une fois montee, elle reste en haut jusqu'a FER_RESERVE_ARRET.
     seuil = (K.reseauActif() == "haut") and K.FER_RESERVE_ARRET or K.FER_RESERVE
   end
-  if fer < seuil then return "haut", "fer" end
+  if fer < seuil then
+    -- d'abord les 3 diamants de la pioche (fond), puis aussitot le fer (haut).
+    -- Une pioche deja faite compte pour ses 3 diamants.
+    local diamants = n(estNom(K.DIAMANT)) + 3 * n(estNom(K.PIOCHE))
+    if restant > 0 and diamants < 3 then return "profond", "diamants" end
+    return "haut", "fer"
+  end
   if not (u.roles and u.roles.bucheronne) then
     local charbon = n(estCombustible) + (compterDans("top", estCombustible) or 0)
     if charbon < K.CHARBON_BAS then return "haut", "charbon" end
@@ -3176,7 +3247,10 @@ function K.choisirReseau()
       and depuis >= K.ETAPES_ALTERNE then
     voulu, raison = "profond", "alternance (charbon rare en haut)"
   end
-  if voulu == actif or depuis < K.ETAPES_MIN then return end
+  -- 3 diamants trouves au fond et fer a chercher : on monte tout de suite
+  -- (sans attendre ETAPES_MIN, qui ne sert qu'a eviter les allers-retours)
+  local monteAussitot = actif == "profond" and voulu == "haut" and raison == "fer"
+  if voulu == actif or (depuis < K.ETAPES_MIN and not monteAussitot) then return end
   if voulu == "haut" and raison == "charbon" and depuis < K.ETAPES_ALTERNE then return end
   K.changerReseau(voulu, raison or "plus rien a chercher en haut")
 end
@@ -3337,6 +3411,30 @@ radioPermise = not CENTRAL or not CENTRAL_MODEM or centralFini()
 if radioPermise then radio.equiper() end
 
 local args = { ... }
+
+-- pionniere journal [n] : les n dernieres lignes du journal (20 par defaut).
+-- Le fichier complet se lit avec `edit journal` (et `edit journal.old`).
+function K.afficherJournal(n)
+  local lignes = {}
+  for _, nom in ipairs({ K.JOURNAL_FICHIER .. ".old", K.JOURNAL_FICHIER }) do
+    if fs.exists(nom) then
+      local f = fs.open(nom, "r")
+      while true do
+        local l = f.readLine()
+        if not l then break end
+        lignes[#lignes + 1] = l
+      end
+      f.close()
+    end
+  end
+  if #lignes == 0 then print("Journal vide.") return end
+  for i = math.max(1, #lignes - n + 1), #lignes do print(lignes[i]) end
+end
+
+if args[1] == "journal" then
+  K.afficherJournal(tonumber(args[2]) or 20)
+  return
+end
 
 if args[1] == "annuler" then
   fs.delete(FICHIER_ETAT); fs.delete(FICHIER_ETAT .. ".tmp")

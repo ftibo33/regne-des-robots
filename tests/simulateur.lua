@@ -607,6 +607,10 @@ function M.nouveau(opts)
   fs.exists = function(n) local f = io.open(chemin(n), "r"); if f then f:close() return true end return false end
   fs.delete = function(n) os.remove(chemin(n)) end
   fs.move = function(a, b) os.rename(chemin(a), chemin(b)) end
+  fs.getSize = function(n)
+    local f = io.open(chemin(n), "r"); if not f then return 0 end
+    local t = f:seek("end"); f:close(); return t
+  end
   fs.getName = function(n) return n:match("[^/]+$") end
   fs.combine = function(a, b)
     local c = (a .. "/" .. b):gsub("/+", "/"):gsub("^/", ""):gsub("/$", "")
@@ -617,6 +621,7 @@ function M.nouveau(opts)
     local f = io.open(chemin(n), (mode:gsub("b", "")))
     if not f then return nil end
     return { write = function(s) f:write(s) end, readAll = function() return f:read("a") end,
+      writeLine = function(s) f:write(s, "\n") end, readLine = function() return f:read("l") end,
       close = function() f:close() end }
   end
   S.fs = fs
@@ -663,6 +668,7 @@ function M.lancer(S, fichier, ...)
         if m == "ingame" and S.jeuFige then return 0 end   -- doDaylightCycle false
         return math.floor(S.temps * (m == "ingame" and 72000 or 1000))
       end,
+      day = function() return 1 + math.floor(S.temps / 1200) end,
       getComputerID = function() return S.id or 1 end,
       getComputerLabel = function() return S.etiquette end }, { __index = os }),
   }, { __index = _G })

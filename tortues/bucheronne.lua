@@ -221,21 +221,34 @@ end
 -- ---------------------------------------------------------------------
 -- Deplacements (coordonnees de la base, comptees pas a pas)
 -- ---------------------------------------------------------------------
--- Pres de la base (coffres, fours, central, berceau), elle ne creuse
--- que l'herbe et les fleurs. Ailleurs : tout sauf les blocs CC:Tweaked,
--- le soubassement et les pousses (sauf mode « doux » : seulement
--- feuilles, buches et herbes, pour balayer une cime sans rien abimer).
+-- Pres de la base (coffres, fours, central, berceau), elle ne creuse que
+-- ce qui est NATUREL (terre, herbe, sable, pierre, bois, feuilles...), jamais
+-- ce que la pionniere y a pose (coffres, fours, poubelle, etabli, blocs
+-- CC:Tweaked...). Sur un terrain accidente ou boise, elle peut ainsi se
+-- degager du berceau sans rien abimer. Ailleurs : tout sauf les blocs
+-- CC:Tweaked, le soubassement et les pousses (sauf mode « doux » :
+-- seulement feuilles, buches et herbes, pour balayer une cime).
 local function presDeLaBase(x, y, z)
   return y >= -1 and y <= 1 and x >= -7 and x <= 2 and z >= -4 and z <= 1
+end
+local NATUREL = { ["minecraft:dirt"] = true, ["minecraft:coarse_dirt"] = true,
+  ["minecraft:rooted_dirt"] = true, ["minecraft:podzol"] = true, ["minecraft:mycelium"] = true,
+  ["minecraft:mud"] = true, ["minecraft:dirt_path"] = true, ["minecraft:farmland"] = true,
+  ["minecraft:sand"] = true, ["minecraft:red_sand"] = true, ["minecraft:gravel"] = true,
+  ["minecraft:clay"] = true, ["minecraft:stone"] = true, ["minecraft:granite"] = true,
+  ["minecraft:diorite"] = true, ["minecraft:andesite"] = true, ["minecraft:tuff"] = true,
+  ["minecraft:snow_block"] = true, ["minecraft:moss_block"] = true }
+local function estNaturel(nom)
+  return NATUREL[nom] or estFeuille(nom) or estBuche(nom) or estHerbe(nom)
+    or nom:find("grass_block", 1, true) ~= nil or nom:find("sapling", 1, true) ~= nil
 end
 local doux = false
 local function peutCreuser(x, y, z, nom)
   -- ferme des perles (puits en x = 1, salle sous x 0..2, z -5..-12) : jamais
   if x >= 0 and x <= 2 and z >= -13 and z <= -5 then return false end
-  if nom:find("^computercraft:") or nom == "minecraft:bedrock" or estPousse(nom) then
-    return false
-  end
-  if presDeLaBase(x, y, z) then return estHerbe(nom) end
+  if nom:find("^computercraft:") or nom == "minecraft:bedrock" then return false end
+  if presDeLaBase(x, y, z) then return estNaturel(nom) end
+  if estPousse(nom) then return false end
   if doux then return estFeuille(nom) or estBuche(nom) or estHerbe(nom) end
   return true
 end

@@ -79,6 +79,20 @@ Conseils :
 - Ne construis rien **à moins de 24 blocs** de la base à la hauteur juste au-dessus des coffres (la couche de voyage de la tortue) : elle creuse ce qui la gêne sur cette couche.
 - Le sol sous la base doit être plat sur environ 8 blocs de large (fours à gauche, coffre à cuire à droite).
 
+### Dégager le terrain avant `pionniere base`
+
+Dégage à la main (avec une pelle ou une pioche, ou en créatif) le terrain autour de la tortue, avant de taper `pionniere base`. Les mesures sont **en blocs, vues depuis la tortue** (x = vers sa droite, z = devant elle ; derrière = le côté du dépôt et du central) :
+
+| Zone | Gauche | Droite | Derrière | Devant | Hauteur |
+|---|---|---|---|---|---|
+| **Base** (coffres, fours, central, berceau) | 7 | 2 | 4 | 1 | 1 sous la tortue, 1 au-dessus (couloir des fours) |
+| **Bois de la bûcheronne** (12 chênes) | | de 6 à 22 | de 8 à 20 | | sol plat, **ciel libre** au-dessus (au moins 8 blocs, sinon les arbres ne poussent pas) |
+| **Voie** qui relie le bois à la base | | 3 | de 4 à 20 | | 2 blocs de haut |
+
+Autrement dit : un rectangle de **29 blocs de large** (7 à gauche, 22 à droite) sur **22 de long** (20 derrière, 1 devant et la case de la tortue), plat, sans arbre, sans eau ni lave, avec le ciel libre au-dessus. La **ferme des perles** (x 0 à 2, z -5 à -12) est creusée sous la base par la fermière : le sol y doit seulement être solide.
+
+Ce qui est vraiment indispensable : le **berceau** (0, 0, -4) et ses voisins (1, 0, -4) et (-1, 0, -4), et la zone du bois. Sur la base elle-même, les tortues savent maintenant creuser le **naturel** (terre, herbe, sable, pierre, tronc, feuilles) pour se dégager, et jamais ce que la pionnière y a posé (coffres, fours, poubelle, central). Un terrain accidenté ou boisé ralentit donc plutôt qu'il ne bloque, mais une bûcheronne sans ciel libre ne récoltera rien : mieux vaut tout dégager.
+
 ### Source d'eau infinie (idée, pas encore utilisée par les programmes)
 
 Avec **2 seaux d'eau**, creuse un trou de **2 × 2** d'un bloc de profondeur et verse un seau dans deux coins opposés : les 4 cases deviennent des sources, et on peut y puiser sans fin. Place-la **derrière et à gauche** de la base, hors de la carrière, par exemple à 4 ou 5 blocs derrière la tortue et 3 ou 4 blocs vers sa gauche, loin des fours. La tortue ne creuse jamais une colonne où il y a de l'eau, donc la source ne la gêne pas.
