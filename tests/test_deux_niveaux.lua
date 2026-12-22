@@ -194,6 +194,45 @@ do
   verifier(central(S6).ender == true, "modem Ender pose")
 end
 
+print("7. reserve de fer : bucheronne et fermiere faites, fer sous 32 -> reseau haut, jusqu'a 64")
+do
+  local S7 = base()
+  local u7 = S7.textutils.serialize({ roles = { bucheronne = 1, fermiere = 2 }, nees = 2 })
+  local f = assert(io.open(S7.dossier .. "/usine", "w")); f:write(u7); f:close()
+  S7.depot.inv[20] = { name = "minecraft:iron_ingot", count = 10 }
+  local vu = {}
+  local etapeFer = 0
+  for tour = 1, 40 do
+    S7.limiteActions = S7.actions + 3000
+    if tour == 1 then sim.lancer(S7, PROG, "base") else sim.lancer(S7, PROG, "reprendre") end
+    local e7 = etat(S7)
+    local r = e7 and e7.plan == "galeries" and (e7.reseau or "profond")
+    if r then vu[#vu + 1] = r end
+    local haut = false
+    for _, x in ipairs(vu) do if x == "haut" then haut = true end end
+    -- 1er passage en haut : le fer monte a 40 (entre les deux seuils) : elle doit y rester
+    if haut and etapeFer == 0 then
+      etapeFer = tour
+      S7.depot.inv[20] = { name = "minecraft:iron_ingot", count = 40 }
+    end
+    -- 8 tours plus tard : 70 lingots, elle doit repartir au fond
+    if etapeFer > 0 and tour == etapeFer + 8 then
+      S7.depot.inv[20] = { name = "minecraft:iron_ingot", count = 70 }
+    end
+    if etapeFer > 0 and tour > etapeFer + 8 and r == "profond" then break end
+  end
+  local premier = vu[1]
+  verifier(premier == "profond", "elle commence au fond")
+  local haut, dernier = false, vu[#vu]
+  for _, x in ipairs(vu) do if x == "haut" then haut = true end end
+  verifier(haut, "fer sous la reserve (10 < 32) : elle monte au reseau haut")
+  -- entre les deux seuils (40) : toujours en haut
+  local resteHaut = true
+  for i = etapeFer + 1, math.min(etapeFer + 8, #vu) do if vu[i] ~= "haut" then resteHaut = false end end
+  verifier(resteHaut, "a 40 lingots (entre 32 et 64) elle reste en haut")
+  verifier(dernier == "profond", "a 70 lingots (au-dessus de 64) elle repart au fond")
+end
+
 os.remove(PROG)
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
