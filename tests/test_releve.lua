@@ -32,6 +32,7 @@ do
   sub("K%.RALLONGE_BRAS = 60", "K.RALLONGE_BRAS = 3")
   sub("K%.NIVEAU_MAX_ARRIERE = %-16", "K.NIVEAU_MAX_ARRIERE = -2")
   sub("K%.ECART_HAUT = 81", "K.ECART_HAUT = 10")
+  sub("K%.ECART_OR = 41", "K.ECART_OR = 5")
   sub("K%.ETAPES_ALTERNE = 600", "K.ETAPES_ALTERNE = 100000")
   local f = assert(io.open(PROG, "w")); f:write(t); f:close()
 end
@@ -157,7 +158,14 @@ do
   S.depot.inv[26] = { name = "minecraft:iron_ingot", count = 64 }
   S.limiteActions = S.actions + 3000
   sim.lancer(S, PROG, "reprendre")
-  verifier(nb(S.ender, "minecraft:cobblestone") == 0, "voeu retire quand le fer ne manque plus")
+  -- plus de fer, mais le GPS attend de l'or : deux cobblestones (niveau de l'or)
+  verifier(nb(S.ender, "minecraft:cobblestone") == 2, "voeu : fer ok mais or du GPS a trouver, deux cobblestones")
+  -- de l'or au depot : le voeu disparait
+  S.depot.inv[25] = { name = "minecraft:gold_ingot", count = 64 }
+  S.depot.inv[24] = { name = "minecraft:gold_ingot", count = 64 }
+  S.limiteActions = S.actions + 3000
+  sim.lancer(S, PROG, "reprendre")
+  verifier(nb(S.ender, "minecraft:cobblestone") == 0, "voeu retire quand ni fer ni or ne manquent")
   -- elle ne mine plus et reste a la base
   local etape = e.etape
   S.limiteActions = S.actions + 3000

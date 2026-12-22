@@ -30,6 +30,7 @@ do
   sub("K%.RALLONGE_BRAS = 60", "K.RALLONGE_BRAS = 3")
   sub("K%.NIVEAU_MAX_ARRIERE = %-16", "K.NIVEAU_MAX_ARRIERE = -2")
   sub("K%.ECART_HAUT = 81", "K.ECART_HAUT = 10")
+  sub("K%.ECART_OR = 41", "K.ECART_OR = 5")
   sub("K%.ETAPES_ALTERNE = 600", "K.ETAPES_ALTERNE = 100000")
   sub("K%.ETAPES_MIN = 150", "K.ETAPES_MIN = 3")
   local f = assert(io.open(PROG, "w")); f:write(t); f:close()
@@ -271,8 +272,8 @@ do
   verifier(ok, "elle passe au reseau haut a la fin du tronc")
   if ok then
     verifier(e.niveau == profond + 10, "niveau haut = fond + ecart (" .. tostring(e.niveau) .. ")")
-    verifier(e.autre and e.autre.niveau == profond, "le reseau profond garde sa progression")
-    verifier(e.autre and e.autre.bras == 4, "le tronc profond reste fini (bras 4)")
+    verifier(e.ranges and e.ranges.profond and e.ranges.profond.niveau == profond, "le reseau profond garde sa progression")
+    verifier(e.ranges and e.ranges.profond and e.ranges.profond.bras == 4, "le tronc profond reste fini (bras 4)")
     local puits = true
     for y = profond, e.niveau do if not libre(S, 0, y, 1) then puits = false end end
     verifier(puits, "puits creuse entre les deux niveaux")
@@ -281,7 +282,32 @@ do
     S.ender = { [1] = { name = "minecraft:coal", count = 60 } }
     local e2, ok2 = jusqua(S, function(x) return (x.reseau or "profond") == "profond" and x.etape >= 0 and (x.hub or 0) >= 1 end, 80, 3000)
     verifier(ok2, "sans voeu, retour au fond puis hub suivant (hub " .. tostring(e2 and e2.hub) .. ")")
-    verifier(e2 and e2.autre and e2.autre.niveau == e.niveau, "le reseau haut garde sa progression")
+    verifier(e2 and e2.ranges and e2.ranges.haut and e2.ranges.haut.niveau == e.niveau, "le reseau haut garde sa progression")
+  end
+  verifier(etat(S).mode ~= "retour", "jamais rentree a la base")
+end
+
+print("8. voeu de l'or (deux cobblestones) : niveau de l'or, puis niveau haut, chaque reseau garde sa progression")
+do
+  local S = auMinage()
+  S.limiteActions = S.actions + 800
+  sim.lancer(S, PROG, "nomade")
+  local profond = etat(S).niveau
+  S.ender = { [1] = { name = "minecraft:coal", count = 60 }, [2] = { name = "minecraft:cobblestone", count = 2 } }
+  local e, ok = jusqua(S, function(x) return x.reseau == "or" and x.etape >= 2 end, 80, 3000)
+  verifier(ok, "elle passe au reseau de l'or a la fin du tronc")
+  if ok then
+    verifier(e.niveau == profond + 5, "niveau or = fond + ecart (" .. tostring(e.niveau) .. ")")
+    verifier(e.ranges and e.ranges.profond and e.ranges.profond.niveau == profond, "le reseau profond garde sa progression")
+    -- le voeu change : une cobblestone = niveau haut
+    S.ender = { [1] = { name = "minecraft:coal", count = 60 }, [2] = { name = "minecraft:cobblestone", count = 1 } }
+    local e2, ok2 = jusqua(S, function(x) return x.reseau == "haut" and x.etape >= 2 end, 80, 3000)
+    verifier(ok2, "puis au niveau haut")
+    if ok2 then
+      verifier(e2.niveau == profond + 10, "niveau haut = fond + 10 (" .. tostring(e2.niveau) .. ")")
+      verifier(e2.ranges.or_ == nil and e2.ranges["or"] and e2.ranges["or"].niveau == profond + 5, "le reseau de l'or est range")
+      verifier(e2.ranges.profond and e2.ranges.profond.niveau == profond, "le reseau profond reste range")
+    end
   end
   verifier(etat(S).mode ~= "retour", "jamais rentree a la base")
 end

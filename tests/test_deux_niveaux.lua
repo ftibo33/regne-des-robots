@@ -29,6 +29,8 @@ do
   sub("K%.GALERIE_TUNNEL = 60", "K.GALERIE_TUNNEL = 3")
   sub("K%.GALERIE_BRANCHE = 24", "K.GALERIE_BRANCHE = 2")
   sub("K%.ECART_HAUT = 81", "K.ECART_HAUT = 10")
+  sub("K%.ECART_OR = 41", "K.ECART_OR = 5")
+  sub("K%.GPS = true", "K.GPS = false")   -- l'or du GPS a son propre test
   sub("K%.ETAPES_MIN = 150", "K.ETAPES_MIN = 3")
   sub("K%.ETAPES_ALTERNE = 600", "K.ETAPES_ALTERNE = 12")
   -- ces tests suivent le choix du reseau avant la mineuse nomade : l'usine ne la fabrique pas
@@ -109,11 +111,11 @@ end
 local e = etat(S)
 verifier(vuHaut, "elle passe au reseau haut quand le fer manque")
 verifier(vuProfond, "puis revient au reseau profond une fois le fer au depot")
-verifier(e and e.autre and e.autre.niveau, "l'autre reseau garde sa progression (etat.autre)")
+verifier(e and e.ranges and (e.ranges.haut or e.ranges.profond), "l'autre reseau garde sa progression (etat.ranges)")
 local haut, profond
 if e then
-  haut = (e.reseau == "haut") and e.niveau or (e.autre and e.autre.niveau)
-  profond = (e.reseau == "haut") and (e.autre and e.autre.niveau) or e.niveau
+  haut = (e.reseau == "haut") and e.niveau or (e.ranges and (e.ranges.haut or e.ranges.profond) or {}).niveau
+  profond = (e.reseau == "haut") and (e.ranges and (e.ranges.haut or e.ranges.profond) or {}).niveau or e.niveau
 end
 verifier(profond == -36 or profond == -35, "niveau profond = fond + 5 (" .. tostring(profond) .. ")")
 verifier(haut == (profond or 0) + 10, "niveau haut = profond + ecart (" .. tostring(haut) .. ")")
