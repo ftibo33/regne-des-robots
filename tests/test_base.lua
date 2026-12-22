@@ -58,7 +58,7 @@ local function base()
   for _, n in ipairs({ "central.lua", "maj.lua", "fermiere.lua", "bucheronne.lua" }) do
     os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
   end
-  S.reglages = { RAYON_SABLE = 6 }
+  S.reglages = { RAYON_SABLE = 6, PAROIS = false }
   return S
 end
 

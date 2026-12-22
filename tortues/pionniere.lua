@@ -59,6 +59,8 @@ local CIBLE_CARBURANT = 2000    -- niveau vise quand on fait le plein a la base
 -- faut vraiment pour son trajet, la tortue n'y touche pas (32 charbons =
 -- 256 items cuits, de quoi refaire du charbon de bois avec ses buches).
 local RESERVE_FOURS = 32
+local PAROIS = true             -- regarde aussi les parois du haut et du bas des galeries
+                                -- (4 pas de carburant de plus par case ; voir K.parois)
 local ESSAIS_MAX = 30           -- essais avant de declarer un bloc infranchissable
 local SLOTS_LIBRES_MIN = 3      -- rentre quand il reste moins de cases libres
                                 -- (une case creuse jusqu'a 3 blocs)
@@ -193,7 +195,8 @@ local GARDER = {
   ["computercraft:wireless_modem_normal"] = 1, -- modem du central, pas encore pose
   ["minecraft:ender_pearl"] = 1,    -- pour le modem du central
   ["advancedperipherals:chunk_controller"] = 1, -- Chunky Turtle, pendant l'etabli
-  ["enderstorage:ender_chest"] = 2, -- coffres Ender : un pour la mineuse nomade, un jumeau
+  -- (les coffres Ender ne sont plus gardes : la pionniere les depose au depot,
+  -- et les y reprend a la naissance de la mineuse ; voir K.sortirCoffreEnder)
 }
 
 -- ---------------------------------------------------------------------
@@ -2888,6 +2891,7 @@ local function fabriquerTortue(role)
     return false, ("pas assez de charbon pour la tortue neuve (%d sur %d) : mets du charbon dans le coffre du haut"):format(charbon, K.CHARBON_TORTUE), false
   end
   K.prendreDotation(role)
+  if role == "mineuse" then K.sortirCoffreEnder(2) end   -- un pour elle, un jumeau
   local avecModem = K.modemPourTortue()
 
   -- par le couloir des fours, au-dessus du lecteur, puis du berceau
@@ -3674,12 +3678,222 @@ function K.cotesFlancs(genre)
   return { 0, 2 }
 end
 
-function K.flancs(cotes)
+-- Regarde les flancs (cotes d) : un minerai visible est creuse, puis le filon
+-- est suivi (K.suivreFilon). Renvoie les cases creusees (graines du filon).
+function K.flancs(cotes, graines)
+  graines = graines or {}
   for _, d in ipairs(cotes) do
     orienter(d)
     local vu, bloc = turtle.inspect()
-    if vu and K.estMinerai(bloc.name) then creuserAvant() end
+    if vu and K.estMinerai(bloc.name) then
+      if creuserAvant() then
+        graines[#graines + 1] = { etat.x + K.DX[d], etat.y, etat.z + K.DZ[d] }
+      end
+    end
   end
+  K.suivreFilon(graines)
+end
+
+-- Parois du passage au-dessus et en dessous de la tortue (la cellule fait 3 de
+-- haut) : elle monte (puis descend) d'un cran dans la case deja creusee et y
+-- regarde flancs, devant, derriere et plafond (ou sol), puis suit les filons.
+-- Cout : 4 pas de carburant par case ; PAROIS = false les saute.
+-- Seulement quand ca vaut le carburant : au niveau de l'or, et au fond tant
+-- que la pionniere cherche des diamants (etat.parois, fixe a la base par
+-- K.choisirReseau ; sans decision, oui). Jamais au niveau haut, ni au fond
+-- pour la mineuse nomade (diamants du kit deja acquis).
+function K.parois()
+  if not PAROIS then return false end
+  local r = K.reseauActif()
+  if r == "haut" then return false end
+  if r == "or" then return true end
+  if etat.nomade then return false end
+  return etat.parois ~= false
+end
+
+function K.sondeParois()
+  if not K.parois() then return end
+  for _, sens in ipairs({ "haut", "bas" }) do
+    if not K.DETECTER[sens]() then K.suivreFilon({}, sens) end
+  end
+end
+
+-- ---------------------------------------------------------------------
+-- Suivi de filon : les minerais viennent en grappes. A partir d'un minerai
+-- creuse, on entre dans sa case et on explore ses six voisins, de proche en
+-- proche (parcours en profondeur), puis on revient exactement par le chemin
+-- aller. Bornes : K.FILON_MAX cases, K.FILON_PROFONDEUR de distance, des cases
+-- libres dans l'inventaire, et jamais en dessous du carburant du retour.
+-- Le chemin est dans etat.filon : apres un redemarrage en plein detour,
+-- K.finirFilon le repasse a l'envers jusqu'a la galerie.
+-- ---------------------------------------------------------------------
+K.FILON_MAX = 40            -- cases visitees au plus par filon
+K.FILON_PROFONDEUR = 10     -- distance maximale (en pas) depuis la galerie
+K.VOISINS = {
+  { sens = "haut", dx = 0, dy = 1, dz = 0 },
+  { sens = "bas", dx = 0, dy = -1, dz = 0 },
+  { sens = "avant", dir = 0 }, { sens = "avant", dir = 1 },
+  { sens = "avant", dir = 2 }, { sens = "avant", dir = 3 },
+}
+
+local function cleCase(x, y, z) return x .. "," .. y .. "," .. z end
+
+-- Carburant suffisant pour continuer ET rentrer (chemin du filon, puis
+-- galerie jusqu'a la base, ou la reserve de la nomade) ?
+function K.filonCarburant()
+  if carburantIllimite() then return true end
+  local f = etat.filon
+  local retour = #f.pile + 2
+  local besoin
+  if etat.nomade then
+    besoin = retour + K.RESERVE_NOMADE
+  else
+    besoin = retour + K.coutGalerie(f.entree[1], f.entree[2], f.entree[3], 0, 0, 0)
+      + MARGE_CARBURANT
+  end
+  return turtle.getFuelLevel() >= besoin
+end
+
+-- Revient a la galerie par le chemin du filon. true si c'est fait.
+function K.finirFilon()
+  local f = etat.filon
+  if not f then return true end
+  local chemin = { f.entree }
+  for _, c in ipairs(f.pile) do chemin[#chemin + 1] = c end
+  local idx
+  for i = #chemin, 1, -1 do
+    local c = chemin[i]
+    if c[1] == etat.x and c[2] == etat.y and c[3] == etat.z then idx = i; break end
+  end
+  local ok = true
+  if idx then
+    for i = idx - 1, 1, -1 do
+      local c = chemin[i]
+      local bon, err = allerA(c[1], c[2], c[3])
+      if not bon then ok = false; break end
+    end
+  else
+    ok = false
+  end
+  if not ok then
+    -- position inattendue : retour direct a la case de la galerie
+    local e = f.entree
+    local bon = allerA(e[1], e[2], e[3])
+    ok = bon
+    if not bon then journal("Filon : retour a la galerie impossible") end
+  end
+  if ok then
+    etat.filon = nil
+    sauver()
+  end
+  return ok
+end
+
+-- `racine` ("haut" ou "bas") : le detour commence par entrer dans cette case
+-- voisine, deja creusee (sonde des parois). `reprise` : un detour interrompu par un redemarrage (etat.filon) : on le
+-- continue la ou il en etait, puis on revient.
+function K.suivreFilon(graines, racine, reprise)
+  local f
+  if reprise then
+    f = etat.filon
+    if not f then return end
+    -- position hors du chemin connu : on rentre simplement
+    local connu = (f.entree[1] == etat.x and f.entree[2] == etat.y and f.entree[3] == etat.z)
+    for _, c in ipairs(f.pile) do
+      if c[1] == etat.x and c[2] == etat.y and c[3] == etat.z then connu = true end
+    end
+    if not connu then K.finirFilon() return end
+    f.reste = f.reste or {}
+  else
+    if (not graines or #graines == 0) and not racine then return end
+    f = { entree = { etat.x, etat.y, etat.z }, pile = {}, n = 0, reste = {} }
+    for _, g in ipairs(graines or {}) do f.reste[cleCase(g[1], g[2], g[3])] = true end
+    etat.filon = f
+    if racine then
+      if slotsLibres() < SLOTS_LIBRES_MIN or not K.filonCarburant() then
+        etat.filon = nil
+        sauver()
+        return
+      end
+      local dy = (racine == "haut") and 1 or -1
+      f.pile[1] = { etat.x, etat.y + dy, etat.z }
+      sauver()
+      local ok
+      if racine == "haut" then ok = monter() else ok = descendre() end
+      if not ok then
+        etat.filon = nil
+        sauver()
+        return
+      end
+      f.n = 1
+    end
+    sauver()
+  end
+  local reste = f.reste     -- graines : cases creusees pas encore visitees
+  local evites = {}
+  local mines = #(graines or {})
+  while true do
+    local suite
+    if #f.pile < K.FILON_PROFONDEUR and f.n < K.FILON_MAX
+        and slotsLibres() >= SLOTS_LIBRES_MIN and K.filonCarburant() then
+      -- les cases deja connues d'abord, sans tourner
+      for _, v in ipairs(K.VOISINS) do
+        local dx, dy, dz = v.dx, v.dy, v.dz
+        if v.dir then dx, dz, dy = K.DX[v.dir], K.DZ[v.dir], 0 end
+        local x, y, z = etat.x + dx, etat.y + dy, etat.z + dz
+        local k = cleCase(x, y, z)
+        if not evites[k] and not estProtege(x, y, z) then
+          if reste[k] then
+            suite = { v = v, x = x, y = y, z = z, k = k }
+            break
+          end
+        end
+      end
+      if not suite then
+        for _, v in ipairs(K.VOISINS) do
+          local dx, dy, dz = v.dx, v.dy, v.dz
+          if v.dir then dx, dz, dy = K.DX[v.dir], K.DZ[v.dir], 0 end
+          local x, y, z = etat.x + dx, etat.y + dy, etat.z + dz
+          local k = cleCase(x, y, z)
+          if not evites[k] and not estProtege(x, y, z) then
+            if v.dir then orienter(v.dir) end
+            local vu, bloc = K.INSPECTER[v.sens]()
+            if vu and K.estMinerai(bloc.name) then
+              suite = { v = v, x = x, y = y, z = z, k = k, minerai = true }
+              break
+            end
+          end
+        end
+      end
+    end
+    if suite then
+      f.pile[#f.pile + 1] = { suite.x, suite.y, suite.z }
+      sauver()
+      local ok
+      if suite.v.sens == "haut" then ok = monter()
+      elseif suite.v.sens == "bas" then ok = descendre()
+      else orienter(suite.v.dir); ok = avancer() end
+      if ok then
+        f.n = f.n + 1
+        if suite.minerai then mines = mines + 1 end
+        reste[suite.k] = nil
+        sauver()
+      else
+        f.pile[#f.pile] = nil
+        evites[suite.k] = true
+        sauver()
+      end
+    else
+      if #f.pile == 0 then break end
+      local c = (#f.pile > 1) and f.pile[#f.pile - 1] or f.entree
+      local ok = allerA(c[1], c[2], c[3])
+      if not ok then break end
+      f.pile[#f.pile] = nil
+      sauver()
+    end
+  end
+  K.finirFilon()
+  if mines >= 2 then journal(("Filon suivi : %d minerais (%d cases)"):format(mines, f.n)) end
 end
 
 -- Fin de la branche (derniere etape) de l'etape i, pour sauter le reste
@@ -3902,6 +4116,8 @@ function K.choisirReseau()
   if not (etat.plan == "galeries" and etat.infini and etat.niveau) then return end
   local voulu, raison = K.reseauVoulu()
   local actif = K.reseauActif()
+  etat.parois = (raison == "diamants")     -- sonde des parois : voir K.parois
+  sauver()
   local depuis = etat.pasReseau or 0
   if actif == "haut" and voulu == "haut" and raison == "charbon"
       and depuis >= K.ETAPES_ALTERNE then
@@ -3951,6 +4167,22 @@ function K.slotCoffreEnder()
     local d = turtle.getItemDetail(s)
     if d and K.estCoffreEnder(d.name) then return s end
   end
+end
+
+-- Fait en sorte d'avoir n coffres Ender sur la tortue, en reprenant au depot
+-- ce qui manque (la pionniere les y laisse). Seulement a la base (0, 0, 0).
+-- Renvoie le nombre porte.
+function K.sortirCoffreEnder(n)
+  local function porte() return compterInventaire(K.estCoffreEnder) end
+  if porte() >= n then return porte() end
+  if not (etat.x == 0 and etat.y == 0 and etat.z == 0) then return porte() end
+  for nom, k in pairs(contenuDepot()) do
+    if K.estCoffreEnder(nom) and k > 0 and porte() < n then
+      prendreDuDepot(nom, n - porte())
+    end
+  end
+  turtle.select(1)
+  return porte()
 end
 
 function K.coffreEnderDessus()
@@ -4321,6 +4553,7 @@ end
 -- Un service du jumeau (pose au premier passage). Renvoie true, ou false et la
 -- raison.
 function K.jumeauService()
+  if not etat.jumeau and not K.slotCoffreEnder() then K.sortirCoffreEnder(1) end
   if not etat.jumeau and not K.slotCoffreEnder() then
     return false, "pas de coffre Ender pour le jumeau (le 2e du kit)"
   end
@@ -4515,6 +4748,7 @@ function K.minerGaleries()
   end
   while true do
     while etat.etape < nbEtapes() do
+      if etat.filon then K.suivreFilon(nil, nil, true) end   -- detour interrompu par un redemarrage
       local i = etat.etape + 1
       local x, y, z, genre, j = K.etapeGalerie(i)
       local pret = true
@@ -4546,8 +4780,9 @@ function K.minerGaleries()
           end
         else
           creuserCellule()
-          if K.LATERAL and genre ~= "noeud" then
-            K.flancs(K.cotesFlancs(genre))
+          if K.LATERAL then
+            if genre ~= "noeud" then K.flancs(K.cotesFlancs(genre)) end
+            K.sondeParois()
           end
           etat.etape = i
           etat.pasReseau = (etat.pasReseau or 0) + 1

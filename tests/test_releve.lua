@@ -63,7 +63,7 @@ do
   for _, n in ipairs({ "central.lua", "maj.lua", "radio.lua", "fermiere.lua", "bucheronne.lua", "mineuse.lua" }) do
     os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
   end
-  S.reglages = { RAYON_SABLE = 6 }
+  S.reglages = { RAYON_SABLE = 6, PAROIS = false }
   local ok, err = sim.lancer(S, PROG, "central")
   assert(ok, tostring(err))
   S.depot.inv[20] = { name = "minecraft:iron_ingot", count = 7 }
@@ -76,7 +76,7 @@ do
   verifier(t and nb(t.inv, "enderstorage:ender_chest") == 1, "1 coffre Ender donne a la mineuse")
   verifier(t and nb(t.inv, "advancedperipherals:chunk_controller") == 1, "son controleur de chunks cede a la mineuse")
   verifier(S.tortue.gauche ~= "advancedperipherals:chunk_controller", "la pionniere ne le porte plus")
-  verifier(nb(S.tortue.inv, "enderstorage:ender_chest") == 1, "la pionniere garde 1 coffre Ender (le jumeau)")
+  verifier(nb(S.tortue.inv, "enderstorage:ender_chest") + nb(S.depot.inv, "enderstorage:ender_chest") == 1, "le 2e coffre Ender (jumeau) reste sur elle ou au depot")
   verifier((lireFichier(S.dossier .. "/disk/role_tortue") or ""):find("mineuse") ~= nil, "role mineuse sur la disquette")
   verifier(lireFichier(S.dossier .. "/disk/mineuse.lua") == lireFichier("tortues/mineuse.lua"), "mineuse.lua sur la disquette")
   verifier(not S.casse, "rien de protege casse")
@@ -121,7 +121,7 @@ do
   for _, n in ipairs({ "central.lua", "maj.lua", "radio.lua", "fermiere.lua", "bucheronne.lua", "mineuse.lua" }) do
     os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
   end
-  S.reglages = { RAYON_SABLE = 6 }
+  S.reglages = { RAYON_SABLE = 6, PAROIS = false }
   -- la mineuse est deja nee : des qu'elle rentre, la pionniere reste
   local f = io.open(S.dossier .. "/usine", "w")
   f:write(S.textutils.serialize({ roles = { bucheronne = 1, fermiere = 2, mineuse = 3 }, nees = 3 })); f:close()
@@ -134,6 +134,8 @@ do
     e = S.textutils.unserialize(lireFichier(S.dossier .. "/etat_pionniere") or "nil")
     if e and e.gardienne and e.jumeau then g = true break end
   end
+  S.limiteActions = S.actions + 3000   -- laisse finir le service en cours
+  sim.lancer(S, PROG, "reprendre")
   verifier(g, "elle devient gardienne et pose le coffre jumeau")
   local b = S.bloc(0, 0, -5)
   verifier(b and b.name == "enderstorage:ender_chest", "jumeau en (0, 0, -5)")
