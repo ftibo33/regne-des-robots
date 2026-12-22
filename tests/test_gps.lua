@@ -49,7 +49,7 @@ local function base(opts)
   for _, it in ipairs(KIT) do S.ajouter(it[1], it[2]) end
   os.execute(("cp tortues/central.lua %s/central.lua"):format(S.dossier))
   os.execute(("cp tortues/maj.lua %s/maj.lua"):format(S.dossier))
-  S.reglages = { RAYON_SABLE = 6 }
+  S.reglages = { RAYON_SABLE = 6, PAROIS = false }
   if opts.or_ then
     S.depot.inv[20] = { name = "minecraft:gold_ingot", count = opts.or_ }
     S.depot.inv[21] = { name = "minecraft:ender_eye", count = opts.yeux or 0 }

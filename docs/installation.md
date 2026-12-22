@@ -183,7 +183,7 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Floppy Disk | 1 | Transmettre les programmes au central et aux nouvelles tortues |
 | Wireless Modem | 1 | Le sien, pour parler au central. Il reste dans l'inventaire (voir Chunky Turtle plus bas) ; elle l'échange brièvement contre son contrôleur de chunks toutes les 5 minutes pour envoyer son état |
 | Ender Pearl | 16 (une pile) | Une perle par modem sans fil (8 pierres + 1 perle) : ordinateur central, pionnière, 4 hôtes GPS, les premières tortues, plus une réserve. Voir plus bas |
-| Ender Chest (Ender Storage) | 2 | Mineuse nomade : le 1er reste sur elle, le 2e (même couleur) va au dépôt et sert de coffre jumeau à la base (voir « Mineuse nomade » plus bas) |
+| Ender Chest (Ender Storage) | 2 | Mineuse nomade : la pionnière les dépose au dépôt dès son premier passage, puis en reprend deux à la naissance de la mineuse : le 1er va à la mineuse, le 2e (même couleur) et sert de coffre jumeau à la base (voir « Mineuse nomade » plus bas) |
 | Graines d'Ender Tendril | 4 | Culture de perles : la pionnière les donne à la première tortue fermière, qui les plante sous la base |
 | Oak Sapling (pousse de chêne) | 16 | `pionniere base` les dépose au coffre de dépôt dès le premier passage ; la bûcheronne les reçoit à sa naissance (voir plus bas) |
 | Dirt (terre) | 8 | Idem : sol des arbres de la bûcheronne |

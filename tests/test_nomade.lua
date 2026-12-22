@@ -64,7 +64,7 @@ local function base()
   for _, n in ipairs({ "central.lua", "maj.lua", "radio.lua", "fermiere.lua", "bucheronne.lua" }) do
     os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
   end
-  S.reglages = { RAYON_SABLE = 6 }
+  S.reglages = { RAYON_SABLE = 6, PAROIS = false }
   return S
 end
 
@@ -132,7 +132,8 @@ print("2. inventaire plein : echange sur place, aucun retour a la base")
 do
   local S = auMinage()
   local e0 = etat(S)
-  verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 2, "elle garde ses 2 coffres Ender (nomade + jumeau)")
+  verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 0
+    and nbItems(S.depot.inv, "enderstorage:ender_chest") == 2, "ses 2 coffres Ender sont au depot (reprise a la naissance de la mineuse)")
   -- inventaire presque plein de minerais utiles, un peu de carburant en moins
   local noms = { "minecraft:emerald", "minecraft:lapis_lazuli", "minecraft:gold_ingot",
     "minecraft:raw_gold", "minecraft:iron_ingot", "minecraft:quartz",
