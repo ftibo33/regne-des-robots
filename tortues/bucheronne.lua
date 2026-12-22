@@ -61,7 +61,9 @@ local SEC = 40              -- sous ce niveau, elle ne bouge plus : elle attend 
 local RESERVE = 60          -- carburant jamais depense en tournee (de quoi rentrer et se depanner)
 local DEPANNAGE = 150       -- sous ce niveau, sans charbon au coffre, elle brule des buches de sa recolte
 local POUSSES_MIN = 3       -- sous ce stock de pousses, elle balaie les feuilles (elles en donnent)
-local GROS_ARBRE = 6        -- tronc de plus de 6 buches (gros chene a branches) : toujours balaye
+local RAYON_BRANCHES = 4    -- les branches d'un gros chene (a branches) se suivent jusqu'a 4 cases du tronc
+local H_RATISSAGE = 12      -- hauteur explore au-dessus d'un emplacement pour retrouver des branches laissees
+local DEPENSE_BRANCHES = 250 -- carburant au plus depense a suivre les branches d'un arbre
 local H_ANNEAU = 7          -- hauteur degagee en 3x3 autour de la pousse (un chene a besoin de 4 a 7 blocs libres)
 local H_COLONNE = 14        -- gros chene : colonne libre jusque-la
 local COLONNES_LIBRES = { 6, 10, 14, 18, 22 }   -- entre les arbres : jamais une pousse, on peut y passer
@@ -580,18 +582,157 @@ local function degager(a)
   return ok, err
 end
 
+-- Un gros chene (10 % des pousses) n'a pas qu'un tronc droit : de grosses
+-- branches de buches partent en diagonale vers les touffes de feuilles. Si on
+-- ne les coupe pas, elles restent en l'air, gardent leurs feuilles en vie
+-- (aucune pousse ne tombe) et les buches sont perdues. En montant, elle
+-- regarde donc les 4 cotes de chaque case du tronc (tourner ne coute rien) ;
+-- une buche vue est une graine : elle suit les buches de proche en proche
+-- comme un filon (diagonales comprises), dans un rayon et avec un carburant
+-- bornes, le retour toujours garanti.
+local function distance(x1, z1, x2, z2) return math.abs(x1 - x2) + math.abs(z1 - z2) + 3 end
+
+local TRONCS = {}
+for _, t in ipairs(ARBRES) do TRONCS[t.x .. "," .. t.z] = true end
+
+-- Contenu de la case voisine : d = 0..3 (horizontal), 4 (dessus), 5 (dessous).
+local function inspecter(d)
+  local vu, b
+  if d == 4 then vu, b = turtle.inspectUp()
+  elseif d == 5 then vu, b = turtle.inspectDown()
+  else tourner(d); vu, b = turtle.inspect() end
+  return vu and b.name or nil
+end
+local function posVoisin(d)
+  if d == 4 then return etat.x, etat.y + 1, etat.z end
+  if d == 5 then return etat.x, etat.y - 1, etat.z end
+  return etat.x + DX[d], etat.y, etat.z + DZ[d]
+end
+
+-- Les 4 cotes de la case : les buches vues deviennent des graines.
+local function regarderCotes_(graines)
+  for d = 0, 3 do
+    local nom = inspecter(d)
+    if nom and estBuche(nom) then graines[#graines + 1] = { posVoisin(d) } end
+  end
+end
+
+-- Peut-elle encore s'eloigner ? (retour au couloir en dessous de l'arbre garanti)
+local function peutContinuer(a, urgence)
+  local f = carburant()
+  if f == math.huge then return true end
+  local retour = math.abs(etat.x - a.x) + math.abs(etat.z - (a.z + 1)) + etat.y
+    + distance(a.x, a.z + 1, PARKING_X, PARKING_Z) + 4
+  return f - retour >= (urgence and 10 or RESERVE)
+end
+
+-- Dans la zone d'un arbre (rayon RAYON_BRANCHES autour d'un de nos troncs) ? Les
+-- cimes de deux voisins se melent : une buche coupee par le suivi de l'un ne
+-- doit pas laisser l'autre bout de la branche hors de portee de l'autre.
+local function dansUneZone(x, z)
+  for _, t in ipairs(ARBRES) do
+    if math.abs(x - t.x) <= RAYON_BRANCHES and math.abs(z - t.z) <= RAYON_BRANCHES then return true end
+  end
+  return false
+end
+
+local function allerCase(x, y, z)
+  local ok = axe("y", y)
+  if ok then ok = axe("x", x) end
+  if ok then ok = axe("z", z) end
+  return ok
+end
+
+local function suivreBranches(a, graines, urgence)
+  local f0 = carburant()
+  local pile, fait, vus = {}, {}, {}
+  local function ajouter(x, y, z)
+    local k = x .. "," .. y .. "," .. z
+    if fait[k] or vus[k] then return end
+    if not dansUneZone(x, z) then return end
+    if TRONCS[x .. "," .. z] and not (x == a.x and z == a.z) then return end   -- jamais le tronc d'un voisin
+    vus[k] = true
+    pile[#pile + 1] = { x = x, y = y, z = z, k = k }
+    return true
+  end
+  for _, g in ipairs(graines) do ajouter(g[1], g[2], g[3]) end
+  local cases, incomplet = 0, false
+  while #pile > 0 do
+    local c = table.remove(pile)
+    if not fait[c.k] then
+      fait[c.k] = true
+      if f0 ~= math.huge and f0 - carburant() >= DEPENSE_BRANCHES then incomplet = true; break end
+      if not peutContinuer(a, urgence) then incomplet = true; break end
+      if allerCase(c.x, c.y, c.z) then
+        cases = cases + 1
+        -- les 6 faces : une buche vue est a suivre
+        for d = 0, 5 do
+          local nom = inspecter(d)
+          if nom and estBuche(nom) then ajouter(posVoisin(d)) end
+        end
+        -- les diagonales : une branche peut sauter d'une arete ou d'un coin.
+        -- On entre dans la case voisine vers l'exterieur, puis dans celle
+        -- au-dessus (les branches partent du tronc vers le haut et le dehors),
+        -- et on regarde les 6 faces de chacune ; idem au-dessus de la case.
+        local function sonder6()
+          for e = 0, 5 do
+            local n2 = inspecter(e)
+            if n2 and estBuche(n2) then ajouter(posVoisin(e)) end
+          end
+        end
+        local function entrer(d, doublement)
+          local nom = inspecter(d)
+          local nx, ny, nz = posVoisin(d)
+          local ici = (nom == nil or estFeuille(nom))
+            and dansUneZone(nx, nz)
+          if ici and not peutContinuer(a, urgence) then incomplet = true end
+          if ici and peutContinuer(a, urgence) then
+            local x0, y0, z0 = etat.x, etat.y, etat.z
+            if allerCase(nx, ny, nz) then
+              sonder6()
+              if doublement and peutContinuer(a, urgence) and allerCase(nx, ny + 1, nz) then sonder6() end
+            end
+            allerCase(x0, y0, z0)
+          end
+        end
+        -- « dehors » = loin du tronc le plus proche (les cimes de deux arbres voisins se melent)
+        local proche, dmin = a, math.huge
+        for _, t in ipairs(ARBRES) do
+          local dd = math.abs(etat.x - t.x) + math.abs(etat.z - t.z)
+          if dd < dmin then proche, dmin = t, dd end
+        end
+        local ox, oz = etat.x - proche.x, etat.z - proche.z
+        local sorties = {}
+        if ox == 0 and oz == 0 then sorties = { 0, 1, 2, 3 }
+        else
+          if ox > 0 then sorties[#sorties + 1] = 1 elseif ox < 0 then sorties[#sorties + 1] = 3 end
+          if oz > 0 then sorties[#sorties + 1] = 0 elseif oz < 0 then sorties[#sorties + 1] = 2 end
+        end
+        for _, d in ipairs(sorties) do entrer(d, true) end
+        entrer(4, false)
+      end
+    end
+  end
+  return cases, (#pile == 0 and not incomplet)
+end
+
 -- Coupe l'arbre devant elle, revient au couloir d'acces. Le tronc se coupe
 -- toujours ; les feuilles du sommet ne se balaient que si elle manque de
--- pousses (elles en donnent) ou si c'est un gros chene a branches : le
--- balayage coute l'essentiel du carburant d'une coupe (~70 cases par arbre).
-local function couper(a, peutBalayer)
+-- pousses (elles en donnent) : le balayage coute l'essentiel du carburant
+-- d'une coupe (~70 cases par arbre). Les branches d'un gros chene se suivent
+-- (suivreBranches), sans balayer.
+local function couper(a, peutBalayer, urgence, aussiRatisser)
   local vu, bloc = turtle.inspect()
   if not (vu and estBuche(bloc.name)) then return false end
   turtle.dig()
   local ok, err = pas("avant", DX[2], 0, DZ[2])
   if not ok then return false, err end
-  -- tronc
+  doux = true
+  local graines = {}
+  local function regarderCotes() regarderCotes_(graines) end
+  -- tronc : en montant, elle regarde les 4 cotes
   while true do
+    if etat.y >= 1 then regarderCotes() end
     local vuH, bH = turtle.inspectUp()
     if not (vuH and estBuche(bH.name)) then break end
     turtle.digUp()
@@ -599,11 +740,37 @@ local function couper(a, peutBalayer)
     if not ok then break end
   end
   local haut = etat.y
-  local balayer_ = compter(estLaPousse) < POUSSES_MIN or haut >= GROS_ARBRE
+  -- une case au-dessus du tronc : les branches y commencent souvent
+  do
+    local nom = inspecter(4)
+    if (nom == nil or estFeuille(nom)) and peutContinuer(a, urgence) then
+      if axe("y", haut + 1) then regarderCotes() end
+    end
+  end
+  -- monde d'avant le suivi des branches : l'ancien arbre de cet emplacement a pu
+  -- laisser des branches au-dessus du tronc ; on regarde plus haut, une fois
+  if aussiRatisser then
+    local y = etat.y
+    while y < H_RATISSAGE and peutContinuer(a, urgence) do
+      y = y + 1
+      if not axe("y", y) then break end
+      regarderCotes()
+    end
+  end
+  local fini = true
+  if #graines > 0 then
+    local avant = compter(estBuche)
+    local cases, f = suivreBranches(a, graines, urgence)
+    fini = f
+    journal(("Branches suivies en %s : %d case(s), %d buche(s) en plus%s"):format(a.cle, cases,
+      compter(estBuche) - avant, f and "" or " (pas fini : carburant ou limite)"))
+  end
+  -- retour dans la colonne du tronc, puis en bas
+  allerCase(a.x, etat.y, a.z)
+  local balayer_ = compter(estLaPousse) < POUSSES_MIN
   if balayer_ and not peutBalayer() then balayer_ = false end
   if balayer_ then
     -- cime : 2 couches de rayon 1 au-dessus, 2 de rayon 2 dessous
-    doux = true
     for _, c in ipairs({ { 1, 1 }, { 0, 1 }, { -1, 2 }, { -2, 2 } }) do
       local y = haut + c[1]
       if y >= 1 then
@@ -611,8 +778,8 @@ local function couper(a, peutBalayer)
         balayer(a.x, a.z, c[2])
       end
     end
-    doux = false
   end
+  doux = false
   ok, err = axe("y", 0)
   if ok then ok, err = axe("x", a.x) end
   if ok then ok, err = axe("z", a.z + 1) end
@@ -621,7 +788,39 @@ local function couper(a, peutBalayer)
   local b = lireBois()
   b.coupes = (b.coupes or 0) + 1
   ecrireBois(b)
-  return true, balayer_
+  return true, balayer_, fini
+end
+
+-- Une seule fois par emplacement (arbres coupes avant que les branches soient
+-- suivies) : elle monte dans la colonne libre du tronc, au-dessus de la pousse
+-- (jamais dessus), regarde les 4 cotes a chaque niveau et suit les branches
+-- laissees en l'air : elles partent de la colonne du tronc.
+local function ratisser(a, urgence)
+  local ok = axe("y", 1)
+  if ok then ok = axe("z", a.z) end
+  local graines = {}
+  local complet = ok
+  doux = true
+  if ok then
+    for y = 1, H_RATISSAGE do
+      if not axe("y", y) then break end
+      regarderCotes_(graines)
+      if not peutContinuer(a, urgence) then break end
+    end
+    if #graines > 0 then
+      local avant = compter(estBuche)
+      local cases, fini = suivreBranches(a, graines, urgence)
+      complet = fini
+      journal(("Branches laissees retrouvees en %s : %d case(s), %d buche(s)%s"):format(a.cle, cases,
+        compter(estBuche) - avant, fini and "" or " (pas fini : carburant ou limite)"))
+    end
+  end
+  allerCase(a.x, etat.y, a.z)
+  doux = false
+  if etat.y > 0 then axe("z", a.z + 1) end
+  axe("y", 0)
+  tourner(2)
+  return ok and complet
 end
 
 -- Ce qui se jette sur place : gravats des collines creusees en chemin.
@@ -789,7 +988,6 @@ end
 -- ---------------------------------------------------------------------
 -- Tournee
 -- ---------------------------------------------------------------------
-local function distance(x1, z1, x2, z2) return math.abs(x1 - x2) + math.abs(z1 - z2) + 3 end
 
 -- Le carburant permet-il ce travail (aller, cout, retour au parking) en
 -- gardant RESERVE ? Elle ne depense jamais la reserve : c'est ce qui la
@@ -837,7 +1035,11 @@ local function tournee(permis, buches, urgence)
   local b = lireBois()
   b.arbres = b.arbres or {}
   b.cout = b.cout or {}
-  local cout = { sobre = b.cout.sobre or 20, balai = b.cout.balai or 110, degage = b.cout.degage or 60 }
+  local cout = { sobre = b.cout.sobre or 20, balai = b.cout.balai or 110, degage = b.cout.degage or 60,
+    ratisse = b.cout.ratisse or 40 }
+  -- monde de la version precedente (des arbres ont ete coupes sans suivre leurs branches) : un ratissage
+  -- unique par emplacement ; monde neuf : inutile
+  if b.v == nil then b.v = next(b.arbres) and 1 or 2 end
   local coupes, vus, recolte, manque = 0, 0, 0, false
   local ordre = ordreArbres(b)
   b.cout = cout
@@ -856,16 +1058,18 @@ local function tournee(permis, buches, urgence)
     if aVoir and s.plante and (coupes >= COUPES_PAR_TOUR or (buches or 0) + recolte >= LIMITE_BUCHES) then aVoir = false end
     -- place a degager (jamais fait, ou plus de 2 echecs aujourd'hui)
     local aDeg = not urgence and not s.degage and not ((s.degEchecs or 0) >= 2 and (t - (s.degEssai or 0)) < 24 * 3600)
-    if aVoir or aDeg then
+    local aRat = not urgence and s.degage and ((b.v == 1 and not s.ratisse) or s.reste)
+    if aVoir or aDeg or aRat then
       local prix = 0
       if aDeg then prix = prix + cout.degage end
+      if aRat then prix = prix + cout.ratisse + 100 end   -- + de quoi suivre une branche
       if aVoir then prix = prix + (compter(estLaPousse) < POUSSES_MIN and cout.balai or cout.sobre) end
       if not peutPayer(a, urgence and prix or math.floor(prix * 1.3), urgence) then
         manque = true
-        aVoir, aDeg = false, false
+        aVoir, aDeg, aRat = false, false, false
       end
     end
-    if aVoir or aDeg then
+    if aVoir or aDeg or aRat then
       -- jamais de buche perdue : inventaire presque plein = elle vide d'abord
       if libres() < 4 then
         local n = deposer()
@@ -878,10 +1082,11 @@ local function tournee(permis, buches, urgence)
       local vu, bloc = turtle.inspect()
       s.devant = vu and bloc.name or "rien"
       if vu and estBuche(bloc.name) then
-        s.degage = true                  -- un arbre a pousse ici : la place est libre
+        local veutRat = b.v == 1 and not s.ratisse
+        s.degage, s.ratisse = true, true -- un arbre a pousse ici : la place est libre (ses branches se suivent a la coupe)
         if permis and coupes < COUPES_PAR_TOUR and (buches or 0) + recolte < LIMITE_BUCHES then
           local avant, f0, br0 = compter(estBuche), carburant(), brulees
-          local c, balaye = couper(a, function() return not urgence and peutPayer(a, cout.balai) end)
+          local c, balaye, fini = couper(a, function() return not urgence and peutPayer(a, cout.balai) end, urgence, veutRat)
           if not c then return false, balaye end
           coupes = coupes + 1
           local gain = compter(estBuche) - avant + (brulees - br0)
@@ -892,7 +1097,7 @@ local function tournee(permis, buches, urgence)
           b.buches = (b.buches or 0) + gain
           journal(("Arbre %s coupe : %d buche(s), %s carburant%s"):format(a.cle, gain,
             tostring(depense), balaye and ", feuilles balayees" or ""))
-          s = { degage = true }
+          s = { degage = true, ratisse = true, reste = (fini == false) or nil }   -- reste : a finir depuis le haut du site
           local p, pe = planter(a, s)
           if not p then journal("Pas replante : " .. tostring(pe)) end
         end
@@ -908,6 +1113,13 @@ local function tournee(permis, buches, urgence)
             s.degEchecs, s.degEssai = (s.degEchecs or 0) + 1, t
             journal("Degagement impossible en " .. a.cle .. " : " .. tostring(de))
           end
+          vu, bloc = turtle.inspect()
+          if b.v == 2 then s.ratisse = true end
+        end
+        if aRat then
+          local f0 = carburant()
+          if ratisser(a, urgence) then s.ratisse, s.reste = true, nil end
+          mesurer(cout, "ratisse", f0 ~= math.huge and (f0 - carburant()) or nil)
           vu, bloc = turtle.inspect()
         end
         if vu and estPousse(bloc.name) then
