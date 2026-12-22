@@ -4551,6 +4551,9 @@ function K.bilanKit()
   if compterInventaire(contient("wireless_modem")) < 1 and not nomEquipe(contient("modem")) then
     avert[#avert + 1] = "wireless modem (sinon j'en fais un)"
   end
+  if compterInventaire(contient("ender_chest")) < 2 then
+    avert[#avert + 1] = "coffres Ender Storage (2, mineuse nomade)"
+  end
   if compterInventaire(contient("chunk")) < 1 and not nomEquipe(contient("chunk")) then
     avert[#avert + 1] = "chunk controller (Chunky)"
   end

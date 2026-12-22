@@ -424,3 +424,13 @@ Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A
 ## Constellation GPS (`pionniere gps`)
 
 Voir « Constellation GPS » dans `docs/installation.md` : 4 ordinateurs hôtes avec modems Ender, fabriqués et posés par la pionnière à un passage à la base (un hôte par passage), dans le repère de la base. Code : section « Constellation GPS » de `pionniere.lua` (`K.gps`, `K.poserHoteGps`, positions dans `K.GPS_HOTES`), `radio.localiser()` dans `radio.lua` pour se localiser, programme de l'hôte écrit par le `startup.lua` de la disquette (fichier `gps_hote`). État dans le fichier `base_gps`. Tests : `lua5.4 tests/test_gps.lua`.
+
+## Mineuse nomade (`pionniere nomade`)
+
+Voir « Mineuse nomade » dans docs/installation.md. En bref : avec un coffre
+Ender (mod Ender Storage) sur elle, la pionnière ne rentre plus : elle pose
+le coffre, y vide son stock, y prend du charbon (brulé jusqu'a 2000), le
+reprend, et continue. Etat : `etat.nomade`, `etat.echange` (pose, echange,
+attente, reprise : reprenable apres un redemarrage), `etat.hub` / `hx` / `hz`
+(hub courant, grille en spirale), `etat.transit`. Le central affiche
+`nomade h<n> <reseau> coffre:<etape>`. Tests : `lua tests/test_nomade.lua`.

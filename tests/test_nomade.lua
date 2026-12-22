@@ -59,7 +59,7 @@ local function base()
   for i = 1, 3 do S.carbu.inv[i] = { name = "minecraft:coal", count = 64 } end
   for _, it in ipairs(KIT) do S.ajouter(it[1], it[2]) end
   S.ajouter("minecraft:diamond", 3)
-  for _, n in ipairs({ "central.lua", "maj.lua", "fermiere.lua", "bucheronne.lua" }) do
+  for _, n in ipairs({ "central.lua", "maj.lua", "radio.lua", "fermiere.lua", "bucheronne.lua" }) do
     os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
   end
   S.reglages = { RAYON_SABLE = 6 }
