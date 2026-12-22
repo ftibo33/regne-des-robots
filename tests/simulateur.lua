@@ -653,7 +653,7 @@ function M.lancer(S, fichier, ...)
       broadcast = function(m, p)
         if not S.rednetOuvert then error("No open sides") end
         S.radio = S.radio or {}
-        S.radio[#S.radio + 1] = { msg = m, protocole = p }
+        S.radio[#S.radio + 1] = { msg = m, protocole = p, t = S.temps }
       end },
     sleep = function(t) S.avancerTemps(t or 0) end,
     print = function(...)
@@ -681,6 +681,10 @@ function M.lancer(S, fichier, ...)
     local n
     texte, n = texte:gsub("\nlocal " .. nom .. " = [^\n]-(%s*%-%-)", "\nlocal " .. nom .. " = " .. tostring(v) .. "%1", 1)
     assert(n == 1, "reglage introuvable : " .. nom)
+  end
+  env.dofile = function(nom)   -- comme CC:Tweaked : chemin dans le disque de la tortue
+    local fn = assert(loadfile(S.dossier .. "/" .. nom:gsub("^/", ""), "t", env))
+    return fn()
   end
   local f = assert(load(texte, "@" .. fichier, "t", env))
   return pcall(f, ...)

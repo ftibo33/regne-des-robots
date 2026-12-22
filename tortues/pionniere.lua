@@ -2743,6 +2743,40 @@ local function fabriquerMineuse()
   return true
 end
 
+-- Modem sans fil pour la tortue neuve, pour que le central la suive. Au
+-- mieux : un modem deja au depot (celui qu'un modem Ender a remplace) est
+-- repris, sinon elle en fabrique un (8 stone + 1 perle, sans rien attendre
+-- ni miner). Sans modem, sans perle ou sans stone, la tortue naitra quand
+-- meme (elle fonctionne sans). Renvoie true si elle porte un modem de plus
+-- qu'avant (le sien, equipe ou en reserve, n'est jamais donne).
+function K.modemPourTortue()
+  local avant = compterInventaire(estNom(K.MODEM))
+  local ok, raison = pcall(function()
+    orienter(2)
+    if (compterDans("front", estNom(K.MODEM)) or 0) > 0 then
+      prendreDuDepot(K.MODEM, 1)
+      return
+    end
+    local perle = K.chercherPerle()
+    local function stock(nom)
+      return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+    end
+    if stock(perle) == 0 then error("pas de perle de l'Ender", 0) end
+    if stock(K.PIERRE) < 8 then error("pas assez de stone (" .. stock(K.PIERRE) .. " / 8)", 0) end
+    if not (avoir(perle, 1) and avoir(K.PIERRE, 8)) then
+      error("perle ou stone introuvables au depot", 0)
+    end
+    local grille = {}
+    for c, n in pairs(K.GRILLE_MODEM) do grille[c] = (n == K.PERLE) and perle or n end
+    local fait, err = fabriquer(grille, 1, "modem sans fil")
+    if not fait then error(tostring(err), 0) end
+  end)
+  if compterInventaire(estNom(K.MODEM)) > avant then return true end
+  journal("Pas de modem pour la tortue neuve (elle marchera sans, mais le central ne la verra pas) : "
+    .. tostring(ok and "rien fabrique" or raison))
+  return false
+end
+
 -- Fabrique une tortue et la pose dans le berceau. La tortue doit etre a
 -- la base, atelier et central en place. Renvoie true et l'id de la
 -- tortue, ou false, la raison et attendre.
@@ -2775,6 +2809,7 @@ local function fabriquerTortue(role)
     return false, ("pas assez de charbon pour la tortue neuve (%d sur %d) : mets du charbon dans le coffre du haut"):format(charbon, K.CHARBON_TORTUE), false
   end
   K.prendreDotation(role)
+  local avecModem = K.modemPourTortue()
 
   -- par le couloir des fours, au-dessus du lecteur, puis du berceau
   sortieAtelier()
@@ -2820,6 +2855,10 @@ local function fabriquerTortue(role)
     for s = 1, 16 do
       local d = turtle.getItemDetail(s)
       if d and K.estDotation(role, d.name) then turtle.select(s); turtle.dropDown() end
+    end
+    if avecModem then
+      local m = trouverItem(K.MODEM)
+      if m then turtle.select(m); turtle.dropDown(1) end
     end
     turtle.select(1)
     pcall(peripheral.call, "bottom", "turnOn")

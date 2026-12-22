@@ -39,6 +39,7 @@
 --      bucheronne          lance (ou reprend) la ferme ; startup.lua le
 --                          fait a chaque demarrage
 --      bucheronne etat     ce qu'elle sait de ses arbres
+--      bucheronne journal [n]   les n dernieres lignes du journal (fichier « journal »)
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -137,8 +138,10 @@ local function signaler(message, force)
 end
 
 local function journal(msg)
-  print(("[%d,%d,%d] %s"):format(etat and etat.x or 0, etat and etat.y or 0,
-    etat and etat.z or 0, msg))
+  local pos = ("[%d,%d,%d]"):format(etat and etat.x or 0, etat and etat.y or 0,
+    etat and etat.z or 0)
+  print(pos .. " " .. msg)
+  if radio and radio.journal then pcall(radio.journal, pos, msg) end   -- fichier « journal »
   signaler(msg)
 end
 
@@ -748,7 +751,10 @@ local function boucle()
     sauver()
     signaler(("%d buche(s) au depot, %d pousse(s) sur moi, prochaine tournee dans %d min")
       :format(buches or -1, compter(estLaPousse), math.floor(ATTENTE / 60)), true)
-    sleep(ATTENTE)
+    -- signe de vie toutes les minutes pendant l'attente (central : muette apres 15 min)
+    local info = { role = "bucheronne", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
+      mode = etat.mode, message = "en attente de la prochaine tournee" }
+    if radio and radio.dormir then radio.dormir(ATTENTE, info) else sleep(ATTENTE) end
   end
 end
 
@@ -756,6 +762,12 @@ end
 -- Demarrage
 -- ---------------------------------------------------------------------
 local args = { ... }
+
+if args[1] == "journal" then
+  if radio and radio.afficherJournal then radio.afficherJournal(tonumber(args[2]))
+  else print("Journal indisponible (radio.lua absent : tape 'maj').") end
+  return
+end
 
 if args[1] == "etat" then
   local b = lireBois()

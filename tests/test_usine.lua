@@ -112,6 +112,25 @@ do
   S1 = S
 end
 
+print("1c. modem sans fil donne a la tortue neuve (perle + stone au depot), ou naissance sans modem")
+do
+  local S = base({ depot = { { "minecraft:iron_ingot", 7 }, { "minecraft:diamond", 3 },
+    { "minecraft:ender_pearl", 1 }, { "minecraft:stone", 16 } } })
+  local ok, err = sim.lancer(S, PROG, "tortue")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifierTortue(S, "")
+  local t = S.bloc(0, 0, -4)
+  verifier(t and compte(t.inv, "computercraft:wireless_modem_normal") == 1, "1 modem sans fil donne a la tortue")
+  verifier(compte(S.depot.inv, "minecraft:ender_pearl") == 0, "la perle a servi")
+  local S2 = base()
+  local ok2, err2 = sim.lancer(S2, PROG, "tortue")
+  verifier(ok2, "sans perle : termine sans erreur " .. tostring(err2))
+  verifierTortue(S2, "sans perle : ")
+  local t2 = S2.bloc(0, 0, -4)
+  verifier(t2 and compte(t2.inv, "computercraft:wireless_modem_normal") == 0, "sans perle : naissance sans modem")
+  verifier(table.concat(S2.sortie, "\n"):find("Pas de modem pour la tortue neuve", 1, true) ~= nil, "sans perle : le dit")
+end
+
 print("1b. pionniere tortue bucheronne : les pousses de chene du depot lui sont donnees")
 do
   local S = base()
