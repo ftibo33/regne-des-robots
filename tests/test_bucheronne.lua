@@ -242,6 +242,23 @@ do
   verifier(max - min <= 1, ("coupes reparties (de %d a %d par arbre)"):format(min, max))
 end
 
+print("10. berceau emmure de terre, de tronc et de feuilles : elle se degage sans rien abimer")
+do
+  local S = base()
+  S.poser(1, 0, -4, { name = "minecraft:dirt" })
+  S.poser(2, 0, -4, { name = BUCHE })
+  S.poser(1, 1, -4, { name = FEUILLE, rien = true })
+  S.poser(-1, 0, -4, { name = "minecraft:dirt" })
+  S.poser(0, 0, -5, { name = "minecraft:dirt" })      -- ferme des perles : interdit
+  S.fin = 12 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(table.concat(S.sortie, "\n"):find("bloc interdit en 1,0,-4", 1, true) == nil, "pas de « bloc interdit » en 1,0,-4")
+  verifier(compte(S.depot.inv, nom(BUCHE)) >= 20, "buches au depot : " .. compte(S.depot.inv, nom(BUCHE)))
+  verifier(S.bloc(0, 0, -5) and S.bloc(0, 0, -5).name == "minecraft:dirt", "la ferme des perles reste intouchee")
+  intacte(S, "")
+end
+
 print("6. redemarrages au hasard")
 math.randomseed(7)
 local total = 0

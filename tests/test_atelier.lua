@@ -453,7 +453,7 @@ do
   verifier(S.t.fuel <= 50, "carburant jamais augmente par des buches (" .. S.t.fuel .. ")")
   local msg
   for _, l in ipairs(S.sortie) do if tostring(l):find("gardees pour fabriquer") then msg = l end end
-  verifier(msg ~= nil and msg:find("6 buche") ~= nil, "message : " .. tostring(msg))
+  verifier(msg ~= nil and msg:find("6 gardees") ~= nil, "message : " .. tostring(msg))
 end
 
 print("18. buches de deux sortes : la reserve (3 par tortue) est prise sur la sorte la plus abondante")
@@ -470,6 +470,37 @@ do
   sim.lancer(S, PROG, "atelier", "veille")
   verifier(tout(S, "minecraft:oak_log") >= 6, ("au moins 6 chenes gardes (%d)"):format(tout(S, "minecraft:oak_log")))
   verifier(S.t.fuel >= 50, "les chenes en trop ont servi a amorcer (carburant " .. S.t.fuel .. ")")
+end
+
+print("19. panne seche, 2 buches sur elle + 3 de reserve : pas de boucle d'amorcage, message vrai, journal sur disque")
+do
+  local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
+    monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "atelier construit " .. tostring(err))
+  S.carbu.inv = {}
+  S.t.fuel = 50
+  S.depot.inv = { [1] = { name = "minecraft:oak_log", count = 3 } }
+  S.tampon.inv = { [1] = { name = "minecraft:oak_log", count = 2 } }
+  S.surTemps = function() if S.temps > 1200 then error("FIN_TEST", 0) end end
+  local ok2, err2 = sim.lancer(S, PROG, "atelier", "veille")
+  verifier(not ok2 and err2 == "FIN_TEST", "elle attend : " .. tostring(err2))
+  local amorces, trop = 0, 0
+  for _, l in ipairs(S.sortie) do
+    if tostring(l):find("Amorcage") then amorces = amorces + 1 end
+    if tostring(l):find("trop peu de buches") then trop = trop + 1 end
+  end
+  verifier(amorces == 0, "aucun faux amorcage (" .. amorces .. ")")
+  verifier(trop > 0, "message d'attente vrai (" .. trop .. ")")
+  local f = io.open(S.dossier .. "/journal", "r")
+  local texte = f and f:read("a") or ""
+  if f then f:close() end
+  verifier(texte:find("trop peu de buches", 1, true) ~= nil, "message dans le journal sur disque")
+  local lignes = 0
+  for _ in texte:gmatch("[^\n]+") do lignes = lignes + 1 end
+  verifier(lignes < 15, "message repete borne dans le journal (" .. lignes .. " lignes)")
+  verifier(texte:find("repete", 1, true) ~= nil, "repetitions comptees")
 end
 
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))

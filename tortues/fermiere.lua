@@ -52,7 +52,7 @@ local COBBLE_GARDE = 64     -- pour boucher un plafond creux
 -- Ce qu'elle garde en creusant (motifs du nom) : deposes au coffre de
 -- depot avec les perles. Le reste des gravats est jete dans la salle.
 local UTILES = { "raw_", "_ore", "diamond", "redstone", "lapis", "emerald",
-  "quartz", "amethyst", "ingot", "nugget" }
+  "quartz", "ingot", "nugget" }
 
 local FICHIER_ETAT = "etat_fermiere"
 local FICHIER_FERME = "ferme"
@@ -197,9 +197,22 @@ local function estHerbe(nom)
   end
   return false
 end
+-- Pres de la base : seulement ce qui est naturel (terre, herbe, sable,
+-- pierre, bois, feuilles), jamais ce que la pionniere y a pose.
+local NATUREL = { ["minecraft:dirt"] = true, ["minecraft:coarse_dirt"] = true,
+  ["minecraft:rooted_dirt"] = true, ["minecraft:podzol"] = true, ["minecraft:mycelium"] = true,
+  ["minecraft:mud"] = true, ["minecraft:dirt_path"] = true, ["minecraft:farmland"] = true,
+  ["minecraft:sand"] = true, ["minecraft:red_sand"] = true, ["minecraft:gravel"] = true,
+  ["minecraft:clay"] = true, ["minecraft:stone"] = true, ["minecraft:granite"] = true,
+  ["minecraft:diorite"] = true, ["minecraft:andesite"] = true, ["minecraft:tuff"] = true,
+  ["minecraft:snow_block"] = true, ["minecraft:moss_block"] = true }
+local function estNaturel(nom)
+  return NATUREL[nom] or estHerbe(nom) or nom:find("grass_block", 1, true) ~= nil
+    or nom:find("_log$") ~= nil or nom:find("_wood$") ~= nil or nom:find("leaves", 1, true) ~= nil
+end
 local function peutCreuser(x, y, z, nom)
   if nom:find("^computercraft:") or estLiane(nom) or nom == "minecraft:bedrock" then return false end
-  if presDeLaBase(x, y, z) then return estHerbe(nom) end
+  if presDeLaBase(x, y, z) then return estNaturel(nom) end
   return true
 end
 
