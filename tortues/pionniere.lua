@@ -1783,6 +1783,26 @@ if turtle then
   if fs.exists("/startup.lua") then shell.run("/startup.lua") end
   return
 end
+-- Ordinateur hote GPS : deja programme (nom gps-N), ou neuf et sans nom
+-- pendant que la pionniere a mis gps_hote (« x y z numero ») sur la disquette.
+local etiquette = os.getComputerLabel()
+if etiquette and etiquette:find("^gps%-") and fs.exists("/startup.lua") then
+  shell.run("/startup.lua")
+  return
+end
+local pos = lire(fs.combine(d, "gps_hote"))
+if pos and not etiquette then
+  local x, y, z, n = pos:match("(%-?%d+) (%-?%d+) (%-?%d+) (%d+)")
+  if x then
+    ecrire("/startup.lua", "while true do\n"
+      .. "  local m = peripheral.find(\"modem\", function(_, p) return p.isWireless() end)\n"
+      .. "  if m then shell.run(\"gps\", \"host\", \"" .. x .. "\", \"" .. y .. "\", \"" .. z .. "\") end\n"
+      .. "  sleep(10)\nend\n")
+    os.setComputerLabel("gps-" .. n)
+    shell.run("/startup.lua")
+    return
+  end
+end
 if not os.getComputerLabel() then os.setComputerLabel("central") end
 if not fs.exists("/role") then ecrire("/role", "central\n") end
 copier("central.lua")
@@ -2401,14 +2421,48 @@ K.GRILLE_MODEM_ENDER = { [1] = K.OR, [2] = K.OR, [3] = K.OR,
                              [5] = K.OR, [6] = K.OEIL, [7] = K.OR,
                              [9] = K.OR, [10] = K.OR, [11] = K.OR }
 
-function K.modemEnder()
-  local c = lireCentral()
-  if not (CENTRAL_ENDER and c.ordi and c.modem) or c.ender then return end
-  if not atelierActif() then return end
+-- Met un modem Ender sur la tortue : celui du depot, sinon il le fabrique
+-- (8 or + 1 oeil, l'oeil lui-meme fait d'une perle et d'une poudre de
+-- blaze). Renvoie true, ou false et la raison de ce qui manque.
+function K.avoirModemEnder()
   orienter(2)
   local function stock(nom)
     return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
   end
+  if stock(K.MODEM_ENDER) > 0 then
+    if not avoir(K.MODEM_ENDER, 1) then return false, "je n'arrive pas a prendre le modem Ender au depot" end
+    return true
+  end
+  local perle
+  if stock(K.OR) < K.OR_MODEM_ENDER then
+    return false, ("il me manque de l'or (%d / %d lingots)"):format(stock(K.OR), K.OR_MODEM_ENDER)
+  end
+  if stock(K.OEIL) == 0 then
+    perle = K.chercherPerle()
+    if stock(perle) == 0 then return false, "il me manque 1 perle de l'Ender pour l'oeil" end
+    if stock(K.POUDRE) == 0 then
+      local rs = stock(K.REDSTONE)
+      return false, ("il me manque 1 poudre de blaze pour l'oeil (redstone %d : il en faut plus de %d pour un premier bloc, cuit ensuite au four)")
+        :format(rs, K.RESERVE_REDSTONE + 9 - 1)
+    end
+  end
+  if perle then
+    if not (avoir(perle, 1) and avoir(K.POUDRE, 1)) then return false, "poudre ou perle introuvable au depot" end
+    local ok, err = fabriquer({ [1] = perle, [2] = K.POUDRE }, 1, "oeil de l'Ender")
+    if not ok then return false, tostring(err) end
+  end
+  if not (avoir(K.OR, K.OR_MODEM_ENDER) and avoir(K.OEIL, 1)) then
+    return false, "or ou oeil introuvable au depot"
+  end
+  local ok, err = fabriquer(K.GRILLE_MODEM_ENDER, 1, "modem Ender")
+  if not ok then return false, tostring(err) end
+  return true
+end
+
+function K.modemEnder()
+  local c = lireCentral()
+  if not (CENTRAL_ENDER and c.ordi and c.modem) or c.ender then return end
+  if not atelierActif() then return end
   local function manque(raison)
     if raison ~= etat.raisonEnder then
       etat.raisonEnder = raison
@@ -2416,37 +2470,8 @@ function K.modemEnder()
       journal("Modem Ender du central : " .. raison)
     end
   end
-  local aModem = stock(K.MODEM_ENDER) > 0
-  local perle
-  if not aModem then
-    if stock(K.OR) < K.OR_MODEM_ENDER then
-      return manque(("il me manque de l'or (%d / %d lingots)"):format(stock(K.OR), K.OR_MODEM_ENDER))
-    end
-    if stock(K.OEIL) == 0 then
-      perle = K.chercherPerle()
-      if stock(perle) == 0 then return manque("il me manque 1 perle de l'Ender pour l'oeil") end
-      if stock(K.POUDRE) == 0 then
-        local rs = stock(K.REDSTONE)
-        return manque(("il me manque 1 poudre de blaze pour l'oeil (redstone %d : il en faut plus de %d pour un premier bloc, cuit ensuite au four)")
-          :format(rs, K.RESERVE_REDSTONE + 9 - 1))
-      end
-    end
-  end
-  -- tout est la : fabrication (oeil d'abord, puis modem), puis remplacement
-  if not aModem then
-    if perle then
-      if not (avoir(perle, 1) and avoir(K.POUDRE, 1)) then return manque("poudre ou perle introuvable au depot") end
-      local ok, err = fabriquer({ [1] = perle, [2] = K.POUDRE }, 1, "oeil de l'Ender")
-      if not ok then return manque(tostring(err)) end
-    end
-    if not (avoir(K.OR, K.OR_MODEM_ENDER) and avoir(K.OEIL, 1)) then
-      return manque("or ou oeil introuvable au depot")
-    end
-    local ok, err = fabriquer(K.GRILLE_MODEM_ENDER, 1, "modem Ender")
-    if not ok then return manque(tostring(err)) end
-  elseif not avoir(K.MODEM_ENDER, 1) then
-    return manque("je n'arrive pas a prendre le modem Ender au depot")
-  end
+  local ok0, raison0 = K.avoirModemEnder()
+  if not ok0 then return manque(raison0) end
   etat.raisonEnder = nil
   sauver()
 
@@ -2912,6 +2937,300 @@ function K.usineBase()
   end
 end
 
+-- ---------------------------------------------------------------------
+-- Constellation GPS : 4 ordinateurs hotes en l'air au-dessus de la base,
+-- chacun avec un modem Ender (portee illimitee). Les tortues peuvent alors
+-- connaitre leur position (gps.locate), par exemple pour retrouver leur
+-- orientation ou leur place apres un arret.
+--
+-- Les coordonnees sont celles de la BASE (x droite, y haut, z devant, base
+-- en 0, 0, 0) : les memes que celles que les tortues comptent deja. Rien a
+-- saisir, et ca marche meme si Frank deplace la base. (Pas de coordonnees
+-- Minecraft reelles : CC:Tweaked n'a aucun moyen de les connaitre ; les
+-- distances, elles, sont exactes dans ce repere.) Si on veut un jour les
+-- vraies, on peut changer le repere des hotes a la main.
+--
+-- Chaque hote est programme dans le berceau, a cote du lecteur de
+-- disquette : la tortue ecrit « x y z numero » sur la disquette (fichier
+-- gps_hote) ; l'ordinateur neuf, sans nom, s'ecrit un startup.lua qui
+-- lance `gps host`, prend le nom gps-<numero> et tourne. La tortue le
+-- reprend (il garde son numero et ses fichiers), le pose a sa place, et
+-- pose le modem Ender a cote. Les positions donnees ci-dessous sont celles
+-- des MODEMS ; l'ordinateur est un bloc plus loin en x. Elles sont en
+-- l'air, bien au-dessus de tout ce qui bouge, et pas dans un meme plan.
+--
+-- Rien ne bloque : sans or, sans oeil, sans stone, elle attend le
+-- passage suivant, et tout le reste continue comme avant.
+-- ---------------------------------------------------------------------
+K.GPS = true                  -- false : pas de constellation GPS
+K.GPS_HOTES = { { -5, 4, -6 }, { 5, 4, -6 }, { 0, 4, 5 }, { 0, 10, -1 } }
+K.FICHIER_GPS = "base_gps"
+K.GPS_CARBURANT = 300         -- carburant minimal pour partir poser un hote
+
+local function lireGps()
+  local t
+  if fs.exists(K.FICHIER_GPS) then
+    local f = fs.open(K.FICHIER_GPS, "r")
+    t = textutils.unserialize(f.readAll())
+    f.close()
+  end
+  if type(t) ~= "table" then t = {} end
+  t.hotes = t.hotes or {}
+  t.ordi = t.ordi or {}
+  return t
+end
+
+local function ecrireGps(g)
+  local f = fs.open(K.FICHIER_GPS, "w")
+  f.write(textutils.serialize(g))
+  f.close()
+end
+
+function K.gpsFini() return lireGps().fini == true end
+
+-- Ecrit (ou, avec texte = nil, efface) un fichier sur la disquette du
+-- lecteur, en dessous de la tortue.
+function K.fichierDisquette(nom, texte)
+  local chemin
+  for _ = 1, 20 do
+    local ok, c = pcall(peripheral.call, "bottom", "getMountPath")
+    if ok and c then chemin = c; break end
+    sleep(0.1)
+  end
+  if not chemin then return false end
+  if texte == nil then
+    if fs.exists(chemin .. "/" .. nom) then fs.delete(chemin .. "/" .. nom) end
+    return true
+  end
+  local f = fs.open(chemin .. "/" .. nom, "w")
+  if not f then return false end
+  f.write(texte)
+  f.close()
+  return true
+end
+
+-- Un ordinateur sur la tortue : celui du depot, sinon fabrique (7 stone,
+-- 1 redstone, 1 vitre). Renvoie true, ou false, la raison et attendre.
+function K.avoirOrdinateur()
+  orienter(2)
+  local function stock(nom)
+    return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+  end
+  if compterInventaire(estNom(K.ORDI)) > 0 then return true end
+  if stock(K.ORDI) > 0 then
+    if avoir(K.ORDI, 1) then return true end
+    return false, "je n'arrive pas a prendre l'ordinateur au depot", false
+  end
+  if stock(K.REDSTONE) < 1 then return false, "il me manque 1 redstone pour l'ordinateur", false end
+  local vitres = stock(K.VITRE) == 0
+  if vitres and stock(K.VERRE) < 6 then
+    return false, ("pas assez de verre : %d / 6"):format(stock(K.VERRE)), etat.cuisson == true
+  end
+  local okP, raisonP, attendreP = assurerPierre(7, stock(K.PIERRE))
+  if not okP then return false, raisonP, attendreP end
+  local liste = { { K.PIERRE, 7 }, { K.REDSTONE, 1 } }
+  if vitres then liste[#liste + 1] = { K.VERRE, 6 } else liste[#liste + 1] = { K.VITRE, 1 } end
+  for _, l in ipairs(liste) do
+    if not avoir(l[1], l[2]) then
+      return false, ("je n'arrive pas a prendre %d %s au depot"):format(l[2], l[1]), false
+    end
+  end
+  local ok, err = true, nil
+  if vitres then ok, err = fabriquer(K.GRILLE_VITRE, 1, "vitres") end
+  if ok then ok, err = fabriquer(K.GRILLE_ORDI, 1, "ordinateur") end
+  if not ok then return false, tostring(err), false end
+  return true
+end
+
+-- Fabrique, programme et pose l'hote n. La tortue est a la base.
+-- Renvoie true, ou false, la raison et attendre.
+function K.poserHoteGps(n, g)
+  local m = K.GPS_HOTES[n]
+  local mx, my, mz = m[1], m[2], m[3]
+  -- 1. ce qu'il faut, avant de partir (rien ne bouge si ca manque)
+  local ok, raison, attendre = K.avoirModemEnder()
+  if not ok then return false, raison, false end
+  if g.porte ~= n and g.ordi[n] == nil then
+    ok, raison, attendre = K.avoirOrdinateur()
+    if not ok then return false, raison, attendre end
+  end
+  if not carburantIllimite() and turtle.getFuelLevel() < K.GPS_CARBURANT then
+    refaireLePleinBase(K.GPS_CARBURANT)
+    if turtle.getFuelLevel() < K.GPS_CARBURANT then
+      return false, ("carburant trop bas pour poser un hote GPS (%d / %d)")
+        :format(turtle.getFuelLevel(), K.GPS_CARBURANT), false
+    end
+  end
+
+  sortieAtelier()
+  ok, raison = allerAtelier(1)
+  if ok then ok, raison = allerAxe("z", K.Z_LECTEUR) end
+  if ok then ok, raison = allerAxe("x", 0) end
+  -- 2. programmation dans le berceau (sauf si l'ordinateur est deja pret)
+  if ok and g.porte ~= n and g.ordi[n] == nil then
+    local okD, present = pcall(peripheral.call, "bottom", "isDiskPresent")
+    if not (okD and present) then
+      ok, raison = false, "pas de disquette dans le lecteur du central"
+    else
+      ok, raison = ecrireDisquette()        -- startup de la disquette a jour
+      if ok then
+        ok = K.fichierDisquette("gps_hote", ("%d %d %d %d"):format(mx, my, mz, n))
+        if not ok then raison = "ecriture de gps_hote sur la disquette impossible" end
+      end
+    end
+    if ok then ok, raison = allerAxe("z", K.Z_BERCEAU) end
+    if ok then
+      local vu, bloc = turtle.inspectDown()
+      if vu and (bloc.name:find("turtle") or bloc.name:find("computer")) then
+        ok, raison = false, "berceau occupe (0, 0, -4)", false
+      else
+        ok, raison = poserDessous(K.ORDI)
+      end
+    end
+    if ok then
+      pcall(peripheral.call, "bottom", "turnOn")
+      local pret = false
+      for _ = 1, 40 do
+        local okL, nom = pcall(peripheral.call, "bottom", "getLabel")
+        if okL and nom == "gps-" .. n then pret = true; break end
+        sleep(0.5)
+      end
+      if not pret then
+        ok, raison = false, "l'ordinateur ne s'est pas programme (disquette ?)"
+      elseif not turtle.digDown() then
+        ok, raison = false, "impossible de reprendre l'ordinateur"
+      else
+        g.porte = n
+        ecrireGps(g)
+      end
+    end
+  end
+  -- 3. vers sa place : en l'air, ordinateur d'abord, modem ensuite
+  if ok then
+    ok, raison = allerAxe("y", my)
+    if ok then ok, raison = allerAxe("z", mz) end
+    if ok then ok, raison = allerAxe("x", mx) end
+  end
+  if ok then
+    orienter(1)
+    local vu, bloc = turtle.inspect()
+    if not (vu and bloc.name == K.ORDI) then
+      if vu and not estLiquide(bloc.name) and not turtle.dig() then
+        ok, raison = false, "impossible de degager la place de l'hote " .. n
+      else
+        local slot = trouverItem(K.ORDI)
+        if not slot then
+          ok, raison = false, "plus d'ordinateur sur moi pour l'hote " .. n
+        else
+          turtle.select(slot)
+          local pose, r = turtle.place()
+          turtle.select(1)
+          if not pose then ok, raison = false, "pose de l'hote refusee : " .. tostring(r) end
+        end
+      end
+    end
+    if ok then
+      pcall(peripheral.call, "front", "turnOn")
+      g.porte = nil
+      g.ordi[n] = true
+      ecrireGps(g)
+    end
+  end
+  if ok then ok, raison = allerAxe("x", mx - 1) end
+  if ok then
+    orienter(1)
+    local vu, bloc = turtle.inspect()
+    if not (vu and bloc.name == K.MODEM_ENDER) then
+      if vu and not estLiquide(bloc.name) and not turtle.dig() then
+        ok, raison = false, "impossible de degager la place du modem de l'hote " .. n
+      else
+        local slot = trouverItem(K.MODEM_ENDER)
+        if not slot then
+          ok, raison = false, "plus de modem Ender sur moi pour l'hote " .. n
+        else
+          turtle.select(slot)
+          local pose, r = turtle.place()
+          turtle.select(1)
+          if not pose then ok, raison = false, "pose du modem Ender refusee : " .. tostring(r) end
+        end
+      end
+    end
+  end
+  if ok then
+    g.hotes[n] = { mx, my, mz }
+    ecrireGps(g)
+    journal(("Hote GPS %d pose : modem en (%d, %d, %d)"):format(n, mx, my, mz))
+  end
+  local _, retourOk = finSortie(ok, raison)
+  if not retourOk then return false, "retour de la pose GPS impossible", false end
+  if not ok then return false, tostring(raison), false end
+  deposer()
+  return true
+end
+
+-- Un passage a la base : un hote a la fois, au plus tous les 4.
+function K.gps()
+  etat.gpsAttendre = nil
+  if not K.GPS or not etat.base and etat.type ~= "gps" then return end
+  local c = lireCentral()
+  if not (c.ordi and c.lecteur and c.disquette and c.modem) then return end
+  if CENTRAL_ENDER and not c.ender then return end   -- l'or va d'abord au central
+  if not atelierActif() then return end
+  local g = lireGps()
+  if g.fini then return end
+  if lireUsine().enPose then return end               -- le berceau sert a la tortue
+  for n = 1, #K.GPS_HOTES do
+    if not g.hotes[n] then
+      local ok, raison, attendre = K.poserHoteGps(n, g)
+      if not ok then
+        etat.gpsAttendre = attendre
+        if raison ~= etat.raisonGps then
+          etat.raisonGps = raison
+          sauver()
+          journal(("GPS (hote %d) : %s"):format(n, tostring(raison)))
+        end
+        return
+      end
+    end
+  end
+  etat.raisonGps = nil
+  g.fini = true
+  ecrireGps(g)
+  -- la disquette n'a plus besoin du fichier : un ordinateur neuf posé
+  -- plus tard ne se prendrait pas pour un hote
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok then ok, err = allerAxe("z", K.Z_LECTEUR) end
+  if ok then ok, err = allerAxe("x", 0) end
+  if ok then K.fichierDisquette("gps_hote", nil) end
+  finSortie(ok, err)
+  journal("Constellation GPS en place : 4 hotes")
+  K.gpsVerifier()
+end
+
+-- A la base (0, 0, 0) : la tortue doit se lire en (0, 0, 0). Au plus
+-- quelques essais, jamais bloquant ; sans modem sur elle, rien a faire.
+function K.gpsVerifier()
+  local g = lireGps()
+  if g.verifie or (g.essais or 0) >= 5 then return end
+  if etat.x ~= 0 or etat.y ~= 0 or etat.z ~= 0 then return end
+  if not (radio.localiser and radio.actif()) then return end
+  g.essais = (g.essais or 0) + 1
+  local x, y, z = radio.localiser(3)
+  if not x then
+    ecrireGps(g)
+    journal("GPS : pas de reponse des hotes (essai " .. g.essais .. ")")
+    return
+  end
+  if x == 0 and y == 0 and z == 0 then
+    g.verifie = true
+    journal("GPS verifie : la base se lit en (0, 0, 0)")
+  else
+    journal(("GPS : lu (%d, %d, %d) au lieu de (0, 0, 0) (essai %d)"):format(x, y, z, g.essais))
+  end
+  ecrireGps(g)
+end
+
 -- Passage a la base : depot, sable si le stock est bas, puis atelier
 -- s'il existe.
 local function passageBase()
@@ -2941,6 +3260,8 @@ local function passageBase()
   end
   K.usineBase()
   K.modemEnder()
+  K.gps()
+  K.gpsVerifier()
   -- sans modem equipe (central deja equipe du sien) : en prend un au depot
   if radioPermise and not radio.actif() then
     orienter(2)
@@ -3546,6 +3867,33 @@ local function bouclerCentral()
   fs.delete(FICHIER_ETAT)
 end
 
+-- pionniere gps : fabrique et pose les 4 hotes GPS (un par passage), en
+-- attendant la cuisson de la stone et du verre si besoin.
+local function bouclerGps()
+  if etat.mode == "sable" then finSable(true) end
+  if etat.mode == "atelier" then
+    local ok, err = rentrerAtelier()
+    if not ok then print("Bloquee dans l'atelier : " .. err) return end
+    etat.mode = "base"
+    sauver()
+  end
+  for _ = 1, 240 do
+    passageBase()
+    if K.gpsFini() then
+      print("Constellation GPS en place : 4 hotes au-dessus de la base.")
+      break
+    end
+    if not etat.gpsAttendre then
+      print("Arret : " .. tostring(etat.raisonGps or "voir le journal"))
+      break
+    end
+    journal(("Prochain passage dans %d s"):format(ATTENTE_ATELIER))
+    sleep(ATTENTE_ATELIER)
+  end
+  orienter(0)
+  fs.delete(FICHIER_ETAT)
+end
+
 -- pionniere tortue [role] : fabrique une Mining Turtle et la pose dans le
 -- berceau, en attendant la cuisson de la stone et du verre si besoin.
 local function bouclerTortue()
@@ -3777,6 +4125,11 @@ if args[1] == "reprendre" then
     bouclerCentral()
     return
   end
+  if etat.type == "gps" then
+    journal("Reprise de la pose des hotes GPS")
+    bouclerGps()
+    return
+  end
   if etat.type == "tortue" then
     journal("Reprise de l'usine a tortues")
     bouclerTortue()
@@ -3869,6 +4222,31 @@ if args[1] == "base" then
   installerStartup()
   installerPoubelle()
   K.bouclerBase()
+  return
+end
+
+if args[1] == "gps" then
+  if charger() then
+    print("Un chantier est deja en cours : les hotes GPS seront")
+    print("poses a un retour a la base. Sinon 'pionniere annuler'.")
+    return
+  end
+  if K.gpsFini() then
+    print("Les hotes GPS sont deja poses (fichier " .. K.FICHIER_GPS .. ").")
+    print("Pour recommencer : delete " .. K.FICHIER_GPS)
+    return
+  end
+  etat = { x = 0, y = 0, z = 0, dir = 0, type = "gps", mode = "base" }
+  calibrer()
+  orienter(1)
+  if not inventaire("front") then
+    print("Pose un coffre a DROITE de la tortue (le coffre a cuire).")
+    return
+  end
+  sauver()
+  installerStartup()
+  installerPoubelle()
+  bouclerGps()
   return
 end
 

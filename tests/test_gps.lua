@@ -1,0 +1,138 @@
+-- Tests de la constellation GPS (4 hotes en l'air au-dessus de la base).
+-- Lancer depuis la racine du depot : lua tests/test_gps.lua
+package.path = "tests/?.lua;" .. package.path
+local sim = require("simulateur")
+local PROG = "tortues/pionniere.lua"
+local echecs = 0
+
+local function verifier(cond, msg)
+  if cond then print("  ok   " .. msg) else print("  ECHEC " .. msg); echecs = echecs + 1 end
+end
+
+local function compte(inv, nom)
+  local n = 0
+  for _, it in pairs(inv) do if it.name == nom then n = n + it.count end end
+  return n
+end
+
+local function lireFichier(chemin)
+  local f = io.open(chemin, "r")
+  if not f then return nil end
+  local t = f:read("a")
+  f:close()
+  return t
+end
+
+local function prairie(x, y, z)
+  if y >= 0 then return nil end
+  if y == -1 then return { name = "minecraft:grass_block" } end
+  if y >= -4 then return { name = "minecraft:dirt" } end
+  if y <= -41 then return { name = "minecraft:bedrock" } end
+  return { name = "minecraft:stone" }
+end
+
+local KIT = {
+  { "trashcans:item_trash_can", 1 }, { "minecraft:bucket", 1 },
+  { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 128 },
+  { "minecraft:sand", 64 }, { "minecraft:oak_log", 32 },
+  { "minecraft:redstone", 12 }, { "computercraft:disk", 1 },
+  { "minecraft:ender_pearl", 3 },
+}
+
+-- Base avec le central (et son modem Ender si `or` est donne), pret pour `pionniere gps`
+local function base(opts)
+  local S = sim.nouveau({ fuel = 3000, monde = prairie })
+  S.depot = S.coffre(0, 0, -1)
+  S.carbu = S.coffre(0, 1, 0)
+  S.tampon = S.coffre(1, 0, 0)
+  S.carbu.inv[1] = { name = "minecraft:coal", count = 64 }
+  for _, it in ipairs(KIT) do S.ajouter(it[1], it[2]) end
+  os.execute(("cp tortues/central.lua %s/central.lua"):format(S.dossier))
+  os.execute(("cp tortues/maj.lua %s/maj.lua"):format(S.dossier))
+  S.reglages = { RAYON_SABLE = 6 }
+  if opts.or_ then
+    S.depot.inv[20] = { name = "minecraft:gold_ingot", count = opts.or_ }
+    S.depot.inv[21] = { name = "minecraft:ender_eye", count = opts.yeux or 0 }
+  end
+  return S
+end
+
+print("1. central + modem Ender, puis les 4 hotes GPS (40 or + 5 yeux)")
+do
+  local S = base({ or_ = 40, yeux = 5 })
+  local ok, err = sim.lancer(S, PROG, "central")
+  verifier(ok, "central termine sans erreur " .. tostring(err))
+  verifier(S.bloc(-1, 0, -2) and S.bloc(-1, 0, -2).name == "computercraft:wireless_modem_advanced",
+    "modem Ender du central pose")
+  local ok2, err2 = sim.lancer(S, PROG, "gps")
+  verifier(ok2, "gps termine sans erreur " .. tostring(err2))
+  local g = lireFichier(S.dossier .. "/base_gps")
+  verifier(g and g:find("%[\"fini\"%] = true") ~= nil, "base_gps : fini")
+  local hotes = { { -5, 4, -6 }, { 5, 4, -6 }, { 0, 4, 5 }, { 0, 10, -1 } }
+  for n, m in ipairs(hotes) do
+    local o, mo = S.bloc(m[1] + 1, m[2], m[3]), S.bloc(m[1], m[2], m[3])
+    verifier(o and o.name == "computercraft:computer_normal" and o.allume,
+      ("hote %d : ordinateur allume en (%d,%d,%d)"):format(n, m[1] + 1, m[2], m[3]))
+    verifier(mo and mo.name == "computercraft:wireless_modem_advanced",
+      ("hote %d : modem Ender en (%d,%d,%d)"):format(n, m[1], m[2], m[3]))
+    verifier(S.hotes and S.hotes[n] == ("%d %d %d %d"):format(m[1], m[2], m[3], n),
+      ("hote %d : programme avec ses coordonnees (%s)"):format(n, tostring(S.hotes and S.hotes[n])))
+  end
+  verifier(not S.bloc(0, 0, -4), "berceau libre")
+  verifier(lireFichier(S.dossier .. "/disk/gps_hote") == nil, "gps_hote efface de la disquette")
+  local startup = lireFichier(S.dossier .. "/disk/startup.lua") or ""
+  verifier(startup:find("gps_hote", 1, true) and startup:find("gps%-"), "startup de la disquette gere les hotes")
+  verifier(S.bloc(0, 0, -2) and S.bloc(0, 0, -2).name == "computercraft:computer_normal", "central intact")
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "de retour a la base")
+  verifier(not S.casse, "aucun coffre, four ou poubelle casse")
+  verifier(compte(S.depot.inv, "minecraft:gold_ingot") == 0, "40 lingots d'or consommes")
+  local ok3 = sim.lancer(S, PROG, "gps")
+  verifier(ok3 and S.sortie[#S.sortie - 1]:find("deja poses") ~= nil, "relance : deja pose (" .. tostring(S.sortie[#S.sortie]) .. ")")
+end
+
+print("2. pas assez d'or : ne bloque rien, attend le passage suivant")
+do
+  local S = base({ or_ = 8 + 8, yeux = 5 })   -- central + 1 hote seulement
+  sim.lancer(S, PROG, "central")
+  sim.lancer(S, PROG, "gps")
+  local g = lireFichier(S.dossier .. "/base_gps") or ""
+  verifier(not g:find("%[\"fini\"%] = true"), "pas fini")
+  verifier(S.bloc(-4, 4, -6) and S.bloc(-4, 4, -6).name == "computercraft:computer_normal", "hote 1 pose")
+  verifier(S.bloc(4, 4, -6) == nil, "hote 2 pas pose")
+  local tout = table.concat(S.sortie, " | ")
+  verifier(tout:find("il me manque de l'or") ~= nil, "dit qu'il manque de l'or")
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "de retour a la base")
+  -- l'or arrive : le reste se pose
+  S.depot.inv[22] = { name = "minecraft:gold_ingot", count = 24 }
+  local ok = sim.lancer(S, PROG, "gps")
+  verifier(ok, "relance sans erreur")
+  verifier((lireFichier(S.dossier .. "/base_gps") or ""):find("%[\"fini\"%] = true") ~= nil, "constellation finie")
+  verifier(S.bloc(0, 10, -1) ~= nil, "hote 4 pose")
+  verifier(S.hotes and S.hotes[1] and not S.hotes[1]:find("^0 "), "hote 1 reste programme pour (-5,4,-6)")
+end
+
+print("3. sans modem Ender au central (or manquant) : le GPS attend le central")
+do
+  local S = base({})
+  sim.lancer(S, PROG, "central")
+  sim.lancer(S, PROG, "gps")
+  verifier(S.bloc(-4, 4, -6) == nil, "aucun hote pose")
+  verifier(not lireFichier(S.dossier .. "/base_gps"), "pas d'etat GPS")
+end
+
+print("4. radio.localiser (gps.locate simule)")
+do
+  _G.turtle = { getEquippedLeft = function() return nil end, getEquippedRight = function() return nil end,
+    getItemDetail = function() return nil end }
+  _G.peripheral = { find = function() return { isWireless = function() return true end } end }
+  _G.gps = { locate = function() return 0.0, 0.0000001, -0.000001 end }
+  local R = dofile("tortues/radio.lua")
+  local x, y, z = R.localiser(1)
+  verifier(x == 0 and y == 0 and z == 0, "position arrondie (0, 0, 0)")
+  _G.gps = { locate = function() return nil end }
+  verifier(R.localiser(1) == nil, "sans reponse : nil")
+  _G.turtle, _G.peripheral, _G.gps = nil, nil, nil
+end
+
+print(echecs == 0 and "TOUT PASSE" or (echecs .. " ECHEC(S)"))
+os.exit(echecs == 0 and 0 or 1)

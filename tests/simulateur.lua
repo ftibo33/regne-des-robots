@@ -522,7 +522,22 @@ function M.nouveau(opts)
     local b = blocCote(cote)
     if b and b.name == "computercraft:computer_normal" then
       return { types = { "computer" },
-        turnOn = function() b.allume = true end,
+        -- disquette de la base : un ordinateur neuf sans nom, a cote d'un
+        -- lecteur dont la disquette porte gps_hote, devient un hote GPS
+        turnOn = function()
+          b.allume = true
+          if not b.label then
+            local f = io.open(S.dossier .. "/disk/gps_hote", "r")
+            if f then
+              local t = f:read("a"); f:close()
+              local n = t:match("%d+ %-?%d+ %-?%d+ (%d+)")
+              b.label = "gps-" .. n
+              S.hotes = S.hotes or {}
+              S.hotes[tonumber(n)] = t
+            end
+          end
+        end,
+        getLabel = function() return b.label end,
         isOn = function() return b.allume == true end,
         getID = function() return 7 end }
     end
