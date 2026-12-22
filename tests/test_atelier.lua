@@ -429,9 +429,47 @@ do
   verifier(charbon >= 20, ("du charbon de bois produit (%d)"):format(charbon))
   verifier(compte(S.carbu.inv, "minecraft:charcoal") > 0, "le charbon de bois arrive au coffre du haut")
   verifier(S.t.fuel >= 100, ("carburant remonte (%d)"):format(S.t.fuel))
-  -- economie : les buches cuisent en charbon de bois (27 sur 40 ; le reste a servi de
-  -- combustible aux fours et au plein), elles ne sont pas brulees dans la tortue
-  verifier(charbon >= 25, ("au moins 25 charbons de bois sur 40 buches (%d)"):format(charbon))
+  -- economie : les buches cuisent en charbon de bois (le reste a servi de combustible)
+  verifier(charbon >= 20, ("au moins 20 charbons de bois sur 34 buches utilisables (%d)"):format(charbon))
+  -- reserve : 3 buches d'une meme sorte par tortue de base a fabriquer (2) = 6, jamais brulees
+  verifier(tout(S, "minecraft:oak_log") >= 6, ("les 6 buches reservees aux tortues sont intactes (%d)"):format(tout(S, "minecraft:oak_log")))
+end
+
+print("17. panne seche, il ne reste que la reserve de buches : rien n'est brule, message clair")
+do
+  local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
+    monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "atelier construit " .. tostring(err))
+  S.carbu.inv = {}
+  S.t.fuel = 50
+  S.depot.inv = { [1] = { name = "minecraft:oak_log", count = 6 } }
+  S.surTemps = function() if S.temps > 600 then error("FIN_TEST", 0) end end
+  local ok2, err2 = sim.lancer(S, PROG, "atelier", "veille")
+  verifier(not ok2 and err2 == "FIN_TEST", "elle attend : " .. tostring(err2))
+  verifier(compte(S.depot.inv, "minecraft:oak_log") == 6 and tout(S, "minecraft:charcoal") == 0,
+    "les 6 buches sont intactes, rien n'est cuit")
+  verifier(S.t.fuel <= 50, "carburant jamais augmente par des buches (" .. S.t.fuel .. ")")
+  local msg
+  for _, l in ipairs(S.sortie) do if tostring(l):find("gardees pour fabriquer") then msg = l end end
+  verifier(msg ~= nil and msg:find("6 buche") ~= nil, "message : " .. tostring(msg))
+end
+
+print("18. buches de deux sortes : la reserve (3 par tortue) est prise sur la sorte la plus abondante")
+do
+  local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
+    monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "atelier construit " .. tostring(err))
+  S.carbu.inv = {}
+  S.t.fuel = 50
+  S.depot.inv = { [1] = { name = "minecraft:oak_log", count = 10 }, [2] = { name = "minecraft:birch_log", count = 3 } }
+  S.surTemps = function() if S.temps > 3000 then error("FIN_TEST", 0) end end
+  sim.lancer(S, PROG, "atelier", "veille")
+  verifier(tout(S, "minecraft:oak_log") >= 6, ("au moins 6 chenes gardes (%d)"):format(tout(S, "minecraft:oak_log")))
+  verifier(S.t.fuel >= 50, "les chenes en trop ont servi a amorcer (carburant " .. S.t.fuel .. ")")
 end
 
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
