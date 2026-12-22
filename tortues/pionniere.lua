@@ -3743,6 +3743,9 @@ function K.reseauVoulu(actif)
     -- depart : une fois montee, elle reste en haut jusqu'a FER_RESERVE_ARRET.
     seuil = (actif == "haut") and K.FER_RESERVE_ARRET or K.FER_RESERVE
   end
+  -- les tortues de base sont toutes faites : la reserve de fer n'attend rien
+  -- de precis, l'or du GPS passe avant elle
+  if restant == 0 and K.orManque(n) then return "or", "or" end
   if fer < seuil then
     -- d'abord les 3 diamants de la pioche (fond), puis aussitot le fer (haut).
     -- Une pioche deja faite compte pour ses 3 diamants.
@@ -3756,13 +3759,17 @@ function K.reseauVoulu(actif)
   end
   -- fer et diamants des tortues, charbon : acquis. Tant que la constellation
   -- GPS n'est pas complete et que l'or manque, on va au niveau de l'or.
-  local besoin = K.orVoulu()
-  if besoin > 0 then
-    local or_ = n(estNom(K.OR)) + n(estNom("minecraft:raw_gold"))
-      + (compterDans("front", estNom("minecraft:raw_gold")) or 0)
-    if or_ < besoin then return "or", "or" end
-  end
+  if K.orManque(n) then return "or", "or" end
   return "profond"
+end
+
+-- Vrai si le GPS attend de l'or que le stock (n : compteur du stock) n'a pas.
+function K.orManque(n)
+  local besoin = K.orVoulu()
+  if besoin <= 0 then return false end
+  local or_ = n(estNom(K.OR)) + n(estNom("minecraft:raw_gold"))
+    + (compterDans("front", estNom("minecraft:raw_gold")) or 0)
+  return or_ < besoin
 end
 
 -- Lingots d'or qu'il faut encore pour finir le GPS : 8 par modem Ender
@@ -4005,13 +4012,24 @@ function K.changerNiveauNomade(voulu)
   return true
 end
 
+-- Le niveau voulu par la gardienne si la mineuse doit en changer maintenant
+-- (voeu different du reseau actif, ETAPES_MIN passees, carburant pour le
+-- trajet), sinon nil.
+function K.voeuMineuse()
+  local voulu = etat.voeuNiveau or (etat.voeuHaut and "haut") or "profond"
+  if voulu == K.reseauActif() or (etat.pasReseau or 0) < K.ETAPES_MIN then return nil end
+  if not carburantIllimite() and turtle.getFuelLevel() < K.CARBURANT_NIVEAU then return nil end
+  return voulu
+end
+K.CARBURANT_NIVEAU = 600      -- carburant minimal pour changer de niveau (puits)
+
 -- Les quatre bras du hub sont finis : prepare le trajet vers le hub suivant.
 function K.nouveauHub()
   -- fin de tronc : echange (le coffre jumeau dit s'il faut du fer, voir
   -- K.voeuHaut), puis changement de niveau si le besoin a change
   K.echangeEnder("fin de tronc")
-  local voulu = etat.voeuNiveau or (etat.voeuHaut and "haut") or "profond"
-  if voulu ~= K.reseauActif() and (etat.pasReseau or 0) >= K.ETAPES_MIN then
+  local voulu = K.voeuMineuse()
+  if voulu then
     etat.bras = 4          -- le bras 4 reste « fini » : au retour, hub suivant
     if K.changerNiveauNomade(voulu) then return end
   end
@@ -4503,6 +4521,10 @@ function K.minerGaleries()
       local raisonEch = etat.nomade and K.raisonEchange(x, y, z)
       if raisonEch then
         K.echangeEnder(raisonEch)
+        -- le voeu a peut-etre change : chaque reseau garde sa progression,
+        -- inutile d'attendre la fin du tronc
+        local voulu = K.voeuMineuse()
+        if voulu and K.changerNiveauNomade(voulu) then pret = false end
       elseif not etat.nomade and doitRentrer(x, y, z) then
         local avant = K.reseauActif()
         local ok, err = voyageALaBase()
