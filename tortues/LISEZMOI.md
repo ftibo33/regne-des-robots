@@ -109,6 +109,8 @@ pionniere base
 
 **Choix du réseau.** Tant qu'il reste une tortue de base à fabriquer et que le fer manque, elle reste au fond jusqu'à avoir 3 diamants (ou une pioche en diamant au dépôt), puis monte aussitôt au réseau haut, sans attendre `K.ETAPES_MIN`.
 
+**Journal de la bûcheronne et de la fermière.** Elles écrivent aussi leurs messages dans le fichier `journal` (code dans `radio.lua`, donc installé avec `maj`), avec les mêmes règles que la pionnière : heure réelle, jour du jeu, position ; bornées à 24 000 octets puis `journal.old` ; un message répété n'est écrit qu'à sa 1re, 2e, 10e, 100e... fois. `bucheronne journal [n]` et `fermiere journal [n]` affichent les n dernières lignes.
+
 **Modem de la tortue neuve.** Avant de partir au berceau, la pionnière reprend un modem sans fil du dépôt (par exemple le modem normal qu'un modem Ender a remplacé), sinon en fabrique un (8 stone + 1 perle, `K.modemPourTortue`) et le donne à la tortue avec son charbon : le central la voit alors dans son registre. Sans perle, sans stone ou sans modem, rien ne bloque : la tortue naît sans modem et le journal le dit. Elle équipe le modem au démarrage (`radio.equiper`).
 
 **Tortue de l'usine.** Le charbon de la tortue neuve (`K.CHARBON_TORTUE`, 16) est exigé avant de la poser : sinon « pas assez de charbon pour la tortue neuve ». Si la pose a échoué et que la tortue a été rangée au dépôt alors que l'usine la croit posée, elle la reprend. La raison d'échec (`etat.raisonUsine`) est la vraie cause, et non plus « retour du berceau impossible » seul.

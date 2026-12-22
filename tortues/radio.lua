@@ -187,4 +187,59 @@ function R.etat(info, force)
   return envoyer()
 end
 
+-- ---------------------------------------------------------------------
+-- Journal sur disque (bucheronne, fermiere : `<programme> journal [n]`).
+-- Une ligne par message avec l'heure reelle et le jour du jeu, dans le
+-- fichier « journal ». Borne en taille : au-dela de JOURNAL_MAX octets le
+-- fichier devient « journal.old » (l'ancien est ecrase), soit ~2 x
+-- JOURNAL_MAX au plus. Un message identique repete n'est ecrit qu'a sa 1re,
+-- 2e, 10e, 100e... fois (« repete N fois »).
+-- ---------------------------------------------------------------------
+local JOURNAL = "journal"
+local JOURNAL_MAX = 24000
+local dernierMsg, repetes = nil, 0
+
+function R.journal(pos, msg)
+  if msg == dernierMsg then
+    repetes = repetes + 1
+    local p = 1
+    while p < repetes do p = p * 10 end
+    if p ~= repetes then return end
+    msg = ("(repete %d fois) %s"):format(repetes + 1, msg)
+  else
+    dernierMsg, repetes = msg, 0
+  end
+  pcall(function()
+    if fs.exists(JOURNAL) and fs.getSize(JOURNAL) > JOURNAL_MAX then
+      if fs.exists(JOURNAL .. ".old") then fs.delete(JOURNAL .. ".old") end
+      fs.move(JOURNAL, JOURNAL .. ".old")
+    end
+    local ok, heure = pcall(os.date, "%d/%m %H:%M:%S")
+    local f = fs.open(JOURNAL, "a")
+    if f then
+      f.writeLine(("%s j%d %s %s"):format(ok and heure or "?", os.day(), pos, msg))
+      f.close()
+    end
+  end)
+end
+
+-- Affiche les n dernieres lignes du journal (20 par defaut).
+function R.afficherJournal(n)
+  n = n or 20
+  local lignes = {}
+  for _, nom in ipairs({ JOURNAL .. ".old", JOURNAL }) do
+    if fs.exists(nom) then
+      local f = fs.open(nom, "r")
+      while true do
+        local l = f.readLine()
+        if not l then break end
+        lignes[#lignes + 1] = l
+      end
+      f.close()
+    end
+  end
+  if #lignes == 0 then print("Journal vide.") return end
+  for i = math.max(1, #lignes - n + 1), #lignes do print(lignes[i]) end
+end
+
 return R

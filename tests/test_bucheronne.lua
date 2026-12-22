@@ -259,6 +259,33 @@ do
   intacte(S, "")
 end
 
+print("11. journal sur disque (radio.lua) : lignes datees, bornees, `bucheronne journal`")
+do
+  local S = base()
+  os.execute(("cp tortues/radio.lua %s/radio.lua"):format(S.dossier))
+  S.fin = 4 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  local f = io.open(S.dossier .. "/journal", "r")
+  local texte = f and f:read("a") or ""
+  if f then f:close() end
+  verifier(texte:find("Depart du berceau", 1, true) ~= nil, "le depart est dans le journal")
+  verifier(texte:find("%d%d/%d%d %d%d:%d%d:%d%d j%d+ %[") ~= nil, "lignes datees")
+  local n = #S.sortie
+  sim.lancer(S, PROG, "journal", "3")
+  local affiche = table.concat(S.sortie, "\n", n + 1)
+  local lignes = 0
+  for _ in affiche:gmatch("[^\n]+") do lignes = lignes + 1 end
+  verifier(lignes == 3, "journal 3 affiche 3 lignes (" .. lignes .. ")")
+  -- borne : un journal deja enorme est mis de cote (.old), pas agrandi sans fin
+  local g = io.open(S.dossier .. "/journal", "w"); g:write(("x"):rep(30000)); g:close()
+  S.fin = S.temps + 3600
+  lancer(S)
+  local o = io.open(S.dossier .. "/journal.old", "r")
+  verifier(o ~= nil, "journal trop gros mis de cote en journal.old")
+  if o then o:close() end
+end
+
 print("6. redemarrages au hasard")
 math.randomseed(7)
 local total = 0

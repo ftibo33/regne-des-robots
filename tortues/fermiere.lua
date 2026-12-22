@@ -35,6 +35,7 @@
 --      fermiere            lance (ou reprend) la ferme ; startup.lua le
 --                          fait a chaque demarrage
 --      fermiere etat       ce qu'elle sait de ses lianes
+--      fermiere journal [n]     les n dernieres lignes du journal (fichier « journal »)
 --      fermiere recolter   recolte tout de suite les lianes au sol
 -- =====================================================================
 
@@ -131,8 +132,10 @@ local function signaler(message, force)
 end
 
 local function journal(msg)
-  print(("[%d,%d,%d] %s"):format(etat and etat.x or 0, etat and etat.y or 0,
-    etat and etat.z or 0, msg))
+  local pos = ("[%d,%d,%d]"):format(etat and etat.x or 0, etat and etat.y or 0,
+    etat and etat.z or 0)
+  print(pos .. " " .. msg)
+  if radio and radio.journal then pcall(radio.journal, pos, msg) end   -- fichier « journal »
   signaler(msg)
 end
 
@@ -649,6 +652,12 @@ end
 -- Demarrage
 -- ---------------------------------------------------------------------
 local args = { ... }
+
+if args[1] == "journal" then
+  if radio and radio.afficherJournal then radio.afficherJournal(tonumber(args[2]))
+  else print("Journal indisponible (radio.lua absent : tape 'maj').") end
+  return
+end
 
 if args[1] == "etat" then
   local f = lireFerme()

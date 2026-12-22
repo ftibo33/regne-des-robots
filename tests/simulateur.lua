@@ -682,6 +682,10 @@ function M.lancer(S, fichier, ...)
     texte, n = texte:gsub("\nlocal " .. nom .. " = [^\n]-(%s*%-%-)", "\nlocal " .. nom .. " = " .. tostring(v) .. "%1", 1)
     assert(n == 1, "reglage introuvable : " .. nom)
   end
+  env.dofile = function(nom)   -- comme CC:Tweaked : chemin dans le disque de la tortue
+    local fn = assert(loadfile(S.dossier .. "/" .. nom:gsub("^/", ""), "t", env))
+    return fn()
+  end
   local f = assert(load(texte, "@" .. fichier, "t", env))
   return pcall(f, ...)
 end
