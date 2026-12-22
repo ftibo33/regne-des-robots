@@ -1,0 +1,166 @@
+-- Tests de la relève : l'usine fabrique la mineuse nomade (coffre Ender +
+-- contrôleur de chunks donnes), elle s'oriente avec le lecteur et creuse a
+-- l'oppose, et la pionniere devient gardienne (coffre jumeau, charbon en tete).
+-- Lancer depuis la racine du depot : lua tests/test_releve.lua
+package.path = "tests/?.lua;" .. package.path
+local sim = require("simulateur")
+local echecs = 0
+local function verifier(cond, msg)
+  if cond then print("  ok   " .. msg) else print("  ECHEC " .. msg); echecs = echecs + 1 end
+end
+local function lireFichier(chemin)
+  local f = io.open(chemin, "r")
+  if not f then return nil end
+  local t = f:read("a"); f:close(); return t
+end
+local function nb(inv, nom)
+  local n = 0
+  for _, it in pairs(inv or {}) do if it and it.name == nom then n = n + it.count end end
+  return n
+end
+
+local PROG = os.tmpname() .. "_pionniere.lua"
+do
+  local t = lireFichier("tortues/pionniere.lua")
+  local function sub(a, b)
+    local n
+    t, n = t:gsub(a, b)
+    assert(n == 1, "reglage introuvable : " .. a)
+  end
+  sub("K%.GALERIE_BRANCHE = 24", "K.GALERIE_BRANCHE = 2")
+  sub("K%.LIMITE_BRAS = 120", "K.LIMITE_BRAS = 9")
+  sub("K%.RALLONGE_BRAS = 60", "K.RALLONGE_BRAS = 3")
+  sub("K%.NIVEAU_MAX_ARRIERE = %-16", "K.NIVEAU_MAX_ARRIERE = -2")
+  sub("K%.ECART_HAUT = 81", "K.ECART_HAUT = 10")
+  sub("K%.ETAPES_ALTERNE = 600", "K.ETAPES_ALTERNE = 100000")
+  local f = assert(io.open(PROG, "w")); f:write(t); f:close()
+end
+
+local function monde(x, y, z)
+  if y >= 0 then return nil end
+  if y == -1 then return { name = "minecraft:grass_block" } end
+  if y >= -4 then return { name = "minecraft:dirt" } end
+  if y <= -41 then return { name = "minecraft:bedrock" } end
+  return { name = "minecraft:stone" }
+end
+
+print("1. l'usine fabrique la mineuse : coffre Ender et controleur de chunks donnes")
+do
+  local S = sim.nouveau({ fuel = 3000, monde = monde })
+  S.depot = S.coffre(0, 0, -1)
+  S.carbu = S.coffre(0, 1, 0)
+  S.tampon = S.coffre(1, 0, 0)
+  S.carbu.inv[1] = { name = "minecraft:coal", count = 64 }
+  S.carbu.inv[2] = { name = "minecraft:coal", count = 64 }
+  for _, it in ipairs({ { "trashcans:item_trash_can", 1 }, { "minecraft:bucket", 1 },
+      { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 64 }, { "minecraft:sand", 64 },
+      { "minecraft:oak_log", 32 }, { "minecraft:redstone", 5 }, { "computercraft:disk", 1 },
+      { "minecraft:ender_pearl", 1 }, { "enderstorage:ender_chest", 2 } }) do
+    S.ajouter(it[1], it[2])
+  end
+  S.tortue.gauche = "advancedperipherals:chunk_controller"
+  for _, n in ipairs({ "central.lua", "maj.lua", "radio.lua", "fermiere.lua", "bucheronne.lua", "mineuse.lua" }) do
+    os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
+  end
+  S.reglages = { RAYON_SABLE = 6 }
+  local ok, err = sim.lancer(S, PROG, "central")
+  assert(ok, tostring(err))
+  S.depot.inv[20] = { name = "minecraft:iron_ingot", count = 7 }
+  S.depot.inv[21] = { name = "minecraft:diamond", count = 3 }
+  S.casse = nil
+  ok, err = sim.lancer(S, PROG, "tortue", "mineuse")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  local t = S.bloc(0, 0, -4)
+  verifier(t and t.name == "computercraft:turtle_normal" and t.allume, "tortue posee et allumee dans le berceau")
+  verifier(t and nb(t.inv, "enderstorage:ender_chest") == 1, "1 coffre Ender donne a la mineuse")
+  verifier(t and nb(t.inv, "advancedperipherals:chunk_controller") == 1, "son controleur de chunks cede a la mineuse")
+  verifier(S.tortue.gauche ~= "advancedperipherals:chunk_controller", "la pionniere ne le porte plus")
+  verifier(nb(S.tortue.inv, "enderstorage:ender_chest") == 1, "la pionniere garde 1 coffre Ender (le jumeau)")
+  verifier((lireFichier(S.dossier .. "/disk/role_tortue") or ""):find("mineuse") ~= nil, "role mineuse sur la disquette")
+  verifier(lireFichier(S.dossier .. "/disk/mineuse.lua") == lireFichier("tortues/mineuse.lua"), "mineuse.lua sur la disquette")
+  verifier(not S.casse, "rien de protege casse")
+end
+
+print("2. la mineuse neuve s'oriente avec le lecteur et creuse a l'oppose")
+for _, cas in ipairs({ { nom = "lecteur derriere", dx = 0, dz = -1, puits = { 0, 1 } },
+                       { nom = "lecteur a droite", dx = 1, dz = 0, puits = { -1, 0 } } }) do
+  local S = sim.nouveau({ fuel = 2000, monde = monde })
+  S.poser(cas.dx, 0, cas.dz, { name = "computercraft:disk_drive", inv = {}, taille = 1 })
+  S.ajouter("enderstorage:ender_chest", 1)
+  S.ajouter("minecraft:coal", 16)
+  os.execute(("cp tortues/radio.lua tortues/maj.lua %s/"):format(S.dossier))
+  local f = io.open(S.dossier .. "/role", "w"); f:write("mineuse\n"); f:close()
+  S.limiteActions = S.actions + 1200
+  sim.lancer(S, PROG, "mineuse")
+  local e = S.textutils.unserialize(lireFichier(S.dossier .. "/etat_pionniere") or "nil")
+  verifier(e and e.nomade and e.sansBase and e.role == "mineuse", cas.nom .. " : etat nomade sans base")
+  local px, pz = cas.puits[1], cas.puits[2]
+  local b = S.bloc(px, -2, pz)
+  verifier(b == nil or b == false, cas.nom .. " : puits creuse du cote oppose au lecteur")
+  verifier(S.bloc(cas.dx, 0, cas.dz) and S.bloc(cas.dx, 0, cas.dz).name == "computercraft:disk_drive", cas.nom .. " : lecteur intact")
+  verifier(S.tortue.y < -1, cas.nom .. " : elle descend (y " .. S.tortue.y .. ")")
+  local vu = false
+  for _, r in ipairs(S.radio or {}) do if r.msg.role == "mineuse" then vu = true end end
+  S.tortue.gauche = nil
+end
+
+print("3. la pionniere devient gardienne : coffre jumeau, charbon en tete, stock vide")
+do
+  local S = sim.nouveau({ fuel = 3000, monde = monde })
+  S.depot = S.coffre(0, 0, -1)
+  S.carbu = S.coffre(0, 1, 0)
+  S.tampon = S.coffre(1, 0, 0)
+  for i = 1, 3 do S.carbu.inv[i] = { name = "minecraft:coal", count = 64 } end
+  for _, it in ipairs({ { "trashcans:item_trash_can", 1 }, { "minecraft:bucket", 1 },
+      { "minecraft:crafting_table", 1 }, { "minecraft:sand", 128 }, { "minecraft:oak_log", 32 },
+      { "minecraft:redstone", 5 }, { "computercraft:disk", 1 }, { "minecraft:ender_pearl", 4 },
+      { "endertendril:ender_tendril_seed", 4 }, { "minecraft:oak_sapling", 16 },
+      { "enderstorage:ender_chest", 1 } }) do S.ajouter(it[1], it[2]) end
+  S.ajouter("minecraft:diamond", 3)
+  for _, n in ipairs({ "central.lua", "maj.lua", "radio.lua", "fermiere.lua", "bucheronne.lua", "mineuse.lua" }) do
+    os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
+  end
+  S.reglages = { RAYON_SABLE = 6 }
+  -- la mineuse est deja nee : des qu'elle rentre, la pionniere reste
+  local f = io.open(S.dossier .. "/usine", "w")
+  f:write(S.textutils.serialize({ roles = { bucheronne = 1, fermiere = 2, mineuse = 3 }, nees = 3 })); f:close()
+  S.ender = { [1] = { name = "minecraft:diamond", count = 5 }, [2] = { name = "minecraft:raw_iron", count = 9 },
+    [3] = { name = "minecraft:coal", count = 3 } }
+  local e, g
+  for tour = 1, 90 do
+    S.limiteActions = S.actions + 3000
+    if tour == 1 then sim.lancer(S, PROG, "base") else sim.lancer(S, PROG, "reprendre") end
+    e = S.textutils.unserialize(lireFichier(S.dossier .. "/etat_pionniere") or "nil")
+    if e and e.gardienne and e.jumeau then g = true break end
+  end
+  verifier(g, "elle devient gardienne et pose le coffre jumeau")
+  local b = S.bloc(0, 0, -5)
+  verifier(b and b.name == "enderstorage:ender_chest", "jumeau en (0, 0, -5)")
+  verifier(S.ender[1] and S.ender[1].name == "minecraft:coal" and S.ender[1].count > 3, "charbon EN TETE du coffre")
+  verifier(nb(S.ender, "minecraft:diamond") == 0 and nb(S.ender, "minecraft:raw_iron") == 0, "le stock du coffre a ete vide")
+  local tout = nb(S.depot.inv, "minecraft:diamond") + nb(S.tampon.inv, "minecraft:diamond")
+  verifier(tout >= 5, "les diamants sont au depot (" .. tout .. ")")
+  local fer = 0
+  for _, inv in ipairs({ S.depot.inv, S.tampon.inv }) do
+    fer = fer + nb(inv, "minecraft:raw_iron") + nb(inv, "minecraft:iron_ingot")
+  end
+  for _, bl in pairs(S.blocs) do
+    if bl and bl.name == "minecraft:furnace" then
+      fer = fer + nb(bl.inv, "minecraft:raw_iron") + nb(bl.inv, "minecraft:iron_ingot")
+    end
+  end
+  verifier(fer >= 9, "le fer est au depot, a cuire ou cuit (" .. fer .. ")")
+  -- elle ne mine plus et reste a la base
+  local etape = e.etape
+  S.limiteActions = S.actions + 3000
+  sim.lancer(S, PROG, "reprendre")
+  local e2 = S.textutils.unserialize(lireFichier(S.dossier .. "/etat_pionniere") or "nil")
+  verifier(e2.etape == etape, "elle ne mine plus")
+  verifier(S.tortue.y >= 0, "elle reste en surface (y " .. S.tortue.y .. ")")
+  verifier(not S.casse, "rien de protege casse")
+  verifier(S.bloc(0, 0, -4) == nil or S.bloc(0, 0, -4) == false or S.bloc(0, 0, -4).name == "computercraft:turtle_normal", "berceau libre")
+end
+
+os.remove(PROG)
+if echecs > 0 then print(echecs .. " echec(s)") os.exit(1) end
+print("Tous les tests passent.")

@@ -18,6 +18,13 @@
       -- et ceux des tortues qu'elle fabrique (usine a tortues)
       { source = "tortues/fermiere.lua", dest = "fermiere.lua" },
       { source = "tortues/bucheronne.lua", dest = "bucheronne.lua" },
+      { source = "tortues/mineuse.lua", dest = "mineuse.lua" },
+    },
+    -- la mineuse nomade (fabriquee par l'usine) : meme programme que la
+    -- pionniere, lance en mode `mineuse` par son petit demarreur
+    mineuse = {
+      { source = "tortues/pionniere.lua", dest = "pionniere.lua" },
+      { source = "tortues/mineuse.lua", dest = "mineuse.lua" },
     },
     fermiere = {
       { source = "tortues/fermiere.lua", dest = "fermiere.lua" },

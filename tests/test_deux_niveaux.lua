@@ -31,6 +31,8 @@ do
   sub("K%.ECART_HAUT = 81", "K.ECART_HAUT = 10")
   sub("K%.ETAPES_MIN = 150", "K.ETAPES_MIN = 3")
   sub("K%.ETAPES_ALTERNE = 600", "K.ETAPES_ALTERNE = 12")
+  -- ces tests suivent le choix du reseau avant la mineuse nomade : l'usine ne la fabrique pas
+  sub("K%.ROLES_BASE = { \"bucheronne\", \"fermiere\", \"mineuse\" }", "K.ROLES_BASE = { \"bucheronne\", \"fermiere\" }")
   local f = assert(io.open(PROG, "w")); f:write(t); f:close()
 end
 

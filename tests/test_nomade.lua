@@ -130,8 +130,7 @@ print("2. inventaire plein : echange sur place, aucun retour a la base")
 do
   local S = auMinage()
   local e0 = etat(S)
-  verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 1, "elle porte 1 coffre Ender (l'autre est au depot)")
-  verifier(nbItems(S.depot.inv, "enderstorage:ender_chest") == 1, "le coffre jumeau attend au depot")
+  verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 2, "elle garde ses 2 coffres Ender (nomade + jumeau)")
   -- inventaire presque plein de minerais utiles, un peu de carburant en moins
   local noms = { "minecraft:emerald", "minecraft:lapis_lazuli", "minecraft:gold_ingot",
     "minecraft:raw_gold", "minecraft:iron_ingot", "minecraft:quartz",
@@ -139,7 +138,7 @@ do
     "minecraft:bone", "minecraft:string", "minecraft:slime_ball" }
   S.tortue.inv = { [1] = S.tortue.inv[1] }   -- pioche equipee, reste : coffre, seau...
   for s = 1, 16 do S.tortue.inv[s] = nil end
-  S.ajouter("enderstorage:ender_chest", 1)
+  S.ajouter("enderstorage:ender_chest", 2)
   S.ajouter("minecraft:bucket", 1)
   for _, nom in ipairs(noms) do S.ajouter(nom, 40) end
   local maxY, passe = -999, 0
@@ -157,7 +156,7 @@ do
   verifier(journal:find("Echange avec le coffre Ender", 1, true) ~= nil, "echange fait")
   verifier(nbItems(S.ender or {}, "minecraft:emerald") == 40, "le stock est dans le coffre partage")
   verifier(nbItems(S.tortue.inv, "minecraft:emerald") == 0, "plus d'emeraudes sur elle")
-  verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 1, "elle a repris son coffre Ender")
+  verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 2, "elle a repris son coffre Ender")
   verifier(not chercherCoffreEnder(S), "aucun coffre Ender laisse dans le monde")
   verifier(not (S.casse and S.casse > 0), "rien de protege n'a ete casse")
   verifier(maxY <= yDepart + 1, "elle n'est jamais remontee a la base (y max " .. maxY .. ")")
@@ -181,7 +180,7 @@ do
   verifier(j:find("carburant bas", 1, true) ~= nil, "raison : carburant bas")
   verifier(S.tortue.fuel > 500, "carburant remonte (" .. S.tortue.fuel .. ")")
   verifier(nbItems(S.ender, "minecraft:coal") < 20, "du charbon est sorti du coffre")
-  verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 1, "coffre repris")
+  verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 2, "coffre repris")
 end
 
 print("4. sans charbon : elle attend et previent, puis repart quand il en arrive")
@@ -207,7 +206,7 @@ do
   S.ender[1] = { name = "minecraft:coal", count = 30 }
   local e2 = jusqua(S, function(x) return x.echange == nil and x.etape > e.etape end, 6, 1200)
   verifier(e2.echange == nil and e2.etape > e.etape, "avec du charbon, elle repart miner")
-  verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 1, "coffre repris")
+  verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 2, "coffre repris")
 end
 
 print("5. redemarrage a n'importe quel moment de l'echange : coffre jamais perdu")
@@ -229,7 +228,7 @@ do
     local portee = nbItems(S.tortue.inv, "enderstorage:ender_chest")
     local pose = chercherCoffreEnder(S)
     local e = etat(S)
-    if portee ~= 1 or pose or e.echange then
+    if portee ~= 2 or pose or e.echange then
       perdus = perdus + 1
       print(("    coupe a %d actions : porte=%d pose=%s echange=%s"):format(coupe, portee, tostring(pose), tostring(e.echange)))
     end

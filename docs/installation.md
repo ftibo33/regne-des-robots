@@ -379,3 +379,13 @@ Au lieu de rentrer à la base quand son inventaire est plein ou son carburant ba
 - **Charbon** : il doit être en tête du coffre jumeau. Vide-le entièrement, puis remets-y du charbon d'abord. Sans charbon, elle attend sur place et le central affiche « coffre:attente ».
 - **Sans fin** : quand les quatre bras d'un tronc (hub) sont finis, elle creuse jusqu'au hub voisin (grille en spirale, espacement 2 x (bras + branche) + 3) et recommence. Elle reste sur le réseau (niveau) où elle se trouve quand tu l'actives.
 - **Vérifié par lecture du code, pas encore en jeu** : l'identifiant `enderstorage:ender_chest`, l'accès des tortues au coffre, et le fait qu'un coffre cassé se rend avec sa couleur.
+
+### La relève : la mineuse nomade est fabriquée par l'usine
+
+Après la bûcheronne et la fermière, l'usine fabrique une 3e tortue, la **mineuse** (même coût : 7 fer, 3 diamants). Dès qu'elle est née, la pionnière **ne mine plus** : elle devient la gardienne de la base (fours, sable, central, usine) et sert le coffre jumeau.
+
+- **Dotation de la mineuse** : 1 coffre Ender (le 1er du kit), le **contrôleur de chunks de la pionnière** (elle le retire de son côté et le lui cède, pour que la mineuse reste chargée loin de la base : la pionnière garde son modem), 16 charbons et un modem sans fil si possible. La pionnière garde le 2e coffre Ender : c'est le jumeau.
+- **Démarrage de la mineuse** : la disquette du central ne peut pas porter `pionniere.lua` (trop gros) : un petit programme `mineuse.lua` le télécharge avec `maj mineuse` au premier démarrage (il faut Internet dans le jeu), puis lance `pionniere mineuse`. Elle s'oriente avec le lecteur de disquette voisin et creuse à l'opposé de la base : son puits est à 5 blocs de celui de la pionnière, mais son niveau est 4 blocs plus haut (fond + 9, au lieu de fond + 5), pour que les galeries ne se recoupent pas.
+- **Coffre jumeau** : la gardienne le pose en (0, 0, -5), derrière le berceau, et le sert par le couloir du dessus toutes les 5 minutes : elle le vide (le stock va au dépôt, le minerai aux fours, le charbon au coffre carburant) puis y remet jusqu'à 128 charbons EN TÊTE, sans entamer les 32 réservés aux fours. Sans charbon, la mineuse attend sur place et le central affiche `coffre:attente`.
+- **Sur ta partie en cours** : `maj` sur la pionnière suffit. Les coffres Ender doivent être dans son inventaire (2). Elle fabriquera la mineuse quand le dépôt aura le fer et les diamants.
+- Le changement de réseau (fer en haut, diamants au fond) n'existe pas encore pour la mineuse : elle reste sur son niveau.
