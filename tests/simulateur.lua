@@ -293,7 +293,10 @@ function M.nouveau(opts)
       end
       S.poser(x, y, z, nil)
       local nom = DROP[b.name] or b.name
-      if b.inv then for _, it in pairs(b.inv) do ajouter(it.name, it.count) end end
+      -- le coffre Ender se rend lui-meme, sans rien emporter (contenu partage)
+      if b.inv and b.name ~= "enderstorage:ender_chest" then
+        for _, it in pairs(b.inv) do ajouter(it.name, it.count) end
+      end
       if not b.rien then ajouter(nom, 1) end
       if S.creuse then S.creuse(x, y, z, b) end
       gravite(x, y, z)
@@ -315,6 +318,11 @@ function M.nouveau(opts)
       if it.name == "minecraft:furnace" then nb.inv = {} end
       if it.name == "computercraft:disk_drive" then nb.inv = {}; nb.taille = 1 end
       if it.name == "computercraft:turtle_normal" then nb.inv = {}; nb.taille = 16 end
+      -- coffres Ender de meme couleur : un seul contenu, partage (S.ender)
+      if it.name == "enderstorage:ender_chest" then
+        S.ender = S.ender or {}
+        nb.inv = S.ender; nb.taille = 27
+      end
       S.poser(x, y, z, nb)
       retirer(T.sel, 1)
       return true
