@@ -1966,22 +1966,15 @@ end
 -- donne 1 poudre). La redstone du depot au-dela de RESERVE_REDSTONE est
 -- mise en blocs a l'etabli (9 -> 1) ; les blocs vont aux fours comme le
 -- reste (CUIRE) et la poudre revient au depot. On vise LIMITE_POUDRE
--- poudres (poudre + blocs en route comptes). RESERVE_POUDRE : une pile de
--- poudre que les autres fabrications (yeux de l'Ender...) ne doivent pas
--- entamer ; elle sert a poudreUtilisable().
+-- poudres (poudre + blocs en route comptes). Les yeux de l'Ender (modem
+-- Ender, plus tard les hotes GPS) puisent dans cette poudre des la
+-- premiere. RESERVE_REDSTONE : redstone gardee pour les ordinateurs et
+-- lecteurs (1 a 2 chacun) ; au-dela, tout devient poudre.
 K.BLOC_REDSTONE = "minecraft:redstone_block"
 K.POUDRE = "minecraft:blaze_powder"
-K.RESERVE_REDSTONE = 64
-K.RESERVE_POUDRE = 64
+K.RESERVE_REDSTONE = 16
 K.LIMITE_POUDRE = 128
 K.GRILLE_BLOC = { 1, 2, 3, 5, 6, 7, 9, 10, 11 }
-
--- Poudre du depot que d'autres fabrications peuvent prendre.
-local function poudreUtilisable()
-  orienter(2)
-  local n = compterDans("front", estNom(K.POUDRE))
-  return n and math.max(0, n - K.RESERVE_POUDRE) or 0
-end
 
 local function poudreDeBlaze()
   if not atelierActif() or etat.cuisson then return end
@@ -2381,8 +2374,10 @@ function K.modemEnder()
     if stock(K.OEIL) == 0 then
       perle = K.chercherPerle()
       if stock(perle) == 0 then return manque("il me manque 1 perle de l'Ender pour l'oeil") end
-      if poudreUtilisable() + compterInventaire(estNom(K.POUDRE)) == 0 then
-        return manque("il me manque 1 poudre de blaze pour l'oeil")
+      if stock(K.POUDRE) == 0 then
+        local rs = stock(K.REDSTONE)
+        return manque(("il me manque 1 poudre de blaze pour l'oeil (redstone %d : il en faut plus de %d pour un premier bloc, cuit ensuite au four)")
+          :format(rs, K.RESERVE_REDSTONE + 9 - 1))
       end
     end
   end

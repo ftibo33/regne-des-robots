@@ -233,6 +233,23 @@ do
   verifier(dernier == "profond", "a 70 lingots (au-dessus de 64) elle repart au fond")
 end
 
+print("8. modem Ender : or + redstone au depot, aucun oeil ni poudre -> bloc, cuisson, oeil, modem")
+do
+  local S8 = base()
+  local u8 = S8.textutils.serialize({ roles = { bucheronne = 1, fermiere = 2 }, nees = 2 })
+  local f = assert(io.open(S8.dossier .. "/usine", "w")); f:write(u8); f:close()
+  S8.depot.inv[20] = { name = "minecraft:gold_ingot", count = 8 }
+  S8.depot.inv[21] = { name = "minecraft:redstone", count = 30 }    -- 16 gardees + 1 bloc (9)
+  for tour = 1, 25 do
+    S8.limiteActions = S8.actions + 3000
+    if tour == 1 then sim.lancer(S8, PROG, "base") else sim.lancer(S8, PROG, "reprendre") end
+    if central(S8).ender then break end
+  end
+  verifier((S8.fabrique or {})["minecraft:redstone_block"] ~= nil, "un bloc de redstone fabrique (" .. tostring((S8.fabrique or {})["minecraft:redstone_block"]) .. ")")
+  verifier((S8.fabrique or {})["minecraft:ender_eye"] == 1, "un oeil de l'Ender fabrique avec la premiere poudre")
+  verifier(central(S8).ender == true, "modem Ender pose")
+end
+
 os.remove(PROG)
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
