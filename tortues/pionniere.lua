@@ -681,12 +681,13 @@ local function estSable(nom)
   return nom == "minecraft:sand" or nom == "minecraft:red_sand"
 end
 
--- Quartz de l'Overworld (mod Sky's Overworld Quartz : le minerai donne des
--- fragments, 4 fragments = 1 quartz). L'identifiant exact des fragments
--- n'est pas confirme : on reconnait tout item hors Minecraft dont le nom
--- contient « quartz » et « fragment ». Sans le mod, rien de tout cela ne
--- se declenche. Plafond du stock au depot : K.LIMITE_QUARTZ quartz
--- (fragments comptes pour un quart).
+-- Quartz de l'Overworld (mod Sky's Overworld Quartz 1.2 : le minerai donne
+-- des fragments, `overworldquartzore:quartz_fragment`, et la recette est
+-- 4 fragments = 1 quartz, sans forme). Verifie dans le jar du mod. Par
+-- prudence (autre version du mod), on reconnait aussi tout item hors
+-- Minecraft dont le nom contient « quartz » et « fragment ». Sans le mod,
+-- rien de tout cela ne se declenche. Plafond du stock au depot :
+-- K.LIMITE_QUARTZ quartz (fragments comptes pour un quart).
 K.QUARTZ = "minecraft:quartz"
 K.LIMITE_QUARTZ = 64
 function K.estFragment(nom)

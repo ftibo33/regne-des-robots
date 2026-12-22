@@ -387,7 +387,7 @@ end
 
 print("15b. fragments de quartz du depot -> quartz (plafond 64, surplus jete)")
 do
-  local FRAG = "skysoverworldquartz:quartz_fragment"
+  local FRAG = "overworldquartzore:quartz_fragment"
   local S = base({ kit = KIT, monde = prairie, charbon = 64 })
   S.reglages = { RAYON_SABLE = 4 }
   S.depot.inv[5] = { name = FRAG, count = 4 * 5 + 3 }
@@ -400,7 +400,7 @@ end
 
 print("15c. quartz au plafond : plus de fabrication")
 do
-  local FRAG = "skysoverworldquartz:quartz_fragment"
+  local FRAG = "overworldquartzore:quartz_fragment"
   local S = base({ kit = KIT, monde = prairie, charbon = 64 })
   S.reglages = { RAYON_SABLE = 4 }
   S.depot.inv[5] = { name = FRAG, count = 40 }
