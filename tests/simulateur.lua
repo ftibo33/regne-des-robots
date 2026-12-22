@@ -258,6 +258,7 @@ function M.nouveau(opts)
       local ax, ay, az = T.x, T.y, T.z
       T.x, T.y, T.z = x, y, z
       T.fuel = T.fuel - 1
+      S.pas = (S.pas or 0) + 1
       if b then S.dansLEau = (S.dansLEau or 0) + 1 end
       gravite(ax, ay, az)       -- ce qui reposait sur la tortue tombe
       if S.surveiller then S.surveiller(T) end

@@ -171,6 +171,7 @@ end
 print("3. carburant bas : elle prend du charbon dans le coffre et le brule")
 do
   local S = auMinage()
+  S.ajouter("enderstorage:ender_chest", 2)   -- la pionniere les a laisses au depot : on les lui redonne
   S.limiteActions = S.actions + 800
   sim.lancer(S, PROG, "nomade")
   S.ender = S.ender or {}
@@ -189,6 +190,7 @@ end
 print("4. sans charbon : elle attend et previent, puis repart quand il en arrive")
 do
   local S = auMinage()
+  S.ajouter("enderstorage:ender_chest", 2)   -- la pionniere les a laisses au depot : on les lui redonne
   S.tortue.gauche = "computercraft:wireless_modem_normal"
   S.limiteActions = S.actions + 800
   sim.lancer(S, PROG, "nomade")
@@ -217,6 +219,7 @@ do
   local perdus = 0
   for coupe = 3, 90, 6 do
     local S = auMinage()
+    S.ajouter("enderstorage:ender_chest", 2)   -- la pionniere les a laisses au depot : on les lui redonne
     S.limiteActions = S.actions + 800
     sim.lancer(S, PROG, "nomade")
     for _, nom in ipairs({ "minecraft:diamond", "minecraft:emerald", "minecraft:lapis_lazuli",
@@ -242,6 +245,7 @@ end
 print("6. quatre bras finis : elle creuse vers le hub suivant et recommence")
 do
   local S = auMinage()
+  S.ajouter("enderstorage:ender_chest", 2)   -- la pionniere les a laisses au depot : on les lui redonne
   S.limiteActions = S.actions + 800
   sim.lancer(S, PROG, "nomade")
   S.ender = { [1] = { name = "minecraft:coal", count = 60 } }
@@ -265,6 +269,7 @@ end
 print("7. voeu de la gardienne (une cobblestone dans le coffre) : niveau haut, puis retour au fond")
 do
   local S = auMinage()
+  S.ajouter("enderstorage:ender_chest", 2)   -- la pionniere les a laisses au depot : on les lui redonne
   S.limiteActions = S.actions + 800
   sim.lancer(S, PROG, "nomade")
   local profond = etat(S).niveau
@@ -291,6 +296,7 @@ end
 print("8. voeu de l'or (deux cobblestones) : niveau de l'or, puis niveau haut, chaque reseau garde sa progression")
 do
   local S = auMinage()
+  S.ajouter("enderstorage:ender_chest", 2)   -- la pionniere les a laisses au depot : on les lui redonne
   S.limiteActions = S.actions + 800
   sim.lancer(S, PROG, "nomade")
   local profond = etat(S).niveau

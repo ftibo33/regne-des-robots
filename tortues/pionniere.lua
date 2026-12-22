@@ -60,7 +60,7 @@ local CIBLE_CARBURANT = 2000    -- niveau vise quand on fait le plein a la base
 -- 256 items cuits, de quoi refaire du charbon de bois avec ses buches).
 local RESERVE_FOURS = 32
 local PAROIS = true             -- regarde aussi les parois du haut et du bas des galeries
-                                -- (4 pas de carburant de plus par case ; pas au niveau haut)
+                                -- (4 pas de carburant de plus par case ; voir K.parois)
 local ESSAIS_MAX = 30           -- essais avant de declarer un bloc infranchissable
 local SLOTS_LIBRES_MIN = 3      -- rentre quand il reste moins de cases libres
                                 -- (une case creuse jusqu'a 3 blocs)
@@ -3698,9 +3698,21 @@ end
 -- haut) : elle monte (puis descend) d'un cran dans la case deja creusee et y
 -- regarde flancs, devant, derriere et plafond (ou sol), puis suit les filons.
 -- Cout : 4 pas de carburant par case ; PAROIS = false les saute.
--- Pas au reseau « haut » (fer et charbon abondants : les flancs suffisent).
+-- Seulement quand ca vaut le carburant : au niveau de l'or, et au fond tant
+-- que la pionniere cherche des diamants (etat.parois, fixe a la base par
+-- K.choisirReseau ; sans decision, oui). Jamais au niveau haut, ni au fond
+-- pour la mineuse nomade (diamants du kit deja acquis).
+function K.parois()
+  if not PAROIS then return false end
+  local r = K.reseauActif()
+  if r == "haut" then return false end
+  if r == "or" then return true end
+  if etat.nomade then return false end
+  return etat.parois ~= false
+end
+
 function K.sondeParois()
-  if not PAROIS or K.reseauActif() == "haut" then return end
+  if not K.parois() then return end
   for _, sens in ipairs({ "haut", "bas" }) do
     if not K.DETECTER[sens]() then K.suivreFilon({}, sens) end
   end
@@ -4097,6 +4109,8 @@ function K.choisirReseau()
   if not (etat.plan == "galeries" and etat.infini and etat.niveau) then return end
   local voulu, raison = K.reseauVoulu()
   local actif = K.reseauActif()
+  etat.parois = (raison == "diamants")     -- sonde des parois : voir K.parois
+  sauver()
   local depuis = etat.pasReseau or 0
   if actif == "haut" and voulu == "haut" and raison == "charbon"
       and depuis >= K.ETAPES_ALTERNE then
