@@ -27,7 +27,7 @@ local KIT = {
 }
 
 -- manquants : { nom = quantite } ; remplace la quantite du kit (0 = absent)
-local function base(manquants, sansCoffreCarbu)
+local function base(manquants, sansCoffreCarbu, dansDepot)
   manquants = manquants or {}
   local S = sim.nouveau({ fuel = 3000, monde = monde })
   S.depot = S.coffre(0, 0, -1)
@@ -38,7 +38,17 @@ local function base(manquants, sansCoffreCarbu)
   S.tampon = S.coffre(1, 0, 0)
   for _, it in ipairs(KIT) do
     local n = manquants[it[1]] or it[2]
-    if n > 0 then S.ajouter(it[1], n) end
+    if n > 0 and not dansDepot then S.ajouter(it[1], n) end
+    if n > 0 and dansDepot then
+      -- tout le kit au coffre de depot (piles pleines, comme un /give puis un rangement)
+      local reste, slot = n, 10
+      while reste > 0 do
+        while S.depot.inv[slot] do slot = slot + 1 end
+        local k = math.min(reste, it[1] == "minecraft:bucket" and 16 or 64)
+        S.depot.inv[slot] = { name = it[1], count = k }
+        reste = reste - k
+      end
+    end
   end
   for _, n in ipairs({ "central.lua", "maj.lua", "fermiere.lua", "bucheronne.lua" }) do
     os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
@@ -62,6 +72,21 @@ do
   verifier(o:find("Kit complet") ~= nil, "'Kit complet'")
   verifier(o:find("INDISPENSABLE") == nil, "rien d'indispensable")
   verifier(existe(S, "etat_pionniere"), "le chantier est enregistre")
+end
+
+print("1b. tout le kit au coffre de depot : elle prend les 4 objets qu'il lui faut sur elle")
+do
+  local S = base(nil, nil, true)
+  S.limiteActions = S.actions + 400
+  sim.lancer(S, "tortues/pionniere.lua", "base")
+  local o = sortie(S)
+  verifier(o:find("Kit complet") ~= nil, "'Kit complet' avec le kit au depot")
+  verifier(o:find("INDISPENSABLE") == nil, "rien d'indispensable")
+  local function sur(nom) local n = 0 for _, it in pairs(S.t.inv) do if it.name == nom then n = n + it.count end end return n end
+  verifier(sur("minecraft:bucket") == 1, "le seau est sur la tortue")
+  verifier(sur("computercraft:wireless_modem_normal") == 1, "le modem est sur la tortue")
+  verifier(S.bloc(0, -1, 0) and S.bloc(0, -1, 0).name:find("trash_can") ~= nil, "la poubelle est posee sous la base")
+  verifier(existe(S, "etat_pionniere"), "le chantier demarre")
 end
 
 print("2. indispensable manquant : elle attend, puis repart quand on l'ajoute")
