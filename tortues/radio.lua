@@ -9,9 +9,19 @@
 --      radio.etat({ role = ..., x = ..., mode = ... }, force)
 --
 --  Les etats partent en diffusion (rednet.broadcast) sur le protocole
---  « regne » : le central les note dans son registre. Pas de reponse
---  attendue, rien de bloquant : sans modem, ou sans central, la tortue
---  continue son travail comme si de rien n'etait.
+--  « regne » : le central les note dans son registre. Rien de bloquant :
+--  sans modem, ou sans central, la tortue continue son travail comme si
+--  de rien n'etait.
+--
+--  Ordres du central (type « ordre », voir central.lua) : apres chaque etat,
+--  la tortue ecoute 1 s la reponse du central. Le central n'envoie un ordre
+--  qu'en reponse a un etat : une tortue qui n'ecoute pas en permanence (la
+--  Chunky Turtle ne parle que toutes les 5 min) le recoit des qu'elle parle.
+--  Ordre « maj » : telecharge les programmes (maj.lua), rend compte au
+--  central, puis redemarre au prochain point sur (R.redemarrerSiMaj) : juste
+--  apres une sauvegarde d'etat de la pionniere, entre deux pas de sommeil de
+--  la bucheronne ou de la fermiere. Au redemarrage, startup.lua reprend le
+--  chantier la ou il en etait.
 -- =====================================================================
 
 local R = {}
@@ -30,6 +40,10 @@ local MODEMS = {
 
 local ouvert = nil
 local dernier = nil
+local RECEPTION = 1              -- secondes d'ecoute de la reponse du central
+local ROLES_MAJ = { pionniere = true, bucheronne = true, fermiere = true, mineuse = true }
+local ordreRecu = nil            -- ordre arrive, a executer apres l'envoi
+local majPrete = false           -- fichiers mis a jour, redemarrage en attente
 
 local function modemSansFil()
   if not (peripheral and peripheral.find) then return nil end
@@ -192,24 +206,119 @@ function R.localiser(delai)
   return nil
 end
 
+-- Diffuse un message et ecoute brievement la reponse du central : un ordre
+-- (type « ordre », pour cette tortue) est garde dans ordreRecu.
+local function emettre(msg, ecouter)
+  local ok = pcall(rednet.broadcast, msg, PROTOCOLE)
+  if ok and ecouter and rednet.receive then
+    local moi = os.getComputerID and os.getComputerID()
+    local fin = os.clock() + RECEPTION
+    while true do
+      local reste = fin - os.clock()
+      if reste <= 0 then break end
+      local okr, id, rep = pcall(rednet.receive, PROTOCOLE, reste)
+      if not okr or not id then break end
+      if type(rep) == "table" and rep.type == "ordre" and (rep.pour == nil or rep.pour == moi) then
+        ordreRecu = rep
+        break
+      end
+    end
+  end
+  return ok
+end
+
+-- Envoie un message : modem equipe, ou echange avec le controleur de chunks.
+local function envoyerMsg(msg, ecouter)
+  if turtle ~= nil and not modemSansFil() and R.chunky() then
+    return avecModem(function() return emettre(msg, ecouter) end)
+  end
+  if not R.ouvrir() then return false end
+  return emettre(msg, ecouter)
+end
+
 -- Envoie l'etat de la tortue au central : au plus toutes les INTERVALLE
 -- secondes, sauf avec force = true (demarrage, fin de chantier...).
 -- info : role, x, y, z, dir, mode, message... (tout est facultatif).
+-- La reponse du central peut etre un ordre, execute juste apres l'envoi.
 function R.etat(info, force)
   local t = os.clock()
   local chunky = turtle ~= nil and not modemSansFil() and R.chunky()
   local seuil = chunky and INTERVALLE_CHUNKY or INTERVALLE
   if not force and dernier and t - dernier < seuil then return false end
-  local function envoyer()
-    dernier = t
-    local msg = { type = "etat", label = os.getComputerLabel and os.getComputerLabel() or nil }
-    if turtle then msg.carburant = turtle.getFuelLevel() end
-    for k, v in pairs(info or {}) do msg[k] = v end
-    return (pcall(rednet.broadcast, msg, PROTOCOLE))
+  local msg = { type = "etat", label = os.getComputerLabel and os.getComputerLabel() or nil }
+  if turtle then msg.carburant = turtle.getFuelLevel() end
+  for k, v in pairs(info or {}) do msg[k] = v end
+  local res = envoyerMsg(msg, true)
+  if res then dernier = t end
+  if ordreRecu then
+    local o = ordreRecu
+    ordreRecu = nil
+    pcall(R.executer, o, info)
   end
-  if chunky then return avecModem(envoyer) end
-  if not R.ouvrir() then return false end
-  return envoyer()
+  return res
+end
+
+-- ---------------------------------------------------------------------
+-- Ordre « maj » : mise a jour a distance
+-- ---------------------------------------------------------------------
+local function lireTexte(chemin)
+  if not fs.exists(chemin) then return nil end
+  local f = fs.open(chemin, "r")
+  local s = f.readAll()
+  f.close()
+  return s
+end
+
+-- Role de la tortue : fichier /role (ecrit par maj), sinon celui de ses etats.
+local function roleDe(info)
+  local r = lireTexte("/role")
+  r = r and r:match("^%s*(%S+)")
+  if r then return r end
+  return info and info.role
+end
+
+-- Execute un ordre du central. Pour « maj » : lance maj.lua (tout est
+-- telecharge avant d'ecrire quoi que ce soit), lit son compte rendu dans
+-- /maj_resultat (« ok <fichiers modifies> <version> » ou « echec <raison> »)
+-- et le transmet au central. Des fichiers ont change : redemarrage au
+-- prochain point sur. Rien n'a change : rien ne bouge.
+function R.executer(o, info)
+  if type(o) ~= "table" or o.ordre ~= "maj" then return false end
+  local function rapport(ok, changes, texte)
+    envoyerMsg({ type = "majResultat", ok = ok, changes = changes, texte = texte,
+      label = os.getComputerLabel and os.getComputerLabel() or nil }, false)
+  end
+  local role = roleDe(info)
+  if not fs.exists("/maj.lua") then rapport(false, 0, "maj.lua absent") return false end
+  if not (role and ROLES_MAJ[role]) then rapport(false, 0, "role inconnu : " .. tostring(role)) return false end
+  if fs.exists("/maj_resultat") then fs.delete("/maj_resultat") end
+  local ok, err = pcall(os.run, setmetatable({}, { __index = _G }), "/maj.lua", role, o.branche)
+  local res = lireTexte("/maj_resultat") or ""
+  local statut, n, version = res:match("^(%a+) (%d+) ?(%S*)")
+  if not ok then rapport(false, 0, "erreur : " .. tostring(err)) return false end
+  if statut ~= "ok" then
+    rapport(false, 0, res:match("^echec (.*)") or "maj n'a pas rendu de compte rendu")
+    return false
+  end
+  n = tonumber(n) or 0
+  rapport(true, n, version)
+  if n > 0 then majPrete = true end
+  return true
+end
+
+-- Une mise a jour est installee et attend le redemarrage ?
+function R.majPrete() return majPrete end
+
+-- A appeler aux points surs (juste apres une sauvegarde d'etat) : si une
+-- mise a jour attend, remet le controleur de chunks puis redemarre.
+function R.redemarrerSiMaj()
+  if not majPrete then return false end
+  majPrete = false
+  if turtle then R.restaurer() end
+  print("Mise a jour installee : redemarrage.")
+  sleep(1)
+  os.reboot()
+  return true
 end
 
 -- Dort `secondes` en envoyant un signe de vie toutes les PAS_VEILLE s
@@ -225,6 +334,7 @@ function R.dormir(secondes, info)
     sleep(t)
     reste = reste - t
     if reste > 0 then pcall(R.etat, info) end
+    R.redemarrerSiMaj()   -- mise a jour recue : point sur, la tortue dort
   end
 end
 
