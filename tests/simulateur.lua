@@ -28,7 +28,7 @@ local VALEUR_FOUR = { ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
 local VALEUR_TORTUE = { ["minecraft:coal"] = 80, ["minecraft:charcoal"] = 80,
   ["minecraft:coal_block"] = 800, ["minecraft:oak_log"] = 15, ["minecraft:lava_bucket"] = 1000,
   ["minecraft:crafting_table"] = 15, ["minecraft:chest"] = 15, ["minecraft:oak_planks"] = 15,
-  ["mekanism:block_charcoal"] = 800 }
+  ["mekanism:block_charcoal"] = 800, ["minecraft:stick"] = 5 }
 local DROP = {
   ["minecraft:stone"] = "minecraft:cobblestone", ["minecraft:grass_block"] = "minecraft:dirt",
   ["minecraft:iron_ore"] = "minecraft:raw_iron", ["minecraft:coal_ore"] = "minecraft:coal",
@@ -587,7 +587,7 @@ function M.nouveau(opts)
           local k = math.min(limite or 64, it.count)
           local cible = b2.inv[aCase]
           if cible and cible.name ~= it.name then return 0 end
-          k = math.min(k, 64 - (cible and cible.count or 0))
+          k = math.min(k, pile(it.name) - (cible and cible.count or 0))
           if k <= 0 then return 0 end
           if cible then cible.count = cible.count + k else b2.inv[aCase] = { name = it.name, count = k } end
           it.count = it.count - k
@@ -598,6 +598,11 @@ function M.nouveau(opts)
           local r = {}
           for s = 1, taille do if b.inv[s] then r[s] = { name = b.inv[s].name, count = b.inv[s].count } end end
           return r
+        end,
+        getItemDetail = function(s)
+          local it = b.inv[s]
+          if not it then return nil end
+          return { name = it.name, count = it.count, maxCount = pile(it.name) }
         end,
         size = function() return taille end }
     end
