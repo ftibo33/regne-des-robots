@@ -217,6 +217,24 @@ function M.nouveau(opts)
       if it then it.count = it.count + k else b.inv[slot] = { name = nom, count = k } end
       return k
     end
+    if b.inv and b.tiroirs then
+      -- Storage Controller : une case = un type d'objet, jusqu'a 512 (2x2 : 8 piles)
+      local CAP = 512
+      local reste = n
+      for s = 1, b.taille do
+        local it = b.inv[s]
+        if it and it.name == nom and it.count < CAP then
+          local k = math.min(reste, CAP - it.count); it.count = it.count + k; reste = reste - k
+        end
+      end
+      for s = 1, b.taille do
+        if reste == 0 then break end
+        if not b.inv[s] then
+          local k = math.min(reste, CAP); b.inv[s] = { name = nom, count = k }; reste = reste - k
+        end
+      end
+      return n - reste
+    end
     if b.inv then
       local reste = n
       for s = 1, b.taille do

@@ -558,3 +558,7 @@ coffre Ender, puis retente une fois. La cible n'est effacée qu'une fois le dét
 (`g.encours` : un redémarrage en plein détour le refait). Les détours vraiment
 abandonnés (chemin, liquide, carburant, place) sont comptés (`etat.geoAb`) et résumés
 en une ligne au scan suivant : « Detours abandonnes depuis le dernier scan : … ».
+
+## Départ avec un Storage Controller (23 déc.)
+
+Test : `lua tests/test_depart_controller.lua` (kit réel dans un Controller de 16 cases, 4 Drawers 2x2 posés à la main). Trouvé et corrigé : `deposer` attendait sans fin quand le Controller n'avait plus de case (une case = un type d'objet) ; elle garde maintenant l'objet refusé sur elle (`etat.refuses`, une ligne au journal) et continue. `buchesDuDepot` réserve `K.STOCK_BUCHES` (10) bûches de plus, tant que le massif n'est pas plein, pour que le premier agrandissement (kit de 32 bûches, 16 gardées + 10) ait lieu au premier passage. Le simulateur sait modéliser un Controller (`tiroirs = true` : une case = un type, jusqu'à 512).

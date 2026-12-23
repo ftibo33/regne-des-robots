@@ -10,8 +10,8 @@ Les noms d'objets sont donnés en anglais, comme dans le jeu.
 2. Nouveau monde **Default**, graine `Claude AI`, Paisible, commandes activées (section 2).
 3. Tape les 3 commandes de règles : `/difficulty peaceful`, `/gamerule doTraderSpawning false`, `/gamerule keepInventory true`. **Laisse le cycle jour/nuit actif.**
 4. Choisis le site (plaine près d'une rivière), note les coordonnées de la tortue, tape le `/forceload` et le `/spawnpoint` (sections 3 et 4).
-5. Pose les 3 coffres et le coffre carburant avec **192 charbons** (section 5).
-6. Donne-toi le kit avec les `/give` de la section 6 et mets-le **dans le coffre de dépôt** (la tortue, Chunky Mining Turtle, reste à vide : elle prend elle-même ce qu'il lui faut).
+5. Pose le **Storage Controller** (dépôt), les 4 Drawers 2x2 reliés avec le Linking Tool, le coffre à cuire et le coffre carburant avec **192 charbons** (section 5).
+6. Donne-toi le kit avec les `/give` de la section 6 et mets-le **dans le Storage Controller** (la tortue, Chunky Mining Turtle, reste à vide : elle prend elle-même ce qu'il lui faut). Remplis le Basic Fluid Tank de 6 seaux de lave avant de le ranger avec le kit.
 7. Nomme la tortue (`label set pionniere`) et installe les programmes avec `wget` (section 7).
 8. Tape `maj` pour être sûr d'avoir la dernière version.
 9. Tape **`pionniere base`** (section 8) et laisse faire : c'est la seule commande de production. Le fer et les diamants des futures tortues viennent du minage de la pionnière (galeries jusqu'à y ≈ -58, où les diamants abondent) ; rien à y mettre à la main.
@@ -27,7 +27,10 @@ Crée un profil CurseForge **Minecraft 1.21.1** avec le chargeur **NeoForge**, p
 | NeoForge | 21.1.268 | Chargeur de mods |
 | CC:Tweaked | 1.122.0 | Tortues et ordinateurs. **Pas sur CurseForge** pour 1.21.1 : à prendre sur Modrinth et à glisser dans le dossier `mods` du profil |
 | Advanced Peripherals | 0.7.62b | Chunky Turtle (charge les chunks autour de la tortue), détecteurs |
-| Mekanism | 10.7.20 | Base perso (jetpack) ; les tortues gardent l'osmium (base des machines) et jettent le reste de ses minerais |
+| Mekanism | 10.7.20.86 | Machines des tortues (Metallurgic Infuser, Enrichment Chamber, Basic Fluid Tank) ; les tortues gardent l'osmium, le cuivre et le reste utile |
+| Mekanism Generators | 10.7.20.86 (**même version que Mekanism**) | Heat Generator (énergie des machines, alimenté par la lave) |
+| Functional Storage | 1.5.7 | Storage Controller et Drawers : le dépôt de la base (section « Stockage ») |
+| Titanium | 4.0.57 | Bibliothèque exigée par Functional Storage |
 | Trash Cans (SuperMartijn642) | dernière 1.21.1 | Poubelle sous la tortue à la base |
 | Ender Tendril | dernière NeoForge 1.21.1 (Modrinth) | Perles de l'Ender sans mobs (modem sans fil) |
 | Ender Storage (+ CodeChicken Lib) | 2.13 NeoForge 1.21.1 (Modrinth) | Coffres Ender de couleur : deux coffres de même couleur partagent leur contenu. La mineuse nomade en porte un et n'a plus à rentrer à la base. Demande **CodeChicken Lib** |
@@ -130,7 +133,7 @@ La tortue est au centre. Coordonnées relatives à la tortue : x vers sa droite,
 
 ```
                  [coffre carburant]          y = +1 : au-dessus de la tortue
-[coffre de dépôt][     TORTUE     ] -> -> -> y =  0 : la carrière commence devant elle
+[Storage Controller][    TORTUE     ] -> -> -> y =  0 : la carrière commence devant elle
                  [    poubelle    ]          y = -1 : sous la tortue
 ```
 
@@ -141,7 +144,7 @@ La tortue est au centre. Coordonnées relatives à la tortue : x vers sa droite,
 
  x = -5  -4  -3  -2  -1    0          +1
     [F] [F] [F] [F] [ ] [TORTUE]  [coffre à cuire]      z =  0
-                        [coffre de dépôt]                z = -1
+         [Drawers x=-2..-5][Storage Controller]          z = -1
                         [ordinateur central]             z = -2
                         [lecteur de disquette]           z = -3
                         [berceau : tortues neuves]       z = -4
@@ -149,7 +152,8 @@ La tortue est au centre. Coordonnées relatives à la tortue : x vers sa droite,
 
 | Élément | Position | Qui le pose |
 |---|---|---|
-| Coffre de dépôt | derrière la tortue (0, 0, -1) ; un **coffre double** (qui prend aussi (1, 0, -1)) marche : la fermière et la bûcheronne y déposent de face | toi |
+| Storage Controller (dépôt) | derrière la tortue (0, 0, -1) ; la fermière et la bûcheronne y déposent de face. Un **coffre double** (qui prend aussi (1, 0, -1)) marche encore, sans Drawers | toi |
+| 4 Drawers 2x2 (16 cases d'objets) | z = -1, x = -2 à -5, y = 0, reliés au Controller avec le Linking Tool (voir « Stockage ») | toi ; la pionnière ajoute les suivants (x jusqu'à -7, couches y = 0 à 3) |
 | Coffre carburant (charbon) | au-dessus de la tortue (0, +1, 0) | toi, avec du charbon dedans |
 | Poubelle (*Item Trash Can*) | sous la tortue (0, -1, 0) | la tortue, si elle l'a dans son inventaire |
 | Coffre à cuire | à droite de la tortue (+1, 0, 0) | toi (c'est lui qui active l'atelier) |
@@ -170,7 +174,7 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 
 **À ne pas oublier : 192 charbons (3 piles) dans le coffre carburant au-dessus de la tortue** (`/give @s minecraft:coal 192`). Pas dans la tortue : elle se sert dans ce coffre. Détails plus bas.
 
-**Dans le coffre de dépôt** (tout le kit, pas dans la tortue : son inventaire est trop petit) :
+**Dans le Storage Controller** (tout le kit, pas dans la tortue : son inventaire est trop petit). Chaque type d'objet occupe une case du Controller : le kit en prend 15 ou 16 des 16 du départ, et la pionnière agrandit le massif dès son premier passage (voir « Stockage ») :
 
 | Objet | Quantité | Pourquoi |
 |---|---|---|
@@ -188,6 +192,7 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Graines d'Ender Tendril | 4 | Culture de perles : la pionnière les donne à la première tortue fermière, qui les plante sous la base |
 | Oak Sapling (pousse de chêne) | 16 | `pionniere base` les dépose au coffre de dépôt dès le premier passage ; la bûcheronne les reçoit à sa naissance (voir plus bas) |
 | Dirt (terre) | 8 | Idem : sol des arbres de la bûcheronne |
+| Linking Tool (Functional Storage) | 1 | Relie les nouveaux Drawers au Controller ; la tortue le prend au Controller et le garde sur elle. À fabriquer un jour par la base (papier, 2 or, 1 diamant) |
 
 Au premier `pionniere base`, la tortue **prend elle-même dans le coffre de dépôt** les cinq objets qu'il lui faut sur elle (Crafting Table, Item Trash Can, Bucket, Wireless Modem, Chunk Controller s'il n'est pas déjà monté) ; tout le reste (sable, bûches, redstone, perles, coffres Ender, graines, pousses, terre, disquette) reste au dépôt et est pris au moment du besoin. Une à deux piles de sable du dépôt sont aussi prises sur elle pour être cuites en verre. Le contrôle du kit compte le dépôt et l'inventaire.
 
@@ -235,7 +240,16 @@ Tape ces commandes dans le chat, de préférence avant de quitter le mode créat
 
 Pour obtenir la **Chunky Mining Turtle**, pose la tortue et la pioche en diamant côte à côte dans un établi : la tortue ressort avec la pioche montée. Refais l'opération avec cette tortue et le contrôleur de chunks : elle ressort avec les deux. (Si une commande répond « Unknown item », tape `/give @s advancedperipherals:` puis Tab.) Les 3 coffres sont le dépôt, le coffre carburant et le coffre à cuire. Mets les 192 charbons dans le coffre carburant. Les 2 seaux d'eau servent à la source infinie, et le lit sert de point de réapparition.
 
-**Le kit, à mettre dans le coffre de dépôt :**
+**Le Storage Controller et les 4 Drawers, à poser (section 5) :**
+
+```
+/give @s functionalstorage:storage_controller 1
+/give @s functionalstorage:oak_4 4
+```
+
+Relie chaque Drawer au Controller avec le Linking Tool (clic droit sur le Controller, puis sur chaque Drawer, voir « Stockage »). Le Controller est à portée de 8 blocs des Drawers.
+
+**Le kit, à mettre dans le Storage Controller :**
 
 ```
 /give @s trashcans:item_trash_can 1
@@ -249,6 +263,7 @@ Pour obtenir la **Chunky Mining Turtle**, pose la tortue et la pioche en diamant
 /give @s endertendril:ender_tendril_seed 4
 /give @s enderstorage:ender_chest 2
 /give @s mekanism:basic_fluid_tank 1
+/give @s functionalstorage:linking_tool 1
 /give @s minecraft:oak_sapling 16
 /give @s minecraft:dirt 8
 ```
@@ -403,13 +418,15 @@ Une fois la mineuse née, la gardienne fabrique un **Geo Scanner** (Advanced Per
 - **Côté** : le scanner prend la place du contrôleur de chunks (ou du modem) le temps du scan, puis tout est remis.
 - **À vérifier en jeu après `maj`** : « Geo Scanner pret » au journal de la pionnière, « Geo Scanner recu par le coffre Ender » au journal de la mineuse (`pionniere journal`), puis « Scanner calibré » et « Détour vers … » ; le nom du périphérique (`geo_scanner`), le scan sans carburant, et la livraison par le coffre Ender, qui n'ont été vérifiés que dans le code du mod et le simulateur.
 
-## Stockage Functional Storage (Drawers) : pose et liaison pas encore testées en jeu
+## Stockage Functional Storage (Drawers)
 
 Mods : Functional Storage 1.5.7 et Titanium 4.0.57 (1.21.1 NeoForge). Le dépôt peut être un **Storage Controller** au lieu d'un coffre ; sans Controller, rien ne change.
 
 - **Installation (toi)** : pose le Storage Controller **à la place du coffre de dépôt** (derrière la tortue), puis 4 Drawers 2x2 (`/give @s functionalstorage:oak_4 4`) aux **premières places du massif** (x = -2 à -5, z = -1, y = 0, 1 Drawer par colonne), relie-les avec le Linking Tool (clic droit sur le Controller, puis sur chaque Drawer), et mets **tout le kit, Linking Tool compris, dans le Controller** (16 cases d'objets). La tortue reste vide : elle prend le Linking Tool et les Drawers au Controller quand il lui en faut. Les colonies devront fabriquer le Linking Tool (5 papier, donc de la canne à sucre : pas encore prévu).
 - **Pose** : à son passage à la base, la pionnière pose les Drawers dans un massif derrière les fours (colonnes x = -2 à -7, rangée z = -1, couches y = 0 à 3, portée 8 du Controller) en passant par-dessus, puis relie chacun avec le Linking Tool. Journal : « Drawers : N pose(s), Controller A -> B cases ».
+- **Départ (simulé, 23 déc.)** : un Drawer 2x2 a 4 cases, et **une case = un type d'objet** (jusqu'à 8 piles). Les 4 Drawers du départ donnent donc 16 types, et le kit en remplit déjà 15 ou 16. La pionnière agrandit le massif **dès son premier passage** : le dépôt garde 16 bûches pour les planches, **10 bûches de plus** (`K.STOCK_BUCHES`) sont réservées aux Drawers tant que le massif n'est pas plein (elle ne les cuit pas en charbon), et les 32 bûches du kit suffisent pour la première fournée (16 cases de plus, 32 au total). Ensuite chaque fournée demande 10 bûches de la bûcheronne.
+- **Controller sans case libre** : un objet refusé n'est **ni attendu ni perdu** : la tortue le garde sur elle, l'écrit une fois au journal (« le Controller n'a plus de case pour ... ») et le redépose dès qu'une case se libère ou que des Drawers sont posés. Si trop de types refusés s'accumulent sans bûches pour agrandir, son inventaire se remplit et elle ralentit : ajoute alors des Drawers à la main.
 - **Agrandissement** : quand il reste 4 cases libres ou moins, elle fabrique 4 Drawers 2x2 (10 bûches en plus des 16 gardées : planches, 4 coffres, 4 Drawers) et les pose. Massif plein (24 Drawers) : le journal le dit.
 - `pionniere stockage` force une passe de pose.
 - **Retrait d'un objet** (essai de Frank, 23 déc. : drop et suck OK, `pushItems` du Controller vers lui-même KO, vers un coffre voisin OK) : le Controller pousse l'objet dans le **coffre du haut** (celui du charbon, qui sert de guichet), il est amené en case 1 puis aspiré par la tortue. Un seul point dans le code : `K.retirerDuControleur`. Seule la pionnière retire ; la bûcheronne et la fermière ne font que déposer (drop vers le Controller, validé).
-- Titre de la section : plus « pas testé » pour drop, suck et le guichet ; la pose et la liaison par la tortue restent à valider en jeu.
+- **À valider en jeu** : la pose des Drawers par-dessus le massif et leur liaison par la tortue.

@@ -1044,9 +1044,29 @@ local function deposer()
       garde[d.name] = deja + (d.count - aDeposer)
       if aDeposer > 0 then
         turtle.select(slot)
+        local refus = false
         while not turtle.drop(aDeposer) do
+          if K.depotControleur() then
+            -- Storage Controller : plus une case (un type d'objet) de libre. Ne
+            -- jamais attendre ici : elle garde l'objet sur elle et K.stockage
+            -- agrandira le massif des qu'il y a des buches (cases libres <= 4).
+            refus = true
+            break
+          end
           journal("Coffre de depot plein ou absent, j'attends...")
           sleep(30)
+        end
+        if refus and turtle.getItemCount(slot) > 0 then
+          etat.refuses = etat.refuses or {}
+          if not etat.refuses[d.name] then
+            etat.refuses[d.name] = true
+            sauver()
+            journal(("Depot : le Controller n'a plus de case pour %s, je le garde sur moi (Drawers a agrandir)")
+              :format(d.name))
+          end
+        elseif etat.refuses and etat.refuses[d.name] then
+          etat.refuses[d.name] = nil
+          sauver()
         end
       end
     end
@@ -2234,6 +2254,11 @@ local function buchesDuDepot()
   local total, reste = 0, 0
   for _, n in pairs(compte) do reste = reste + n end
   reste = reste - BUCHES_A_GARDER           -- le depot en garde toujours
+  -- Storage Controller : de quoi fabriquer 4 Drawers 2x2 en plus (K.STOCK_BUCHES),
+  -- tant que le massif n'est pas plein : le kit n'a que 16 cases au depart
+  if K.depotControleur() and not (etat.stock and etat.stock.plein) then
+    reste = reste - K.STOCK_BUCHES
+  end
   for nom, n in pairs(compte) do
     local a = math.min(n, reste, voulu - total)
     while a > 0 and slotsLibres() > CASES_LIBRES_BUCHES do
