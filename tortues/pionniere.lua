@@ -2486,7 +2486,30 @@ K.GRILLE_MODEM_ENDER = { [1] = K.OR, [2] = K.OR, [3] = K.OR,
 -- Met un modem Ender sur la tortue : celui du depot, sinon il le fabrique
 -- (8 or + 1 oeil, l'oeil lui-meme fait d'une perle et d'une poudre de
 -- blaze). Renvoie true, ou false et la raison de ce qui manque.
+-- Un modem Ender equipe par erreur (ancien comportement de radio.equiper) :
+-- le reprend dans l'inventaire (case vide selectionnee = retire l'amelioration),
+-- puis remet le modem ordinaire.
+function K.reprendreModemEnder()
+  if not (turtle.getEquippedLeft and turtle.getEquippedRight) then return end
+  for _, cote in ipairs({ "Left", "Right" }) do
+    local it = turtle["getEquipped" .. cote]()
+    if it and it.name == K.MODEM_ENDER then
+      for s = 16, 1, -1 do
+        if turtle.getItemCount(s) == 0 then
+          turtle.select(s)
+          local ok = turtle["equip" .. cote]()
+          turtle.select(1)
+          if ok then journal("Modem Ender equipe par erreur : repris dans l'inventaire") end
+          break
+        end
+      end
+    end
+  end
+  if radioPermise then radio.equiper() end
+end
+
 function K.avoirModemEnder()
+  K.reprendreModemEnder()
   orienter(2)
   local function stock(nom)
     return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)

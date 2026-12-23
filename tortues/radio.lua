@@ -56,6 +56,9 @@ end
 -- Controleur de chunks : equipe, ou dans l'inventaire.
 local function estChunk(it) return it and it.name and it.name:find("chunk", 1, true) ~= nil end
 local function estModem(it) return it and MODEMS[it.name] == true end
+-- Seul le modem ordinaire est equipe par une tortue : le modem Ender
+-- (wireless_modem_advanced) est un bloc a poser (central, hotes GPS).
+local function estModemNormal(it) return it and it.name == "computercraft:wireless_modem_normal" end
 local function estEtabli(it) return it and it.name == "minecraft:crafting_table" end
 
 local function slotDe(test)
@@ -112,14 +115,14 @@ end
 function R.actif()
   if modemSansFil() ~= nil then return true end
   return turtle ~= nil and (coteDe(estChunk) ~= nil or slotDe(estChunk) ~= nil)
-    and slotDe(estModem) ~= nil
+    and slotDe(estModemNormal) ~= nil
 end
 
 -- Echange le controleur contre le modem, appelle f() (envoi), puis
 -- remet le controleur. Renvoie le resultat de f, ou false.
 local function avecModem(f)
   local cote = coteDe(estChunk)
-  local slot = slotDe(estModem)
+  local slot = slotDe(estModemNormal)
   if not (cote and slot) then return false end
   if not equiperSur(cote, slot) then return false end
   local res = false
@@ -139,12 +142,12 @@ end
 function R.equiper()
   if not turtle then return false end
   R.restaurer()                 -- le controleur de chunks passe avant tout
-  if R.chunky() then return slotDe(estModem) ~= nil end
+  if R.chunky() then return slotDe(estModemNormal) ~= nil end
   if modemSansFil() then return R.ouvrir() end
   local slot
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
-    if d and MODEMS[d.name] then slot = s; break end
+    if estModemNormal(d) then slot = s; break end
   end
   if not slot then return false end
   local g = turtle.getEquippedLeft and turtle.getEquippedLeft()
