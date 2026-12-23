@@ -60,7 +60,9 @@ local CARBURANT_VISE = 900
 local SEC = 40              -- sous ce niveau, elle ne bouge plus : elle attend du charbon
 local RESERVE = 60          -- carburant jamais depense en tournee (de quoi rentrer et se depanner)
 local DEPANNAGE = 150       -- sous ce niveau, sans charbon au coffre, elle brule des buches de sa recolte
-local POUSSES_MIN = 3       -- sous ce stock de pousses, elle balaie les feuilles (elles en donnent)
+local POUSSES_MIN = 1       -- sans pousse du tout au moment de couper, elle balaie les feuilles (dernier recours : ~90 de carburant pour ~2 pousses)
+local POUSSES_CIBLE = 6     -- sous ce stock, elle ramasse au sol les pousses tombees des feuilles qui se decomposent
+local DELAI_RAMASSAGE = 150 -- s apres la coupe : ~90 % des feuilles sont tombees, les pousses restent 5 min au sol
 local RAYON_BRANCHES = 4    -- les branches d'un gros chene (a branches) se suivent jusqu'a 4 cases du tronc
 local H_RATISSAGE = 12      -- hauteur explore au-dessus d'un emplacement pour retrouver des branches laissees
 local DEPENSE_BRANCHES = 250 -- carburant au plus depense a suivre les branches d'un arbre
@@ -100,6 +102,9 @@ for j = 1, RANGS do
     ARBRES[#ARBRES + 1] = { x = x, z = z, cle = x .. "," .. z }
   end
 end
+
+local TRONCS = {}           -- colonnes des troncs de nos arbres
+for _, t in ipairs(ARBRES) do TRONCS[t.x .. "," .. t.z] = true end
 
 -- ---------------------------------------------------------------------
 -- Fichiers
@@ -266,6 +271,16 @@ local function estNaturel(nom)
     or nom:find("grass_block", 1, true) ~= nil or nom:find("sapling", 1, true) ~= nil
 end
 local doux = false
+-- Buches d'arbres naturels (la base est dans une sparse_jungle, pleine de gros chenes a lianes) :
+-- quand elle creuse un tronc en passant, ou en voit un au-dessus d'elle dans un couloir,
+-- l'arbre reste en l'air (les buches ne tombent pas). Elle note l'endroit ; traiterBouts
+-- recupere ensuite ces buches, a portee de ses emplacements seulement.
+local bouts, enSuivi = {}, false
+local function noterBout(x, y, z)
+  if enSuivi or #bouts >= 12 then return end
+  for _, g in ipairs(bouts) do if g[1] == x and g[2] == y and g[3] == z then return end end
+  bouts[#bouts + 1] = { x, y, z }
+end
 local function DIR_VECTEUR(d) return { DX[d], DZ[d] } end
 local function peutCreuser(x, y, z, nom)
   -- ferme des perles (puits en x = 1, salle sous x 0..2, z -5..-12) : jamais
@@ -306,6 +321,11 @@ local function pas(sens, dx, dy, dz)
     if BOUGER[sens]() then
       etat.x, etat.y, etat.z, etat.mouvement = nx, ny, nz, nil
       sauver()
+      -- au sol, dans un couloir : une buche au-dessus (arbre naturel, tronc coupe plus bas) ?
+      if ny == 0 and not TRONCS[nx .. "," .. nz] and not enSuivi then
+        local vuH, bH = turtle.inspectUp()
+        if vuH and estBuche(bH.name) then noterBout(nx, 1, nz) end
+      end
       return true
     end
     etat.mouvement = nil
@@ -314,6 +334,7 @@ local function pas(sens, dx, dy, dz)
       if bloc.name:find("^computercraft:") then
         sleep(2)                 -- une tortue : elle va passer
       elseif peutCreuser(nx, ny, nz, bloc.name) then
+        if estBuche(bloc.name) and not TRONCS[nx .. "," .. nz] then noterBout(nx, ny, nz) end
         CREUSER[sens]()
         sleep(0.2)               -- sable, gravier qui tombent
       else
@@ -592,8 +613,6 @@ end
 -- bornes, le retour toujours garanti.
 local function distance(x1, z1, x2, z2) return math.abs(x1 - x2) + math.abs(z1 - z2) + 3 end
 
-local TRONCS = {}
-for _, t in ipairs(ARBRES) do TRONCS[t.x .. "," .. t.z] = true end
 
 -- Contenu de la case voisine : d = 0..3 (horizontal), 4 (dessus), 5 (dessous).
 local function inspecter(d)
@@ -644,6 +663,7 @@ local function allerCase(x, y, z)
 end
 
 local function suivreBranches(a, graines, urgence)
+  enSuivi = true
   local f0 = carburant()
   local pile, fait, vus = {}, {}, {}
   local function ajouter(x, y, z)
@@ -713,6 +733,7 @@ local function suivreBranches(a, graines, urgence)
       end
     end
   end
+  enSuivi = false
   return cases, (#pile == 0 and not incomplet)
 end
 
@@ -791,30 +812,67 @@ local function couper(a, peutBalayer, urgence, aussiRatisser)
   return true, balayer_, fini
 end
 
--- Une seule fois par emplacement (arbres coupes avant que les branches soient
--- suivies) : elle monte dans la colonne libre du tronc, au-dessus de la pousse
--- (jamais dessus), regarde les 4 cotes a chaque niveau et suit les branches
--- laissees en l'air : elles partent de la colonne du tronc.
+-- Detecteur de branches oubliees. Depuis le tronc, elle ne voit que les buches
+-- collees aux 4 faces de la colonne : une branche qui part en diagonale (a la fois
+-- en x et en z) n'est jamais vue, et reste en l'air. Mais les feuilles qui
+-- l'entourent ne se decomposent pas : ~2 minutes apres la coupe, une feuille
+-- encore la, a cote de la colonne, trahit une branche. Elle monte donc dans
+-- la colonne du tronc (jamais sur la pousse), regarde les 4 cotes de chaque niveau
+-- (feuille ou buche) et, aux niveaux ou il en reste, fait le tour de l'anneau de
+-- rayon 1 (les buches de l'anneau sont coupees, celles qui touchent l'anneau sont
+-- des graines) avant de suivre les branches. A faire apres le delai de
+-- decomposition (DELAI_RAMASSAGE) ; aussi une fois par emplacement pour les arbres
+-- coupes avant ce suivi.
+local ANNEAU = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 }, { 1, 0 } }
 local function ratisser(a, urgence)
   local ok = axe("y", 1)
   if ok then ok = axe("z", a.z) end
-  local graines = {}
+  local graines, niveaux = {}, {}
   local complet = ok
   doux = true
+  enSuivi = true                  -- les buches creusees ici ne sont pas des « bouts » d'arbre naturel
+  local f0, avant = carburant(), compter(estBuche)
   if ok then
-    for y = 1, H_RATISSAGE do
+    for y = 2, H_RATISSAGE do
       if not axe("y", y) then break end
-      regarderCotes_(graines)
-      if not peutContinuer(a, urgence) then break end
+      local signe = false
+      for d = 0, 3 do
+        local nom = inspecter(d)
+        if nom and estBuche(nom) then graines[#graines + 1] = { posVoisin(d) }; signe = true
+        elseif nom and estFeuille(nom) then signe = true end
+      end
+      if signe then niveaux[#niveaux + 1] = y end
+      if not peutContinuer(a, urgence) then complet = false; break end
+    end
+    table.sort(niveaux, function(u, v) return u > v end)
+    for i = 1, math.min(#niveaux, 3) do
+      local y = niveaux[i]
+      if not peutContinuer(a, urgence) then complet = false; break end
+      allerCase(a.x, etat.y, a.z)
+      axe("y", y)
+      for _, c in ipairs(ANNEAU) do
+        local n0 = compter(estBuche)
+        if allerCase(a.x + c[1], y, a.z + c[2]) then
+          if compter(estBuche) > n0 then graines[#graines + 1] = { etat.x, etat.y, etat.z } end
+          for d = 0, 3 do
+            local nom = inspecter(d)
+            if nom and estBuche(nom) then graines[#graines + 1] = { posVoisin(d) } end
+          end
+        end
+      end
+      allerCase(a.x, y, a.z)
     end
     if #graines > 0 then
-      local avant = compter(estBuche)
       local cases, fini = suivreBranches(a, graines, urgence)
-      complet = fini
-      journal(("Branches laissees retrouvees en %s : %d case(s), %d buche(s)%s"):format(a.cle, cases,
-        compter(estBuche) - avant, fini and "" or " (pas fini : carburant ou limite)"))
+      complet = complet and fini
+    end
+    if #niveaux > 0 or compter(estBuche) > avant then
+      journal(("Restes de cime en %s (feuilles ou buches aux niveaux %s) : %d buche(s) recuperees, %s de carburant%s"):format(
+        a.cle, table.concat(niveaux, ","), compter(estBuche) - avant,
+        tostring(f0 ~= math.huge and f0 - carburant() or "?"), complet and "" or " (pas fini : carburant ou limite)"))
     end
   end
+  enSuivi = false
   allerCase(a.x, etat.y, a.z)
   doux = false
   if etat.y > 0 then axe("z", a.z + 1) end
@@ -823,7 +881,50 @@ local function ratisser(a, urgence)
   return ok and complet
 end
 
+-- Pousses tombees au sol : apres la coupe, les feuilles se decomposent toutes seules
+-- (en une ou deux minutes) et lachent des pousses, des batons, des pommes, qui restent
+-- 5 minutes par terre. Elle passe en vol (y = 1) au-dessus des cases du sol sous la
+-- cime et ramasse ce qu'il y a dessous (suckDown) : ~25 cases pour environ 2 pousses,
+-- contre ~70 cases et ~90 de carburant pour balayer les feuilles une a une. Elle
+-- ne descend jamais sur la pousse qu'elle vient de planter.
+local function ramasserPousses(a)
+  local avant = compter(estLaPousse)
+  doux = true
+  local ok = axe("y", 1)
+  if ok then
+    local sens = 1
+    for dz = 2, -2, -1 do
+      local largeur = (math.abs(dz) == 2) and 1 or 2      -- sans les coins de la cime
+      local de, fin, pa = -largeur, largeur, 1
+      if sens < 0 then de, fin, pa = largeur, -largeur, -1 end
+      for dx = de, fin, pa do
+        if allerCase(a.x + dx, 1, a.z + dz) then
+          for _ = 1, 4 do if not turtle.suckDown() then break end end
+        end
+      end
+      sens = -sens
+    end
+  end
+  allerCase(a.x, etat.y, a.z + 1)
+  doux = false
+  axe("y", 0)
+  tourner(2)
+  return compter(estLaPousse) - avant
+end
+
 -- Ce qui se jette sur place : gravats des collines creusees en chemin.
+-- Dechets : cailloux, herbes, graines de ble, pommes... jamais une graine d'Ender Tendril.
+local function estDechet(nom)
+  if nom:find("tendril", 1, true) then return false end
+  if nom == "minecraft:apple" then return true end
+  for _, m in ipairs(JETER) do
+    if nom:find(m, 1, true) then return true end
+  end
+  return false
+end
+
+-- A ne jamais faire face a un coffre : les dechets iraient dedans. Au parking
+-- ou dans la foret, ils tombent par terre.
 local function jeterGravats()
   local terre = 0
   for s = 1, 16 do
@@ -836,11 +937,7 @@ local function jeterGravats()
   end
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
-    if d then
-      for _, m in ipairs(JETER) do
-        if d.name:find(m, 1, true) then turtle.select(s); turtle.drop(); break end
-      end
-    end
+    if d and estDechet(d.name) then turtle.select(s); turtle.drop() end
   end
   turtle.select(1)
 end
@@ -853,7 +950,7 @@ local function aDeposer()
   local pousses = 0
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
-    if d and not estCharbon(d.name) and not estTerre(d.name) then
+    if d and not estCharbon(d.name) and not estTerre(d.name) and not estDechet(d.name) then
       if estLaPousse(d.name) then
         pousses = pousses + d.count
         if pousses > POUSSES_GARDEES then return true end
@@ -890,11 +987,10 @@ end
 local function deposer()
   local ok, err = versLeDepot()
   if not ok then return nil, err end
-  jeterGravats()
   local pousses = 0
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
-    if d and not estCharbon(d.name) and not estTerre(d.name) then
+    if d and not estCharbon(d.name) and not estTerre(d.name) and not estDechet(d.name) then
       local n = d.count
       if estLaPousse(d.name) then
         local garde = math.max(0, math.min(d.count, POUSSES_GARDEES - pousses))
@@ -1003,6 +1099,39 @@ local function peutPayer(a, cout, urgence)
     >= (urgence and 10 or RESERVE)
 end
 
+local function siteProche(x, z)
+  local meilleur, dmin = ARBRES[1], math.huge
+  for _, t in ipairs(ARBRES) do
+    local d = math.abs(x - t.x) + math.abs(z - t.z)
+    if d < dmin then meilleur, dmin = t, d end
+  end
+  return meilleur
+end
+
+-- Buches d'arbres naturels notees en passant (voir noterBout) : elle les recupere,
+-- avec le meme suivi que les branches, a portee de ses emplacements seulement.
+local function traiterBouts()
+  if #bouts == 0 then return end
+  local graines = {}
+  for _, g in ipairs(bouts) do
+    if dansUneZone(g[1], g[3]) then graines[#graines + 1] = g end
+  end
+  if #graines == 0 then bouts = {}; return end
+  local a = siteProche(graines[1][1], graines[1][3])
+  if not peutPayer(a, 150) then return end            -- trop juste : on garde la note pour plus tard
+  bouts = {}
+  local x0, y0, z0 = etat.x, etat.y, etat.z
+  local avant, f0 = compter(estBuche), carburant()
+  doux = true
+  local cases, fini = suivreBranches(a, graines, false)
+  axe("x", x0); axe("z", z0); axe("y", y0)           -- retour par le haut, jamais sur une pousse
+  doux = false
+  tourner(2)
+  journal(("Arbre naturel a portee : %d case(s), %d buche(s) recuperees, %s de carburant%s"):format(
+    cases, compter(estBuche) - avant, tostring(f0 ~= math.huge and f0 - carburant() or "?"),
+    fini and "" or " (pas fini : carburant ou limite)"))
+end
+
 -- Les rangs tournent d'une tournee a l'autre et se parcourent en serpentin :
 -- peu de marche, et aucun rang n'est toujours le dernier servi.
 local function ordreArbres(b)
@@ -1036,7 +1165,7 @@ local function tournee(permis, buches, urgence)
   b.arbres = b.arbres or {}
   b.cout = b.cout or {}
   local cout = { sobre = b.cout.sobre or 20, balai = b.cout.balai or 110, degage = b.cout.degage or 60,
-    ratisse = b.cout.ratisse or 40 }
+    ratisse = b.cout.ratisse or 40, ramasse = b.cout.ramasse or 30 }
   -- monde de la version precedente (des arbres ont ete coupes sans suivre leurs branches) : un ratissage
   -- unique par emplacement ; monde neuf : inutile
   if b.v == nil then b.v = next(b.arbres) and 1 or 2 end
@@ -1071,6 +1200,7 @@ local function tournee(permis, buches, urgence)
     end
     if aVoir or aDeg or aRat then
       -- jamais de buche perdue : inventaire presque plein = elle vide d'abord
+      if libres() < 4 then jeterGravats() end
       if libres() < 4 then
         local n = deposer()
         if n == nil then manque = true; break end
@@ -1079,6 +1209,7 @@ local function tournee(permis, buches, urgence)
       vus = vus + 1
       local ok, err = versArbre(a)
       if not ok then return false, err end
+      if not urgence then traiterBouts() end
       local vu, bloc = turtle.inspect()
       s.devant = vu and bloc.name or "rien"
       if vu and estBuche(bloc.name) then
@@ -1098,8 +1229,29 @@ local function tournee(permis, buches, urgence)
           journal(("Arbre %s coupe : %d buche(s), %s carburant%s"):format(a.cle, gain,
             tostring(depense), balaye and ", feuilles balayees" or ""))
           s = { degage = true, ratisse = true, reste = (fini == false) or nil }   -- reste : a finir depuis le haut du site
+          local tCoupe = maintenant()
           local p, pe = planter(a, s)
           if not p then journal("Pas replante : " .. tostring(pe)) end
+          -- apres la decomposition des feuilles (attente gratuite : l'economie avant
+          -- la vitesse) : pousses tombees au sol, puis detecteur de branches oubliees
+          if not urgence and peutPayer(a, cout.ramasse + cout.ratisse) then
+            local reste = tCoupe + DELAI_RAMASSAGE - maintenant()
+            if reste > 0 then
+              local info = { role = "bucheronne", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
+                mode = "attente", message = "j'attends la chute des feuilles de " .. a.cle }
+              if radio and radio.dormir then radio.dormir(reste, info) else sleep(reste) end
+            end
+            if compter(estLaPousse) < POUSSES_CIBLE then
+              local fp = carburant()
+              local n = ramasserPousses(a)
+              mesurer(cout, "ramasse", fp ~= math.huge and (fp - carburant()) or nil)
+              journal(("Pousses ramassees au sol autour de %s : %d (stock %d), %s de carburant"):format(
+                a.cle, n, compter(estLaPousse), tostring(fp ~= math.huge and (fp - carburant()) or "?")))
+            end
+            local fr = carburant()
+            if not ratisser(a, urgence) then s.reste = true end
+            mesurer(cout, "ratisse", fr ~= math.huge and (fr - carburant()) or nil)
+          end
         end
       else
         if aDeg then
@@ -1137,6 +1289,7 @@ local function tournee(permis, buches, urgence)
       ecrireBois(b)
     end
   end
+  if not urgence then traiterBouts() end
   return true, coupes, vus, manque
 end
 
@@ -1146,6 +1299,7 @@ end
 
 local function boucle()
   while true do
+    local debutTournee = maintenant()
     etat.mode = "tournee"
     sauver()
     -- plein d'abord (elle porte encore ses buches : en panne seche, sans
@@ -1203,7 +1357,9 @@ local function boucle()
     -- signe de vie toutes les minutes pendant l'attente (central : muette apres 15 min)
     local info = { role = "bucheronne", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
       mode = etat.mode, message = "en attente de la prochaine tournee" }
-    if radio and radio.dormir then radio.dormir(ATTENTE, info) else sleep(ATTENTE) end
+    -- la tournee est longue (attentes de decomposition) : on en deduit la duree de l'attente
+    local attente = math.max(120, ATTENTE - (maintenant() - debutTournee))
+    if radio and radio.dormir then radio.dormir(attente, info) else sleep(attente) end
   end
 end
 

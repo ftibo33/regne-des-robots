@@ -83,8 +83,10 @@ local JETER = {
   ["minecraft:raw_copper"] = true, ["minecraft:copper_ore"] = true,
   ["minecraft:deepslate_copper_ore"] = true,
   -- vegetation ramassee en surface (recolte de sable). Les pousses
-  -- d'arbre (saplings), graines et pommes sont gardees : replantation
-  -- et fermes plus tard.
+  -- d'arbre (saplings) sont gardees. Pommes et graines de ble sont jetees
+  -- (decision de Frank, 22 dec.) ; jamais les graines Ender Tendril, dont le
+  -- nom est different.
+  ["minecraft:apple"] = true, ["minecraft:wheat_seeds"] = true,
   ["minecraft:dandelion"] = true, ["minecraft:poppy"] = true,
   ["minecraft:blue_orchid"] = true, ["minecraft:allium"] = true,
   ["minecraft:azure_bluet"] = true, ["minecraft:red_tulip"] = true,

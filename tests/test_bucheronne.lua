@@ -446,6 +446,42 @@ do
   verifier(compte(S.carbu.inv, function(n) return n:find("charcoal") end) > 0, "du charbon reste au coffre")
 end
 
+print("20. pommes et graines de ble : jamais dans le depot, graines Ender Tendril gardees")
+do
+  local S = base({ buches = 10 })
+  S.ajouter("minecraft:apple", 12)
+  S.ajouter("minecraft:wheat_seeds", 20)
+  S.ajouter("endertendril:ender_tendril_seed", 4)
+  for i = 1, 6 do S.ajouter("minecraft:dirt", 64) end   -- inventaire presque plein
+  S.fin = 60 * 60
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(compte(S.depot.inv, nom("minecraft:apple")) == 0, "aucune pomme au depot")
+  verifier(compte(S.depot.inv, nom("minecraft:wheat_seeds")) == 0, "aucune graine de ble au depot")
+  verifier(compte(S.carbu.inv, nom("minecraft:apple")) + compte(S.carbu.inv, nom("minecraft:wheat_seeds")) == 0, "rien au coffre du haut")
+  local tendril = compte(S.t.inv, nom("endertendril:ender_tendril_seed")) + compte(S.depot.inv, nom("endertendril:ender_tendril_seed"))
+  verifier(tendril == 4, "graines Ender Tendril conservees : " .. tendril)
+end
+
+print("21. pousses tombees des feuilles : ramassees au sol en vol, sans balayer")
+do
+  local S = base({ pousses = 8 })
+  S.sol = {}
+  for _, x in ipairs({ 8, 12, 16, 20 }) do for _, z in ipairs({ -10, -14, -18 }) do
+    S.sol[cle(x + 2, 0, z + 1)] = { { name = POUSSE, count = 2 } }
+    S.sol[cle(x - 1, 0, z - 2)] = { { name = "minecraft:apple", count = 1 } }
+  end end
+  S.fin = 6 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  local tout = table.concat(S.sortie, "\n")
+  verifier(tout:find("Pousses ramassees", 1, true) ~= nil, "annonce le ramassage au sol")
+  local restes = 0
+  for _, l in pairs(S.sol) do for _, it in ipairs(l) do if it.name == POUSSE then restes = restes + it.count end end end
+  verifier(restes < 24, "des pousses ont ete ramassees : il en reste " .. restes .. " sur 24")
+  verifier(S.t.fuel > 0, "carburant restant " .. S.t.fuel)
+end
+
 print("17. entre 'a sec' et 'depannage' (84), sans charbon ni buche : tournee de depannage, pas de blocage")
 do
   local S = base()
@@ -540,10 +576,10 @@ do
   verifier(restes == 0, "branches laissees encore en l'air : " .. restes)
   verifier(pousses == 12, "les 12 emplacements gardent pousse ou arbre : " .. pousses)
   local tout = table.concat(S.sortie, "\n")
-  verifier(tout:find("Branches laissees retrouvees", 1, true) ~= nil, "annonce le ratissage")
+  verifier(tout:find("Restes de cime", 1, true) ~= nil, "annonce le ratissage")
   local n = 0
-  for _ in tout:gmatch("Branches laissees retrouvees") do n = n + 1 end
-  verifier(n <= 12, "au plus un ratissage par emplacement : " .. n)
+  for _ in tout:gmatch("Restes de cime") do n = n + 1 end
+  verifier(n <= 36, "au plus un ratissage par arbre coupe : " .. n)
   verifier(S.t.fuel > 0, "carburant restant " .. S.t.fuel)
   if echecs > 0 then for i = math.max(1, #S.sortie - 25), #S.sortie do print("     > " .. S.sortie[i]) end end
 end
