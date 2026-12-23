@@ -96,6 +96,12 @@ local function auMinage()
   repeat
     tours = tours + 1
     S.limiteActions = S.actions + 3000
+    -- s'arrete des l'arrivee au minage : le test place ses minerais devant la
+    -- tortue et ne doit pas dependre du nombre d'actions du depart
+    S.arretSi = function()
+      local x = etat(S)
+      return x and x.plan == "galeries" and x.niveau and x.mode == "minage" and x.y <= x.niveau
+    end
     if tours == 1 then sim.lancer(S, PROG, "base") else sim.lancer(S, PROG, "reprendre") end
     e = etat(S)
   until (e and e.plan == "galeries" and e.niveau and e.mode == "minage" and e.y <= e.niveau) or tours > 80
