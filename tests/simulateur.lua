@@ -585,10 +585,11 @@ function M.nouveau(opts)
       grille = { [1] = "mekanism:ingot_steel", [2] = "minecraft:glass", [3] = "mekanism:ingot_steel",
                  [5] = "minecraft:glass", [6] = "mekanism:ingot_osmium", [7] = "minecraft:glass",
                  [9] = "mekanism:ingot_steel", [10] = "minecraft:glass", [11] = "mekanism:ingot_steel" } },
+    -- Enrichment Chamber : le tag mekanism:alloys/basic ne contient que la redstone
     { produit = "mekanism:enrichment_chamber", n = 1,
-      grille = { [1] = "mekanism:alloy_infused", [2] = "mekanism:basic_control_circuit", [3] = "mekanism:alloy_infused",
+      grille = { [1] = "minecraft:redstone", [2] = "mekanism:basic_control_circuit", [3] = "minecraft:redstone",
                  [5] = "minecraft:iron_ingot", [6] = "mekanism:steel_casing", [7] = "minecraft:iron_ingot",
-                 [9] = "mekanism:alloy_infused", [10] = "mekanism:basic_control_circuit", [11] = "mekanism:alloy_infused" } },
+                 [9] = "minecraft:redstone", [10] = "mekanism:basic_control_circuit", [11] = "minecraft:redstone" } },
     -- usine a tortues
     { produit = "minecraft:oak_planks", n = 4, grille = { [1] = "minecraft:oak_log" } },
     { produit = "functionalstorage:oak_4", n = 4, grille = { [1] = "minecraft:chest",

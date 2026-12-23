@@ -4251,12 +4251,12 @@ end
 -- Enrichment Chamber : seconde unite, a z = K.Z_CHAMBRE, meme disposition que
 -- la premiere (Heat Generator x=-8, machine x=-7, trois cavites de lave) mais
 -- avec SON generateur : aucune machine ne partage l'energie. Fabriquee quand
--- les alliages, circuits et lingots d'acier de l'infuseur sont au depot.
+-- les circuits et lingots d'acier de l'infuseur (et 4 redstone) sont au depot.
 -- ---------------------------------------------------------------------
 K.Z_CHAMBRE = 4
 K.CASING = "mekanism:steel_casing"
 K.CHAMBRE = "mekanism:enrichment_chamber"
-K.ALLIAGE, K.CIRCUIT, K.ACIER = "mekanism:alloy_infused", "mekanism:basic_control_circuit", "mekanism:ingot_steel"
+K.CIRCUIT, K.ACIER = "mekanism:basic_control_circuit", "mekanism:ingot_steel"
 
 function K.chambreFaite()
   local u = etat and etat.machines and etat.machines.u2
@@ -4301,10 +4301,10 @@ function K.avoirChambre(u)
     end
   end
   local planche = buche and buche.name:gsub("_log$", "_planks"):gsub("_stem$", "_planks") or nil
-  local F, O, C, A, Ci, S, G, X = K.FER, K.LINGOT_OSMIUM, K.LINGOT_CUIVRE, K.ALLIAGE, K.CIRCUIT, K.ACIER, K.VERRE, K.CASING
+  local F, O, C, A, Ci, S, G, X = K.FER, K.LINGOT_OSMIUM, K.LINGOT_CUIVRE, K.REDSTONE, K.CIRCUIT, K.ACIER, K.VERRE, K.CASING
   local faitCasing = aChambre or aCasing
   local besoin = {
-    { A, aChambre and 0 or 4, "Infused Alloy" },
+    { A, aChambre and 0 or 4 + K.reserveRedstone(), "redstone (reserve de " .. K.reserveRedstone() .. " comprise)" },
     { Ci, aChambre and 0 or 2, "Basic Control Circuit" },
     { S, faitCasing and 0 or 4, "Steel Ingot" },
     { G, faitCasing and 0 or 4, "verre" },
@@ -4702,8 +4702,11 @@ K.RECETTES_INFUSEUR = {
     sortie = "mekanism:dust_steel" },
 }
 -- Stock voulu (depot + inventaire) pour une Enrichment Chamber :
--- 4 alliages, 2 circuits, 4 aciers (pour le boitier).
-K.CIBLES_MEK = { alliage = 4, circuit = 2, acier = 4 }
+-- 2 circuits, 4 aciers (pour le boitier) ; plus d'acier des que le Steel Casing existe.
+-- (la chambre demande de la REDSTONE, pas des alliages : le tag
+-- mekanism:alloys/basic ne contient que la poudre de redstone ; l'Infused
+-- Alloy est dans alloys/infused. Cible d'alliages donc a 0.)
+K.CIBLES_MEK = { alliage = 0, circuit = 2, acier = 4 }
 K.CIBLES_APRES = { alliage = 0, circuit = 0, acier = 0 }   -- Enrichment Chamber posee
 K.LOT_INFUSEUR = 16             -- au plus ce nombre d'operations d'un coup
 K.CARBONES = { "minecraft:charcoal", "minecraft:coal" }   -- charbon de bois d'abord
@@ -4712,7 +4715,11 @@ K.CARBONES = { "minecraft:charcoal", "minecraft:coal" }   -- charbon de bois d'a
 -- disponibles) ; nil si rien a faire.
 function K.choisirRecette(stock)
   local R, C = K.RECETTES_INFUSEUR, K.CIBLES_MEK
-  if K.chambreFaite() then C = K.CIBLES_APRES end
+  if K.chambreFaite() or stock(K.CHAMBRE) > 0 then
+    C = K.CIBLES_APRES
+  elseif stock(K.CASING) > 0 then
+    C = { alliage = 0, circuit = C.circuit, acier = 0 }   -- le boitier est fait : plus d'acier, mais les circuits
+  end
   local function carbones()
     local n = 0
     for _, nom in ipairs(K.CARBONES) do n = n + stock(nom) end
@@ -4740,12 +4747,14 @@ function K.choisirRecette(stock)
   end
   -- acier : fer enrichi -> poudre -> (four) lingot
   local enrichi, poudre, lingot = stock(R.fer_enrichi.sortie), stock(R.acier.sortie), stock("mekanism:ingot_steel")
-  manque = C.acier - lingot - poudre
+  -- ce qui cuit au four n'est lu nulle part : etat.acierFait compte les poudres deja reprises
+  local fait = math.max(lingot + poudre, (etat and etat.acierFait) or 0)
+  manque = C.acier - fait
   if manque > 0 then
     local n = lot("acier", math.min(manque, enrichi))
     if n > 0 then return "acier", n end
   end
-  manque = C.acier - lingot - poudre - enrichi
+  manque = C.acier - fait - enrichi
   if manque > 0 then
     local n = lot("fer_enrichi", manque)
     if n > 0 then return "fer_enrichi", n end
@@ -4827,8 +4836,12 @@ function K.infuseurService()
           local avant = compterInventaire(estNom(sortie.name))
           local n = 0
           while turtle.suckDown() and n < 8 do n = n + 1 end
-          journal(("Infuser : %d %s repris"):format(
-            compterInventaire(estNom(sortie.name)) - avant, sortie.name))
+          local recu = compterInventaire(estNom(sortie.name)) - avant
+          if sortie.name == K.RECETTES_INFUSEUR.acier.sortie and recu > 0 then
+            etat.acierFait = (etat.acierFait or 0) + recu
+            sauver()
+          end
+          journal(("Infuser : %d %s repris"):format(recu, sortie.name))
         end
       end
       local _, entree2 = appel("getInput")
