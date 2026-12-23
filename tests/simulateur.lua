@@ -437,6 +437,7 @@ function M.nouveau(opts)
       if it then
         if it.name ~= "minecraft:crafting_table" and it.name ~= "minecraft:diamond_pickaxe"
             and it.name ~= "computercraft:wireless_modem_normal"
+            and it.name ~= "computercraft:wireless_modem_advanced"
             and it.name ~= "advancedperipherals:chunk_controller" then
           return false, "Not a valid upgrade"
         end
@@ -537,7 +538,7 @@ function M.nouveau(opts)
     if cote == "left" and T.gauche == "minecraft:crafting_table" then return { types = { "workbench" }, craft = craft } end
     if cote == "right" and T.droite == "minecraft:crafting_table" then return { types = { "workbench" }, craft = craft } end
     local equipe = (cote == "left" and T.gauche) or (cote == "right" and T.droite)
-    if equipe == "computercraft:wireless_modem_normal" then
+    if equipe == "computercraft:wireless_modem_normal" or equipe == "computercraft:wireless_modem_advanced" then
       return { types = { "modem" }, isWireless = function() return true end }
     end
     if equipe then return nil end

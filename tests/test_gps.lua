@@ -49,6 +49,7 @@ local function base(opts)
   for _, it in ipairs(KIT) do S.ajouter(it[1], it[2]) end
   os.execute(("cp tortues/central.lua %s/central.lua"):format(S.dossier))
   os.execute(("cp tortues/maj.lua %s/maj.lua"):format(S.dossier))
+  os.execute(("cp tortues/radio.lua %s/radio.lua"):format(S.dossier))
   S.reglages = { RAYON_SABLE = 6, PAROIS = false }
   if opts.or_ then
     S.depot.inv[20] = { name = "minecraft:gold_ingot", count = opts.or_ }
@@ -118,6 +119,30 @@ do
   sim.lancer(S, PROG, "gps")
   verifier(S.bloc(-4, 4, -6) == nil, "aucun hote pose")
   verifier(not lireFichier(S.dossier .. "/base_gps"), "pas d'etat GPS")
+end
+
+print("5. modem Ender equipe par erreur, etabli equipe, deux modems dans l'inventaire")
+do
+  local S = base({ or_ = 40, yeux = 5 })
+  sim.lancer(S, PROG, "central")
+  local T = S.tortue
+  -- etat observe en jeu : le modem Ender est equipe, l'ordinaire dans l'inventaire
+  T.gauche = "computercraft:wireless_modem_advanced"
+  T.droite = "minecraft:diamond_pickaxe"
+  S.ajouter("computercraft:wireless_modem_normal", 1)
+  local table_ = false
+  for _, it in pairs(T.inv) do if it.name == "minecraft:crafting_table" then table_ = true end end
+  if not table_ then S.ajouter("minecraft:crafting_table", 1) end
+  local ok, err = sim.lancer(S, PROG, "gps")
+  verifier(ok, "gps termine sans erreur " .. tostring(err))
+  verifier((lireFichier(S.dossier .. "/base_gps") or ""):find("%[\"fini\"%] = true") ~= nil, "constellation finie")
+  verifier(T.gauche ~= "computercraft:wireless_modem_advanced" and T.droite ~= "computercraft:wireless_modem_advanced",
+    "le modem Ender n'est plus equipe")
+  verifier(T.gauche == "computercraft:wireless_modem_normal" or T.droite == "computercraft:wireless_modem_normal",
+    "le modem ordinaire est equipe")
+  verifier(compte(S.depot.inv, "minecraft:gold_ingot") == 8, "le modem equipe a servi : 8 lingots d'or gardes")
+  local tout = table.concat(S.sortie, " | ")
+  verifier(tout:find("plus de modem Ender") == nil, "pas de panne de modem Ender")
 end
 
 print("4. radio.localiser (gps.locate simule)")
