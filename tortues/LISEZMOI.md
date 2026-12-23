@@ -185,7 +185,7 @@ Comment elle s'y prend :
 
 **Commande `pionniere sable`** : récolte tout de suite jusqu'à **256 sables** (ici, le verre ne compte pas), sans attendre que le stock baisse. Elle saute les colonnes déjà notées sans sable (fichier `sabliere`, conservé par `maj`). **`pionniere sable oublier`** efface cette liste et revisite tout : utile si tu as ajouté du sable autour ou déplacé la base. Si elle ne sort pas, elle dit pourquoi, avec les chiffres : sable et verre trouvés dans chaque coffre, ou carburant actuel et carburant nécessaire.
 
-Elle laisse des trous de 3 blocs dans la plage, jamais collés à l'eau. Les fleurs et herbes ramassées en descendant vont à la poubelle ; les pousses d'arbre, graines et pommes sont gardées (replantation et fermes plus tard).
+Elle laisse des trous de 3 blocs dans la plage, jamais collés à l'eau. Les fleurs et herbes ramassées en descendant vont à la poubelle ; les pousses d'arbre sont gardées. Les pommes et graines de blé vont aussi à la poubelle (jamais les graines Ender Tendril).
 
 **Plafond de verre** : elle ne cuit le sable que tant que le dépôt a moins de **128 verres** (`LIMITE_VERRE`, sable en cuisson compris). Au-delà, le sable reste en sable au dépôt. Si du sable attend déjà dans le coffre à cuire alors que le plafond est atteint, elle le reprend au passage suivant et le range au dépôt (le reste du coffre à cuire y retourne).
 
@@ -381,6 +381,12 @@ But : ne jamais manquer de charbon. Une tortue dédiée cultive des chênes ; la
 **Côté pionnière** : à chaque passage à la base, elle reprend les bûches du dépôt au-delà de 16 et les met au coffre à cuire, tant que le coffre du haut a moins de 512 charbons (`CHARBON_VOULU`). Pour que ça tourne sans toi : `pionniere atelier veille` la garde à la base, elle repasse toutes les 10 min. Le charbon de bois cuit retourne au coffre du haut.
 
 **Fours** : elle remplit désormais les fours par paquets de 8 (1 charbon cuit 8 items) : 6 minerais vont dans un seul four au lieu d'être étalés sur 3 (2 charbons gaspillés).
+
+**Pousses, déchets, restes de cime** (PR « récolter plus de bois ») :
+- Les feuilles d'un arbre coupé se décomposent en 1 à 2 minutes et lâchent des pousses, des bâtons et des pommes, qui restent 5 minutes par terre. Après avoir replanté, elle attend 150 s, puis **survole à y = 1 la cime (5 x 5 sans les coins)** et ramasse ce qui est au sol (`suckDown`), environ 25 de carburant pour 2 pousses, contre 90 pour balayer les feuilles. Le balayage n'a lieu que si le stock de pousses est à 0 (`POUSSES_MIN = 1`).
+- **Restes de cime** : des feuilles qui restent en hauteur après la coupe trahissent une bûche orpheline (les feuilles ne se décomposent qu'à plus de 6 blocs de toute bûche). Elle monte la colonne en regardant les 4 côtés, puis suit les branches depuis les niveaux signalés.
+- **Arbres naturels** croisés en route : les bûches rencontrées sont notées et suivies si un de ses emplacements est proche.
+- **Déchets** : pommes et graines de blé sont jetés au parking ou en forêt, jamais face à un coffre (ils n'iront plus au dépôt). Les graines Ender Tendril ne sont jamais jetées.
 
 **Commandes** : `bucheronne` relance, `bucheronne etat` résume les arbres.
 
