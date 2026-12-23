@@ -766,7 +766,13 @@ function M.lancer(S, fichier, ...)
   local fh = assert(io.open(fichier, "r"))
   local texte = fh:read("a")
   fh:close()
-  for nom, v in pairs(S.reglages or {}) do
+  -- Les purges du depot sont suspendues dans le programme (PURGES = false) ;
+  -- les tests les gardent actives sauf demande contraire (S.reglages.PURGES).
+  S.reglages = S.reglages or {}
+  if S.reglages.PURGES == nil and texte:find("\nlocal PURGES = ", 1, true) then
+    S.reglages.PURGES = true
+  end
+  for nom, v in pairs(S.reglages) do
     local n
     texte, n = texte:gsub("\nlocal " .. nom .. " = [^\n]-(%s*%-%-)", "\nlocal " .. nom .. " = " .. tostring(v) .. "%1", 1)
     assert(n == 1, "reglage introuvable : " .. nom)

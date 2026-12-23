@@ -268,7 +268,7 @@ do
   local u8 = S8.textutils.serialize({ roles = { bucheronne = 1, fermiere = 2 }, nees = 2 })
   local f = assert(io.open(S8.dossier .. "/usine", "w")); f:write(u8); f:close()
   S8.depot.inv[20] = { name = "minecraft:gold_ingot", count = 8 }
-  S8.depot.inv[21] = { name = "minecraft:redstone", count = 30 }    -- 16 gardees + 1 bloc (9)
+  S8.depot.inv[21] = { name = "minecraft:redstone", count = 73 }    -- 64 gardees (plancher) + 1 bloc (9)
   for tour = 1, 25 do
     S8.limiteActions = S8.actions + 3000
     if tour == 1 then sim.lancer(S8, PROG, "base") else sim.lancer(S8, PROG, "reprendre") end
