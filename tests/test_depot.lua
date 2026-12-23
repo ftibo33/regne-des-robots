@@ -137,5 +137,23 @@ do
   verifier(tout(S, "minecraft:stick") >= 8, "les batons gardes sont encore la")
 end
 
+print("4. osmium garde (plafond 256), autres items Mekanism jetes")
+do
+  local S = base(1000)
+  S.reglages.PURGES = true
+  S.depot.inv[1] = { name = "mekanism:ingot_osmium", count = 64 }
+  S.depot.inv[2] = { name = "mekanism:ingot_osmium", count = 64 }
+  S.depot.inv[3] = { name = "mekanism:ingot_osmium", count = 64 }
+  S.ajouter("mekanism:raw_osmium", 64)
+  S.ajouter("mekanism:raw_osmium", 64)
+  S.ajouter("mekanism:raw_tin", 20)
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  local o = tout(S, "mekanism:raw_osmium") + tout(S, "mekanism:ingot_osmium")
+  verifier(o == 256, "osmium plafonne a 256 (" .. o .. ")")
+  verifier(tout(S, "mekanism:raw_osmium") > 0 or o == 256, "osmium non jete en bloc")
+  verifier(tout(S, "mekanism:raw_tin") == 0, "etain jete")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)

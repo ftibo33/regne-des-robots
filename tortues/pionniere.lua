@@ -112,7 +112,11 @@ local JETER = {
   ["minecraft:glow_lichen"] = true, ["minecraft:hanging_roots"] = true,
   ["minecraft:rooted_dirt"] = true, ["minecraft:cobweb"] = true,
 }
--- Mods dont TOUS les items sont jetes (pour l'instant : Mekanism)
+-- Plafond d'osmium (minerai brut, lingots, blocs : en items) au depot ;
+-- au-dela, le surplus va a la poubelle.
+K.LIMITE_OSMIUM = 256
+-- Mods dont TOUS les items sont jetes (pour l'instant : Mekanism, osmium
+-- excepte : voir K.estOsmium)
 local JETER_MODS = { ["mekanism"] = true }
 
 -- ---------------------------------------------------------------------
@@ -357,9 +361,16 @@ end
 -- ---------------------------------------------------------------------
 -- Inventaire
 -- ---------------------------------------------------------------------
+-- Osmium de Mekanism (minerai, brut, lingot, bloc...) : garde, c'est la base
+-- des machines du tier 1. Les autres items Mekanism restent jetes.
+function K.estOsmium(nom)
+  return nom:match("^mekanism:") ~= nil and nom:find("osmium", 1, true) ~= nil
+end
+
 local function estAJeter(nom)
   if JETER[nom] then return true end
   if estCombustible(nom) then return false end   -- jamais le charbon
+  if K.estOsmium(nom) then return false end      -- ni l'osmium
   local mod = nom:match("^([^:]+):")
   return mod ~= nil and JETER_MODS[mod] == true
 end
@@ -900,6 +911,29 @@ local function deposer()
       end
     end
   end
+
+  -- Osmium au-dela du plafond : a la poubelle (ou devant). Le depot n'est
+  -- lu que si la tortue porte de l'osmium.
+  local stockO
+  for slot = 1, 16 do
+    local d = turtle.getItemDetail(slot)
+    if d and K.estOsmium(d.name) then
+      if not stockO then
+        orienter(2)
+        stockO = compterDans("front", K.estOsmium) or 0
+      end
+      local garde = math.min(d.count, math.max(0, K.LIMITE_OSMIUM - stockO))
+      if not purge then garde = d.count end   -- purges suspendues : tout au depot
+      stockO = stockO + garde
+      if d.count > garde then
+        turtle.select(slot)
+        if not (etat.poubelle and turtle.dropDown(d.count - garde)) then
+          orienter(0); turtle.drop(d.count - garde); orienter(2)
+        end
+      end
+    end
+  end
+  turtle.select(1)
 
   -- Quartz et fragments au-dela du plafond : a la poubelle (ou devant).
   -- Le depot n'est lu que si la tortue porte du quartz ou des fragments.
