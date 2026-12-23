@@ -14,6 +14,7 @@ local M = {}
 local CUISSON = {
   ["minecraft:raw_iron"] = "minecraft:iron_ingot",
   ["minecraft:raw_gold"] = "minecraft:gold_ingot",
+  ["mekanism:raw_osmium"] = "mekanism:ingot_osmium",
   ["minecraft:raw_copper"] = "minecraft:copper_ingot",
   ["minecraft:sand"] = "minecraft:glass",
   ["minecraft:red_sand"] = "minecraft:glass",

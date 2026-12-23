@@ -27,7 +27,7 @@ Crée un profil CurseForge **Minecraft 1.21.1** avec le chargeur **NeoForge**, p
 | NeoForge | 21.1.268 | Chargeur de mods |
 | CC:Tweaked | 1.122.0 | Tortues et ordinateurs. **Pas sur CurseForge** pour 1.21.1 : à prendre sur Modrinth et à glisser dans le dossier `mods` du profil |
 | Advanced Peripherals | 0.7.62b | Chunky Turtle (charge les chunks autour de la tortue), détecteurs |
-| Mekanism | 10.7.19 | Base perso (jetpack) ; les tortues jettent ses minerais pour l'instant |
+| Mekanism | 10.7.20 | Base perso (jetpack) ; les tortues gardent l'osmium (base des machines) et jettent le reste de ses minerais |
 | Trash Cans (SuperMartijn642) | dernière 1.21.1 | Poubelle sous la tortue à la base |
 | Ender Tendril | dernière NeoForge 1.21.1 (Modrinth) | Perles de l'Ender sans mobs (modem sans fil) |
 | Ender Storage (+ CodeChicken Lib) | 2.13 NeoForge 1.21.1 (Modrinth) | Coffres Ender de couleur : deux coffres de même couleur partagent leur contenu. La mineuse nomade en porte un et n'a plus à rentrer à la base. Demande **CodeChicken Lib** |

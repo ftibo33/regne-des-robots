@@ -112,7 +112,16 @@ local JETER = {
   ["minecraft:glow_lichen"] = true, ["minecraft:hanging_roots"] = true,
   ["minecraft:rooted_dirt"] = true, ["minecraft:cobweb"] = true,
 }
--- Mods dont TOUS les items sont jetes (pour l'instant : Mekanism)
+-- Plafond d'osmium (minerai brut, lingots, blocs : en items) au depot ;
+-- au-dela, le surplus va a la poubelle.
+K.LIMITE_OSMIUM = 256
+-- Lingots d'osmium voulus : au-dela, le brut n'est plus cuit (il reste au
+-- depot en brut) pour ne pas brûler du charbon pour rien.
+K.LIMITE_LINGOTS = 128
+K.LINGOT_OSMIUM = "mekanism:ingot_osmium"
+K.BRUT_OSMIUM = "mekanism:raw_osmium"
+-- Mods dont TOUS les items sont jetes (pour l'instant : Mekanism, osmium
+-- excepte : voir K.estOsmium)
 local JETER_MODS = { ["mekanism"] = true }
 
 -- ---------------------------------------------------------------------
@@ -127,6 +136,7 @@ local CUIRE = {
   ["minecraft:raw_iron"] = true, ["minecraft:raw_gold"] = true,
   ["minecraft:sand"] = true, ["minecraft:red_sand"] = true,
   ["minecraft:redstone_block"] = true,   -- -> poudre de blaze (mod Enriching Blaze Powder)
+  ["mekanism:raw_osmium"] = true,        -- -> lingot d'osmium (plafond : K.LIMITE_LINGOTS)
 }
 -- Plafond de sable stocke (coffre de depot + coffre a cuire). Au-dela,
 -- le sable trouve va a la poubelle : une base sur une plage en trouve
@@ -357,9 +367,16 @@ end
 -- ---------------------------------------------------------------------
 -- Inventaire
 -- ---------------------------------------------------------------------
+-- Osmium de Mekanism (minerai, brut, lingot, bloc...) : garde, c'est la base
+-- des machines du tier 1. Les autres items Mekanism restent jetes.
+function K.estOsmium(nom)
+  return nom:match("^mekanism:") ~= nil and nom:find("osmium", 1, true) ~= nil
+end
+
 local function estAJeter(nom)
   if JETER[nom] then return true end
   if estCombustible(nom) then return false end   -- jamais le charbon
+  if K.estOsmium(nom) then return false end      -- ni l'osmium
   local mod = nom:match("^([^:]+):")
   return mod ~= nil and JETER_MODS[mod] == true
 end
@@ -881,6 +898,7 @@ local function deposer()
   turtle.select(1)
 
   if aTampon then
+    local lingots
     for slot = 1, 16 do
       local d = turtle.getItemDetail(slot)
       if d and estACuire(d.name) then
@@ -892,6 +910,15 @@ local function deposer()
         elseif estSable(d.name) then
           n = math.min(d.count, math.max(0, LIMITE_VERRE - verre))
           verre = verre + n             -- le reste du sable va au depot
+        elseif d.name == K.BRUT_OSMIUM then
+          if not lingots then   -- depot lu seulement si la tortue porte du brut
+            orienter(2)
+            lingots = compterDans("front", estNom(K.LINGOT_OSMIUM)) or 0
+            orienter(1)       -- + le brut deja au coffre a cuire
+            lingots = lingots + (compterDans("front", estNom(K.BRUT_OSMIUM)) or 0)
+          end
+          n = math.min(d.count, math.max(0, K.LIMITE_LINGOTS - lingots))
+          lingots = lingots + n         -- le reste du brut va au depot
         end
         if n > 0 then
           turtle.select(slot)
@@ -900,6 +927,29 @@ local function deposer()
       end
     end
   end
+
+  -- Osmium au-dela du plafond : a la poubelle (ou devant). Le depot n'est
+  -- lu que si la tortue porte de l'osmium.
+  local stockO
+  for slot = 1, 16 do
+    local d = turtle.getItemDetail(slot)
+    if d and K.estOsmium(d.name) then
+      if not stockO then
+        orienter(2)
+        stockO = compterDans("front", K.estOsmium) or 0
+      end
+      local garde = math.min(d.count, math.max(0, K.LIMITE_OSMIUM - stockO))
+      if not purge then garde = d.count end   -- purges suspendues : tout au depot
+      stockO = stockO + garde
+      if d.count > garde then
+        turtle.select(slot)
+        if not (etat.poubelle and turtle.dropDown(d.count - garde)) then
+          orienter(0); turtle.drop(d.count - garde); orienter(2)
+        end
+      end
+    end
+  end
+  turtle.select(1)
 
   -- Quartz et fragments au-dela du plafond : a la poubelle (ou devant).
   -- Le depot n'est lu que si la tortue porte du quartz ou des fragments.
