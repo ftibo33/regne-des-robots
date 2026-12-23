@@ -145,6 +145,29 @@ do
   verifier(tout:find("plus de modem Ender") == nil, "pas de panne de modem Ender")
 end
 
+print("6. reprise : ordinateurs deja poses (avec ou sans modem), rien note dans base_gps")
+do
+  local hotes = { { -5, 4, -6 }, { 5, 4, -6 }, { 0, 4, 5 }, { 0, 10, -1 } }
+  for _, avecModem in ipairs({ false, true }) do
+    local S = base({ or_ = 40, yeux = 5 })
+    sim.lancer(S, PROG, "central")
+    for _, m in ipairs(hotes) do
+      S.poser(m[1] + 1, m[2], m[3], { name = "computercraft:computer_normal", allume = true })
+      if avecModem then S.poser(m[1], m[2], m[3], { name = "computercraft:wireless_modem_advanced" }) end
+    end
+    local ok, err = sim.lancer(S, PROG, "gps")
+    local quoi = avecModem and "ordinateurs et modems deja la : " or "ordinateurs deja la : "
+    verifier(ok, quoi .. "termine sans erreur " .. tostring(err))
+    verifier((lireFichier(S.dossier .. "/base_gps") or ""):find("%[\"fini\"%] = true") ~= nil, quoi .. "constellation finie")
+    for n, m in ipairs(hotes) do
+      local o, mo = S.bloc(m[1] + 1, m[2], m[3]), S.bloc(m[1], m[2], m[3])
+      verifier(o and o.name == "computercraft:computer_normal", quoi .. ("hote %d : ordinateur intact"):format(n))
+      verifier(mo and mo.name == "computercraft:wireless_modem_advanced", quoi .. ("hote %d : modem Ender en place"):format(n))
+    end
+    verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, quoi .. "de retour a la base")
+  end
+end
+
 print("4. radio.localiser (gps.locate simule)")
 do
   _G.turtle = { getEquippedLeft = function() return nil end, getEquippedRight = function() return nil end,
