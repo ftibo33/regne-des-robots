@@ -53,20 +53,61 @@ do
     { "minecraft:copper_ingot", 4 }, { "minecraft:redstone", 20 } })
   local ok, err = sim.lancer(S, PROG, "machines")
   verifier(ok, "termine sans erreur " .. tostring(err))
-  local g, i = S.bloc(-8, 0, 0), S.bloc(-7, 0, 0)
-  verifier(g and g.name == "mekanismgenerators:heat_generator", "generateur en (-8,0,0)")
-  verifier(i and i.name == "mekanism:metallurgic_infuser", "infuseur en (-7,0,0), contre le generateur")
+  local g, i = S.bloc(-8, -1, 0), S.bloc(-7, -1, 0)
+  verifier(g and g.name == "mekanismgenerators:heat_generator", "Heat Generator en (-8,-1,0), enfonce")
+  verifier(i and i.name == "mekanism:metallurgic_infuser", "Metallurgic Infuser en (-7,-1,0), contre le generateur")
+  verifier(S.bloc(-9, -1, 0) == nil and S.bloc(-8, -1, 1) == nil and S.bloc(-8, -1, -1) == nil,
+    "trois cavites vides creusees (derriere, gauche, droite)")
+  verifier(S.bloc(-8, 0, 0) == nil, "le dessus du generateur reste libre")
+  verifier(not S.casse, "rien de casse")
   verifier(tout(S, "minecraft:iron_ingot") == 2, "7 fers utilises (" .. tout(S, "minecraft:iron_ingot") .. " restent)")
   verifier(tout(S, "mekanism:ingot_osmium") == 1, "2 osmiums utilises")
   verifier(tout(S, "minecraft:copper_ingot") == 2, "2 cuivres utilises")
   verifier(tout(S, "minecraft:redstone") == 18, "2 redstones utilisees")
   verifier(tout(S, "minecraft:furnace") == 0, "aucun four en trop")
+  local lave = 0
+  for _, b in pairs(S.blocs) do if b and b.name == "minecraft:lava" then lave = lave + 1 end end
+  verifier(lave == 0, "pas de lave tant qu'il n'y a pas de seau")
   verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "retour a la base")
   verifier(not S.casse, "rien de casse")
   -- deuxieme passage : rien de plus
   ok, err = sim.lancer(S, PROG, "machines")
   verifier(ok, "2e passage sans erreur " .. tostring(err))
   verifier(tout(S, "minecraft:iron_ingot") == 2, "rien de refabrique")
+end
+
+print("2b. avec 3 seaux de lave au depot : lave dans les cavites, dessus couvert")
+do
+  local S = base({ { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 },
+    { "minecraft:copper_ingot", 4 }, { "minecraft:redstone", 20 }, { "minecraft:lava_bucket", 3 } })
+  S.depot.inv[40] = { name = "minecraft:lava_bucket", count = 1 }  -- piles de 1
+  local ok, err = sim.lancer(S, PROG, "machines")
+  verifier(ok, "machines sans erreur " .. tostring(err))
+  S.fin = nil
+  ok, err = sim.lancer(S, PROG, "machines")
+  local function nom(x, y, z) local b = S.bloc(x, y, z) return b and b.name end
+  verifier(nom(-9, -1, 0) == "minecraft:lava" and nom(-8, -1, 1) == "minecraft:lava"
+    and nom(-8, -1, -1) == "minecraft:lava", "les trois cavites pleines de lave")
+  verifier(nom(-9, 0, 0) == "minecraft:cobblestone" and nom(-8, 0, 1) == "minecraft:cobblestone"
+    and nom(-8, 0, -1) == "minecraft:cobblestone", "le dessus de chaque cavite est couvert de cobblestone")
+  verifier(nom(-8, 0, 0) == nil, "rien sur le generateur")
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "retour a la base")
+end
+
+print("2c. machines de la PR 74 (y = 0) : reprises et reposees plus bas")
+do
+  local S = base({ { "minecraft:iron_ingot", 9 } })
+  S.poser(-8, 0, 0, { name = "mekanismgenerators:heat_generator" })
+  S.poser(-7, 0, 0, { name = "mekanism:metallurgic_infuser" })
+  local f = io.open(S.dossier .. "/etat_pionniere", "w")
+  f:write(S.textutils.serialize({ x = 0, y = 0, z = 0, dir = 0, type = "machines", mode = "base",
+    machines = { generateur = true, infuseur = true } })); f:close()
+  local ok, err = sim.lancer(S, PROG, "machines")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  local g, i = S.bloc(-8, -1, 0), S.bloc(-7, -1, 0)
+  verifier(g and g.name == "mekanismgenerators:heat_generator", "Heat Generator reposé en y=-1")
+  verifier(i and i.name == "mekanism:metallurgic_infuser", "Metallurgic Infuser repose en y=-1")
+  verifier(S.bloc(-8, 0, 0) == nil and S.bloc(-7, 0, 0) == nil, "anciennes cases y=0 vides")
 end
 
 print("3. brut de cuivre garde, plafonne ; minerai creuse seulement s'il manque")
