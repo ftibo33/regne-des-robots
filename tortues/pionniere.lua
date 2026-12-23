@@ -980,10 +980,9 @@ local function refaireLePleinBase(besoin, cibleMax, sansAttendre)
       end
       if turtle.getItemCount(slotVide) > 0 then turtle.dropUp() end
     else
-      turtle.dropUp()   -- pas du carburant : on le remet
-      if turtle.getFuelLevel() >= besoin then break end
-      journal("Le coffre du haut contient autre chose que du carburant.")
-      sleep(30)
+      -- pas du carburant : on l'emporte (le remettre bloquerait la pile
+      -- suivante) ; le tri et le depot s'en chargent plus tard
+      journal("Le coffre du haut contient autre chose que du carburant : je le prends.")
     end
   end
   turtle.select(1)
@@ -1364,9 +1363,15 @@ local function tournee()
     for slot = 1, 16 do
       if turtle.getItemCount(slot) == 0 then
         turtle.select(slot)
-        if turtle.suckUp(math.min(besoin, 64)) then
+        -- plusieurs piles s'il le faut : un objet etranger en tete est emporte
+        for _ = 1, 4 do
+          if besoin <= 0 or not turtle.suckUp(math.min(besoin, 64)) then break end
           local d = turtle.getItemDetail(slot)
-          if not estCombustible(d.name) then turtle.dropUp() end
+          if d and estCombustible(d.name) then besoin = besoin - d.count end
+          slot = nil
+          for s2 = 1, 16 do if turtle.getItemCount(s2) == 0 then slot = s2; break end end
+          if not slot then break end
+          turtle.select(slot)
         end
         break
       end
@@ -2707,8 +2712,7 @@ local function prendreCharbon(n)
     if not slot then break end
     turtle.select(slot)
     if not turtle.suckUp(math.min(64, n - a)) then break end
-    local d = turtle.getItemDetail(slot)
-    if d and not estCombustible(d.name) then turtle.dropUp(); break end
+    -- objet etranger : emporte, on passe a la pile suivante
   end
   turtle.select(1)
   return math.min(compterInventaire(estCombustible), n)
