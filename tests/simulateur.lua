@@ -22,6 +22,10 @@ local CUISSON = {
   ["minecraft:birch_log"] = "minecraft:charcoal",
   ["minecraft:cobblestone"] = "minecraft:stone",
   ["minecraft:redstone_block"] = "minecraft:blaze_powder",
+  ["mekanism:dust_iron"] = "minecraft:iron_ingot",
+  ["mekanism:dust_gold"] = "minecraft:gold_ingot",
+  ["mekanism:dust_osmium"] = "mekanism:ingot_osmium",
+  ["mekanism:dust_copper"] = "minecraft:copper_ingot",
 }
 local VALEUR_FOUR = { ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
   ["minecraft:coal_block"] = 80, ["minecraft:oak_log"] = 1.5, ["minecraft:lava_bucket"] = 100,
@@ -356,6 +360,7 @@ function M.nouveau(opts)
       end
       local nb = { name = it.name }
       if it.name == "mekanism:metallurgic_infuser" then nb.mek = { mode = "NONE", quantite = 0 } end
+      if it.name == "mekanism:enrichment_chamber" then nb.mek = { mode = "NONE", quantite = 0, chambre = true } end
       if it.name == "minecraft:furnace" then nb.inv = {} end
       if it.name == "computercraft:disk_drive" then nb.inv = {}; nb.taille = 1 end
       if it.name == "computercraft:turtle_normal" then nb.inv = {}; nb.taille = 16 end
@@ -605,6 +610,17 @@ function M.nouveau(opts)
   }
   travaille = function(b)
     local M = b.mek
+    if M.chambre then       -- Enrichment Chamber : 3 bruts -> 4 poudres
+      local e = M.entree
+      local poudre = e and e.name:match("^[%w_]+:raw_(%w+)$")
+      poudre = poudre and ("mekanism:dust_" .. poudre)
+      while poudre and e.count >= 3 and (not M.sortie or M.sortie.name == poudre) do
+        e.count = e.count - 3
+        M.sortie = { name = poudre, count = (M.sortie and M.sortie.count or 0) + 4 }
+      end
+      if e and e.count == 0 then M.entree = nil end
+      return
+    end
     local r = M.entree and MEK[M.entree.name]
     while r and M.entree.count > 0 and M.infuse == r.genre and M.quantite >= r.cout
         and (not M.sortie or M.sortie.name == r.sortie) do
@@ -720,7 +736,7 @@ function M.nouveau(opts)
     if b and b.mek then
       local M = b.mek
       local function pile_(t) return t and { name = t.name, count = t.count } or { name = "minecraft:air", count = 0 } end
-      return { types = { "metallurgicInfuser" },
+      return { types = { M.chambre and "enrichmentChamber" or "metallurgicInfuser" },
         getInput = function() travaille(b); return pile_(M.entree) end,
         getOutput = function() travaille(b); return pile_(M.sortie) end,
         getInfuseType = function()
