@@ -155,6 +155,15 @@ do
     end
   end
   verifier(fer >= 9, "le fer est au depot, a cuire ou cuit (" .. fer .. ")")
+  -- Geo Scanner pas fait et redstone trop basse (5) : le fond passe avant l'or
+  -- (decision de Frank, 23 dec.) -> aucune cobblestone (profond)
+  verifier(nb(S.ender, "minecraft:cobblestone") == 0, "voeu : redstone du scanner manquante, fond d'abord")
+  S.depot.inv[22] = { name = "minecraft:redstone", count = 64 }
+  for _ = 1, 3 do
+    if nb(S.ender, "minecraft:cobblestone") == 2 then break end
+    S.limiteActions = S.actions + 3000
+    sim.lancer(S, PROG, "reprendre")
+  end
   -- toutes les tortues de base sont faites : l'or du GPS passe avant la
   -- reserve de fer -> deux cobblestones (niveau de l'or)
   verifier(nb(S.ender, "minecraft:cobblestone") == 2, "voeu : GPS sans or, deux cobblestones (avant la reserve de fer)")
