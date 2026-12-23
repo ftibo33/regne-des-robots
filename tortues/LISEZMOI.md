@@ -547,3 +547,14 @@ Quand le central est posé, que la bûcheronne, la fermière et la mineuse sont 
 **Enrichment Chamber (seconde unité, z = +4).** Quand l'Infuser a produit ses 4 Infused Alloy, 2 Basic Control Circuit et 4 Steel Ingot (cibles `K.CIBLES_MEK`, sans réserve de plus) et que ses 3 seaux de lave sont posés, `K.chambre` fabrique un **Steel Casing** (4 acier, 4 verre, 1 osmium), l'**Enrichment Chamber** (4 alliages, 2 circuits, 2 fers, le boîtier) et un **second Heat Generator**, puis les pose comme la première unité mais décalés de 4 en z : Heat Generator x = -8, chambre x = -7, trois cavités (x = -9, z = 3 et z = 5). Les 3 seaux de lave suivants (`K.laveGenerateur(true)`) et ~24 cobblestones sont pris au dépôt. Chaque machine a son propre générateur. Une fois la chambre posée, les cibles de l'Infuser tombent à 0 (`K.CIBLES_APRES`) : plus de réserve inutile. État dans `etat.machines.u2`.
 
 **Service de l'Enrichment Chamber.** Une fois posée et alimentée en lave, `K.chambreService` prend au dépôt des lots de 48 bruts au plus (osmium, cuivre, fer, or ; multiple de 3), les dépose dans la machine (face du dessus réglée par `setMode` en INPUT, puis OUTPUT pour reprendre), et au passage suivant récupère les poudres (3 bruts → 4 poudres, vérifié dans les recettes Mekanism 1.21.x), que les fours cuisent en lingots. L'osmium et le cuivre ne sont enrichis que tant que leurs lingots sont sous `K.LIMITE_LINGOTS`. Dès que la chambre est posée, ces bruts ne vont plus aux fours : ils restent au dépôt pour la chambre.
+
+### Détours : carburant, place, redémarrages
+
+Un détour demande `2 x chemin + K.FILON_MAX + K.RESERVE_NOMADE + 10` de carburant
+(72 au minimum). La mineuse roule souvent à 40-160 : avant chaque détour,
+`K.geoDetour` brûle donc le charbon de l'inventaire (`refaireLePleinInventaire`) ;
+sans charbon (ou sans 3 cases libres), `K.geoApres` fait un échange sur place avec le
+coffre Ender, puis retente une fois. La cible n'est effacée qu'une fois le détour fini
+(`g.encours` : un redémarrage en plein détour le refait). Les détours vraiment
+abandonnés (chemin, liquide, carburant, place) sont comptés (`etat.geoAb`) et résumés
+en une ligne au scan suivant : « Detours abandonnes depuis le dernier scan : … ».

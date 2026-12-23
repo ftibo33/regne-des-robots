@@ -5828,6 +5828,13 @@ end
 -- Un scan : cherche les minerais proches, garde ceux dont le detour est
 -- raisonnable et sans danger (eau, lave, roche-mere, autre machine sur le trajet).
 function K.geoScanner(g, a)
+  if etat.geoAb then
+    local l = {}
+    for k, n in pairs(etat.geoAb) do l[#l + 1] = ("%s %d"):format(k, n) end
+    table.sort(l)
+    journal("Detours abandonnes depuis le dernier scan : " .. table.concat(l, ", "))
+    etat.geoAb = nil
+  end
   local liste, err = K.avecScanner(function(sc)
     if not etat.geoF0 then
       local ok, e = K.geoCalibrer(sc)
@@ -5906,15 +5913,21 @@ end
 -- douteux) ou "abandon".
 function K.geoDetour(t)
   local chemin = K.geoChemin(t.a, t.l, t.y)
-  if #chemin == 0 then return "abandon" end
+  if #chemin == 0 then return "abandon", "chemin" end
   if slotsLibres() < SLOTS_LIBRES_MIN then
     compacter()
     jeterInutiles()
-    if slotsLibres() < SLOTS_LIBRES_MIN then return "abandon" end
+    if slotsLibres() < SLOTS_LIBRES_MIN then return "abandon", "place" end
   end
-  if not carburantIllimite()
-      and turtle.getFuelLevel() < 2 * #chemin + K.FILON_MAX + K.RESERVE_NOMADE + 10 then
-    return "abandon"
+  if not carburantIllimite() then
+    -- le carburant du detour (aller, retour, filon) : le charbon de
+    -- l'inventaire d'abord, sans rien gaspiller de plus
+    local besoin = 2 * #chemin + K.FILON_MAX + K.RESERVE_NOMADE + 10
+    if turtle.getFuelLevel() < besoin then refaireLePleinInventaire(besoin) end
+    if turtle.getFuelLevel() < besoin then
+      etat.besoinCarburant = besoin
+      return "abandon", "carburant"
+    end
   end
   local f = { entree = { etat.x, etat.y, etat.z }, pile = {}, n = 0, reste = {}, base = 0 }
   etat.filon = f
@@ -5939,12 +5952,12 @@ function K.geoDetour(t)
       elseif not K.estMinerai(bloc.name) then verdict = "faux" end
       if verdict then
         K.finirFilon()
-        return verdict
+        return verdict, "liquide"
       end
     end
     if not K.geoPas(f, c) then
       K.finirFilon()
-      return "abandon"
+      return "abandon", "chemin"
     end
   end
   f.base, f.n = #f.pile, 1
@@ -5968,6 +5981,10 @@ function K.geoApres()
     end
   end
   local dues, restes = {}, {}
+  -- un detour coupe par un redemarrage (K.suivreFilon a ramene la tortue au
+  -- tronc) est refait : sa cible n'est effacee qu'une fois le detour fini
+  if g.encours and g.encours.a == a then dues[1] = g.encours end
+  g.encours = nil
   for _, t in ipairs(g.cibles) do
     if t.a == a then dues[#dues + 1] = t
     elseif t.a > a then restes[#restes + 1] = t end
@@ -5978,7 +5995,20 @@ function K.geoApres()
   table.sort(dues, function(p, q) return p.cout < q.cout end)
   for _, t in ipairs(dues) do
     if not etat.geoF0 then break end
-    local r = K.geoDetour(t)
+    g.encours = t
+    sauver()
+    local r, raison = K.geoDetour(t)
+    if r == "abandon" and (raison == "carburant" or raison == "place") then
+      -- pas de quoi partir : echange sur place avec le coffre Ender (charbon,
+      -- place), puis on retente une fois. La cible n'est jamais perdue pour ca.
+      K.echangeEnder(raison == "carburant" and "carburant bas" or "inventaire plein")
+      r, raison = K.geoDetour(t)
+    end
+    g.encours = nil
+    if r == "abandon" then
+      etat.geoAb = etat.geoAb or {}
+      etat.geoAb[raison or "?"] = (etat.geoAb[raison or "?"] or 0) + 1
+    end
     if r == "faux" then
       etat.geoEchecs = (etat.geoEchecs or 0) + 1
       journal(("Detour : %s attendu mais autre roche (%d)"):format(t.n, etat.geoEchecs))
