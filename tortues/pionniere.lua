@@ -583,6 +583,11 @@ local function estProtege(x, y, z)
   if etat.sansBase then return false end                       -- mineuse nomade : pas de base
   if x == 0 and y == 0 and z <= -1 and z >= -5 then return true end  -- depot, central, berceau, jumeau
   if x == -1 and y == 0 and z == -2 then return true end      -- modem du central
+  local st = etat.stock
+  if st and (st.n or 0) > 0 and z == K.STOCK_Z and y >= 0 and x <= -2 and x >= K.STOCK_X[#K.STOCK_X]
+      and y * #K.STOCK_X + (-x - 2) < st.n then
+    return true                                               -- Drawers deja poses
+  end
   if z ~= 0 then return false end
   if x == 0 and (y == 1 or y == -1) then return true end      -- carburant, poubelle
   if x == 1 and y == 0 then return true end                   -- coffre a cuire
@@ -1986,6 +1991,7 @@ end
 -- (pushItems du coffre vers lui-meme). Renvoie le nombre pris.
 local function prendreDuDepot(nom, n)
   orienter(2)
+  if K.depotControleur() then return K.retirerDuControleur(nom, n) end
   local pris = 0
   for _ = 1, 30 do
     if pris >= n then break end
@@ -2138,6 +2144,7 @@ end
 -- prendreDuDepot), un redemarrage au milieu ne laisse rien en route.
 function K.regrouperDepot()
   orienter(2)
+  if K.depotControleur() then return 0 end      -- les Drawers regroupent seuls
   local ok, contenu = pcall(peripheral.call, "front", "list")
   if not ok or type(contenu) ~= "table" then return 0 end
   local parNom = {}
@@ -3709,6 +3716,291 @@ function K.gpsVerifier()
   ecrireGps(g)
 end
 
+-- ---------------------------------------------------------------------
+-- Stockage Functional Storage (Drawers) : voir /stockage.md du projet
+--
+-- Si le depot (derriere la base) est un Storage Controller et non un coffre,
+-- le stock vit dans des Drawers relies a lui. Sans Controller, rien de tout
+-- cela ne se declenche (K.STOCK = false coupe aussi la pose).
+--
+-- Kit : le Controller (pose a la place du coffre de depot), le Linking Tool
+-- et quelques Drawers dans la tortue. Au passage a la base elle les pose dans
+-- un massif derriere les fours, de bas en haut, et relie chacun avec
+-- le Linking Tool :
+--   colonnes x = -2 .. -7, rangee z = -1, couches y = 0 .. 3 (portee 8)
+-- puis, quand il reste peu de cases libres, elle fabrique 4 Drawers 2x2
+-- (10 buches) et les pose de meme. L'outil est lie au Controller une seule
+-- fois (place() face a lui). La tortue passe AU-DESSUS du massif (y = couche+1).
+-- ---------------------------------------------------------------------
+K.STOCK = true
+K.LINKING_TOOL = "functionalstorage:linking_tool"
+K.STOCK_X = { -2, -3, -4, -5, -6, -7 }
+K.STOCK_Z = -1
+K.STOCK_COUCHES = 4
+K.STOCK_LIBRES_MIN = 4       -- sous ce nombre de cases libres : un nouveau lot de Drawers
+K.STOCK_BUCHES = 10          -- buches pour 4 Drawers 2x2 (37 planches), en plus de la reserve
+K.BOIS_DRAWER = { oak = true, spruce = true, birch = true, jungle = true,
+  acacia = true, dark_oak = true, cherry = true, mangrove = true }
+
+-- Le depot est-il un Storage Controller ?
+function K.depotControleur()
+  orienter(2)
+  local t = peripheral.getType and peripheral.getType("front")
+  if type(t) ~= "string" then return false end
+  return t:find("functionalstorage", 1, true) ~= nil and t:find("controller", 1, true) ~= nil
+end
+
+function K.estDrawer(nom)
+  return nom:match("^functionalstorage:[%l_]+_[124]$") ~= nil
+    and not nom:find("fluid", 1, true) and not nom:find("framed", 1, true)
+end
+
+-- La tortue garde sur elle le Linking Tool et les Drawers a poser.
+setmetatable(GARDER, { __index = function(_, nom)
+  if nom == K.LINKING_TOOL then return 1 end
+  if K.estDrawer(nom) then return 64 end
+end })
+
+-- Cases (d'objets) du Controller : libres, total. nil si illisible.
+function K.libresDepot()
+  orienter(2)
+  local okT, taille = pcall(peripheral.call, "front", "size")
+  local okL, liste = pcall(peripheral.call, "front", "list")
+  if not (okT and okL and type(taille) == "number" and type(liste) == "table") then return nil end
+  local n = 0
+  for _ in pairs(liste) do n = n + 1 end
+  return taille - n, taille
+end
+
+-- Retire n `nom` du Controller vers la tortue : SEUL point d'extraction.
+-- turtle.suck prend la premiere case non vide du Controller (la premiere case
+-- du premier Drawer relie) : on y pousse d'abord l'item voulu (pushItems du
+-- Controller vers lui-meme, case 1), comme pour un coffre. Ne marche que si
+-- cette case est vide ou du meme item : a confirmer en jeu (tests/essai_drawers),
+-- sinon passer a un coffre guichet + Controller sur une autre face.
+function K.retirerDuControleur(nom, n)
+  orienter(2)
+  local pris = 0
+  for _ = 1, 30 do
+    if pris >= n then break end
+    local ok, contenu = pcall(peripheral.call, "front", "list")
+    if not ok or type(contenu) ~= "table" then break end
+    local k
+    for s, it in pairs(contenu) do
+      if it.name == nom and (not k or s < k) then k = s end
+    end
+    if not k then break end
+    local veut = math.min(64, n - pris)
+    if k ~= 1 then
+      local okP, m = pcall(peripheral.call, "front", "pushItems", "front", k, veut, 1)
+      if not okP or m == 0 then
+        if not etat.stockCase1 then
+          etat.stockCase1 = true
+          journal("Depot : impossible d'amener " .. nom .. " en case 1 du Controller")
+        end
+        break
+      end
+    end
+    local avant = compterInventaire(estNom(nom))
+    turtle.select(1)
+    if not turtle.suck(veut) then break end
+    local apres = compterInventaire(estNom(nom))
+    if apres <= avant then break end
+    pris = pris + apres - avant
+  end
+  turtle.select(1)
+  return pris
+end
+
+-- Un Drawer porte par la tortue : case, nom, nombre de cases d'objets.
+function K.drawerSurMoi()
+  for slot = 1, 16 do
+    local d = turtle.getItemDetail(slot)
+    if d and K.estDrawer(d.name) then return slot, d.name, tonumber(d.name:match("_(%d)$")) end
+  end
+  return nil
+end
+
+-- Cellule i (0, 1, 2...) du massif : x, y, z. Couche par couche.
+function K.celluleStock(i)
+  local n = #K.STOCK_X
+  return K.STOCK_X[i % n + 1], i // n, K.STOCK_Z
+end
+
+-- Fabrique 4 Drawers 2x2 (buches -> planches -> 4 coffres -> 2x2).
+function K.fabriquerDrawers()
+  local stock = contenuDepot()
+  local buche, bois
+  for nom, k in pairs(stock) do
+    local b = nom:match("^minecraft:(%l[%l_]*)_log$")
+    if b and K.BOIS_DRAWER[b] and k >= BUCHES_A_GARDER + K.STOCK_BUCHES then buche, bois = nom, b; break end
+  end
+  if not buche then
+    return false, ("il faut %d buches d'une meme essence en plus des %d gardees"):format(K.STOCK_BUCHES, BUCHES_A_GARDER)
+  end
+  local W, C = "minecraft:" .. bois .. "_planks", "minecraft:chest"
+  local function faire(grille, nb, quoi)
+    local besoin = {}
+    for _, nom in pairs(grille) do besoin[nom] = (besoin[nom] or 0) + nb end
+    for nom, k in pairs(besoin) do
+      if not avoir(nom, k) then return false, "introuvable au depot : " .. nom end
+    end
+    return fabriquer(grille, nb, quoi)
+  end
+  local ok, err = faire({ [1] = buche }, K.STOCK_BUCHES, "planches")
+  if not ok then return false, err end
+  ok, err = faire({ [1] = W, [2] = W, [3] = W, [5] = W, [7] = W, [9] = W, [10] = W, [11] = W }, 4, "coffres")
+  if not ok then return false, err end
+  return faire({ [1] = C, [2] = W, [3] = C, [5] = W, [6] = W, [7] = W, [9] = C, [10] = W, [11] = C },
+    1, "4 Drawers 2x2 (" .. bois .. ")")
+end
+
+-- Lie le Linking Tool au Controller (place() face a lui), une seule fois.
+function K.lierOutil()
+  local s = etat.stock
+  if s.outilLie then return true end
+  local slot = trouverItem(K.LINKING_TOOL)
+  if not slot then return false, "pas de Linking Tool sur moi" end
+  orienter(2)
+  turtle.select(slot)
+  local ok, raison = turtle.place()
+  turtle.select(1)
+  if not ok then return false, "le Linking Tool refuse le Controller : " .. tostring(raison) end
+  s.outilLie = true
+  sauver()
+  journal("Linking Tool lie au Storage Controller")
+  return true
+end
+
+-- Se place au-dessus de la cellule i (par-dessus le massif).
+function K.versCellule(i)
+  local x, c = K.celluleStock(i)
+  local ok, err = allerAxe("y", math.max(etat.y, c + 1))
+  if ok then ok, err = allerAxe("x", x) end
+  if ok then ok, err = allerAxe("y", c + 1) end
+  return ok, err
+end
+
+-- Relie la cellule i (le Drawer est dessous) avec le Linking Tool.
+function K.relierCellule(i)
+  local slot = trouverItem(K.LINKING_TOOL)
+  if not slot then return false, "pas de Linking Tool sur moi" end
+  turtle.select(slot)
+  local ok, raison = turtle.placeDown()
+  turtle.select(1)
+  if not ok then return false, "liaison refusee : " .. tostring(raison) end
+  return true
+end
+
+-- Passage a la base : pose et relie les Drawers, en fabrique si les cases
+-- manquent. Un Drawer pose mais pas relie est repris au passage suivant.
+function K.stockage()
+  if not K.STOCK or not K.depotControleur() then return end
+  etat.stock = etat.stock or { n = 0 }
+  local s = etat.stock
+  local cap = #K.STOCK_X * K.STOCK_COUCHES
+  local libres, taille = K.libresDepot()
+  if not libres then return end
+  local aRelier = s.aRelier or {}
+  local besoin = taille == 0 or libres <= K.STOCK_LIBRES_MIN
+  if #aRelier == 0 then
+    if not besoin then return end
+    if s.n >= cap then
+      if not s.plein then s.plein = true; sauver(); journal("Massif de Drawers plein : agrandis-le a la main") end
+      return
+    end
+    if not K.drawerSurMoi() then
+      if not atelierActif() then return end
+      local ok, raison = K.fabriquerDrawers()
+      if not ok then
+        if raison ~= etat.raisonStock then
+          etat.raisonStock = raison
+          sauver()
+          journal("Drawers : " .. tostring(raison))
+        end
+        return
+      end
+      etat.raisonStock = nil
+      if not K.drawerSurMoi() then return end
+    end
+  end
+  local ok, raison = K.lierOutil()
+  if not ok then
+    if raison ~= etat.raisonStock then etat.raisonStock = raison; sauver(); journal("Drawers : " .. raison) end
+    return
+  end
+
+  sortieAtelier()
+  local fait = {}
+  local ok2, err = allerAtelier(1)
+  if ok2 then ok2, err = allerAxe("z", K.STOCK_Z) end
+  -- d'abord les liaisons en retard
+  while ok2 and #aRelier > 0 do
+    local i = aRelier[1]
+    ok2, err = K.versCellule(i)
+    if ok2 then
+      local vu, b = turtle.inspectDown()
+      if vu and K.estDrawer(b.name) then
+        local okL, rL = K.relierCellule(i)
+        if not okL then ok2, err = false, rL end
+      end
+    end
+    if ok2 then table.remove(aRelier, 1) end
+  end
+  s.aRelier = aRelier
+  -- puis les nouveaux Drawers, tant qu'il y en a sur la tortue
+  while ok2 and s.n < cap do
+    local slot, nom, cases = K.drawerSurMoi()
+    if not slot then break end
+    local i = s.n
+    ok2, err = K.versCellule(i)
+    if not ok2 then break end
+    local vu, b = turtle.inspectDown()
+    if not (vu and K.estDrawer(b.name)) then
+      if vu and not estLiquide(b.name) then turtle.digDown() end
+      turtle.select(slot)
+      local pose, rp = turtle.placeDown()
+      turtle.select(1)
+      if not pose then ok2, err = false, "pose du Drawer refusee : " .. tostring(rp); break end
+    else
+      cases = tonumber(b.name:match("_(%d)$")) or cases
+    end
+    s.n = s.n + 1
+    s.attendu = (s.attendu or 0) + cases
+    fait[#fait + 1] = i
+    sauver()
+    local okL, rL = K.relierCellule(i)
+    if not okL then
+      aRelier[#aRelier + 1] = i
+      s.aRelier = aRelier
+      journal("Drawer " .. i .. " pose mais " .. rL)
+      sauver()
+    end
+  end
+  -- retour : par-dessus le massif, puis le couloir
+  if etat.z ~= 0 then
+    local okR = allerAxe("x", -1)
+    if okR then okR = allerAxe("y", 1) end
+    if not okR and ok2 then ok2, err = false, "retour au couloir impossible" end
+  end
+  if not finSortie(ok2, err) then return end
+  if #fait > 0 then
+    local _, apres = K.libresDepot()
+    journal(("Drawers : %d pose(s), Controller %s -> %s cases"):format(#fait, tostring(taille), tostring(apres)))
+    if apres and apres == taille then
+      -- rien de relie : on reessaiera
+      for _, i in ipairs(fait) do
+        local deja = false
+        for _, a in ipairs(s.aRelier) do if a == i then deja = true end end
+        if not deja then s.aRelier[#s.aRelier + 1] = i end
+      end
+      journal("Drawers : le Controller ne voit aucune case de plus, nouvelle liaison au prochain passage")
+      sauver()
+    end
+  end
+  deposer()
+end
+
 -- Passage a la base : depot, sable si le stock est bas, puis atelier
 -- s'il existe.
 -- ---------------------------------------------------------------------
@@ -3926,6 +4218,7 @@ end
 
 local function passageBase()
   calibrer()
+  K.stockage()
   minerauxDuDepot()
   buchesDuDepot()
   K.bruleBatons()
@@ -6583,6 +6876,36 @@ if args[1] == "machines" then
   K.machines(true)
   if etat.raisonMachines then print("Machines : " .. etat.raisonMachines) end
   if K.machinesFaites() then print("Generateur a chaleur et infuseur en place.") end
+  return
+end
+
+if args[1] == "stockage" then
+  etat = charger()
+  if etat then
+    if etat.type ~= "stockage" then
+      print("Un chantier est deja en cours : les Drawers seront")
+      print("poses a un retour a la base. Sinon 'pionniere annuler'.")
+      return
+    end
+  else
+    etat = { x = 0, y = 0, z = 0, dir = 0, type = "stockage", mode = "base" }
+  end
+  calibrer()
+  orienter(1)
+  if not inventaire("front") then
+    print("Pose un coffre a DROITE de la tortue (le coffre a cuire).")
+    return
+  end
+  sauver()
+  installerStartup()
+  installerPoubelle()
+  if not K.depotControleur() then
+    print("Le depot n'est pas un Storage Controller : rien a faire.")
+    return
+  end
+  K.stockage()
+  if etat.raisonStock then print("Drawers : " .. etat.raisonStock) end
+  print(("Controller : %s cases libres sur %s."):format(tostring((K.libresDepot())), tostring(select(2, K.libresDepot()))))
   return
 end
 
