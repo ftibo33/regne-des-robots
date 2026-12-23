@@ -586,9 +586,7 @@ local function estProtege(x, y, z)
   if z ~= 0 then return false end
   if x == 0 and (y == 1 or y == -1) then return true end      -- carburant, poubelle
   if x == 1 and y == 0 then return true end                   -- coffre a cuire
-  local m = etat.machines
-  if m and y == 0 and ((m.generateur and x == K.X_GENERATEUR)
-      or (m.infuseur and x == K.X_INFUSEUR)) then return true end   -- machines Mekanism
+  if K.caseMachine(x, y, z) then return true end                 -- machines Mekanism
   return y == 0 and x <= -2 and x >= -1 - NB_FOURS            -- fours
 end
 
@@ -3741,7 +3739,7 @@ function K.cuivreSuffit(stock)
 end
 function K.machinesFaites()
   local m = etat.machines or {}
-  return m.generateur and m.infuseur
+  return m.generateur and m.infuseur and m.poches
 end
 
 -- Ressources, fabrication (infuseur d'abord) ; renvoie ok ou false, raison.
@@ -3777,7 +3775,7 @@ function K.avoirMachines()
     { O, (aInfuseur and 0 or 1) + (aGenerateur and 0 or 1), "lingots d'osmium" },
     { C, aGenerateur and 0 or 2, "lingots de cuivre" },
     { R, aInfuseur and 0 or 2 + K.RESERVE_REDSTONE, "redstone (reserve de " .. K.RESERVE_REDSTONE .. " comprise)" },
-    { K.COBBLE, 8 * fours, "cobblestone" },
+    { K.COBBLE, 8 * fours + ((etat.machines and etat.machines.poches) and 0 or 16), "cobblestone (fours + scellement des cavites)" },
   }
   local manque = {}
   for _, b in ipairs(besoin) do
@@ -3836,7 +3834,11 @@ function K.machines(force)
   end
   etat.machines = etat.machines or {}
   local m = etat.machines
-  local ok0, raison0 = K.avoirMachines()
+  -- agencement de la PR 74 (machines a y = 0, sans cavites de lave) : on les
+  -- reprend et on les repose enfoncees, plus bas
+  local ancien = m.generateur and not m.poches
+  local ok0, raison0 = true, nil
+  if not ancien then ok0, raison0 = K.avoirMachines() end
   if not ok0 then
     if raison0 ~= etat.raisonMachines then
       etat.raisonMachines = raison0
@@ -3848,68 +3850,11 @@ function K.machines(force)
   etat.raisonMachines = nil
   sauver()
 
+  if not m.poches then avoir(K.COBBLE, 16) end     -- scellement des cavites
   sortieAtelier()
   local ok, err = allerAtelier(1)
-  -- generateur : pose depuis la case de l'infuseur, face a l'ouest ; sa face
-  -- avant regarde alors vers cette case, ou l'infuseur viendra
-  if ok and not m.generateur then
-    ok, err = allerAxe("x", K.X_INFUSEUR)
-    if ok then ok, err = allerAxe("y", 0) end
-    if ok then
-      orienter(3)
-      local vu, bloc = turtle.inspect()
-      if vu and bloc.name == K.GENERATEUR then
-        m.generateur = true
-      else
-        if vu then turtle.dig() end
-        local slot = trouverItem(K.GENERATEUR)
-        if not slot then
-          ok, err = false, "plus de generateur sur moi"
-        else
-          turtle.select(slot)
-          local pose, raison = turtle.place()
-          turtle.select(1)
-          if not pose then
-            ok, err = false, "pose du generateur refusee : " .. tostring(raison)
-          else
-            m.generateur = true
-            local _, bloc2 = turtle.inspect()
-            local face = bloc2 and bloc2.state and bloc2.state.facing
-            journal("Generateur a chaleur pose en x=" .. K.X_GENERATEUR
-              .. ", orientation lue : " .. tostring(face) .. " (attendu : face a l'est)")
-          end
-        end
-      end
-    end
-    if ok then ok, err = allerAxe("y", 1) end
-    sauver()
-  end
-  if ok and m.generateur and not m.infuseur then
-    ok, err = allerAxe("x", K.X_INFUSEUR)
-    if ok then
-      local vu, bloc = turtle.inspectDown()
-      if vu and bloc.name == K.INFUSEUR then
-        m.infuseur = true
-      else
-        if vu then turtle.digDown() end
-        local slot = trouverItem(K.INFUSEUR)
-        if not slot then
-          ok, err = false, "plus d'infuseur sur moi"
-        else
-          turtle.select(slot)
-          local pose, raison = turtle.placeDown()
-          turtle.select(1)
-          if not pose then
-            ok, err = false, "pose de l'infuseur refusee : " .. tostring(raison)
-          else
-            m.infuseur = true
-            journal("Infuseur metallurgique pose en x=" .. K.X_INFUSEUR .. " contre le generateur")
-          end
-        end
-      end
-    end
-    sauver()
-  end
+  if ok and ancien then ok, err = K.retirerAncien(m) end
+  if ok and not m.generateur then ok, err = K.poserMachines(m) end
   if not finSortie(ok, err) then return false end
   if not ok then
     local raison = tostring(err)
@@ -3920,7 +3865,216 @@ function K.machines(force)
     end
     return
   end
-  if K.machinesFaites() then journal("Machines Mekanism en place : generateur a chaleur et infuseur") end
+  if K.machinesFaites() then
+    journal("Machines Mekanism en place : Heat Generator et Metallurgic Infuser")
+  end
+  deposer()
+end
+
+-- Cavites de lave autour du Heat Generator (case G = x K.X_GENERATEUR, y -1) :
+-- derriere (ouest), a gauche (+z) et a droite (-z). L'avant touche l'infuseur,
+-- le dessus reste libre (couloir, cables). `face` : direction de G vers la
+-- cavite (0 = +z, 1 = +x, 2 = -z, 3 = -x). La lave voisine d'un Heat Generator
+-- lui donne 30 de chaleur par tick et par cote, sans etre consommee.
+K.Y_MACHINES = -1
+K.POCHES = { { face = 3, dx = -1, dz = 0 }, { face = 0, dx = 0, dz = 1 }, { face = 2, dx = 0, dz = -1 } }
+K.LAVE_BUCKET = "minecraft:lava_bucket"
+
+-- Cases des machines et des cavites (pour estProtege)
+function K.caseMachine(x, y, z)
+  if y ~= K.Y_MACHINES then return false end
+  local m = etat.machines
+  if not m then return false end
+  if m.infuseur and z == 0 and x == K.X_INFUSEUR then return true end
+  if not m.generateur then return false end
+  if z == 0 and x == K.X_GENERATEUR then return true end
+  for _, p in ipairs(K.POCHES) do
+    if x == K.X_GENERATEUR + p.dx and z == p.dz then return true end
+  end
+  return false
+end
+
+-- Pose un bloc de cobblestone dans la direction `sens` ("avant" ou "bas").
+function K.sceller(sens)
+  local slot = trouverItem(K.COBBLE)
+  if not slot then return false, "plus de cobblestone pour sceller une cavite" end
+  turtle.select(slot)
+  local pose = (sens == "bas") and turtle.placeDown() or turtle.place()
+  turtle.select(1)
+  if not pose then return false, "scellement de la cavite refuse" end
+  return true
+end
+
+-- Depuis G : creuse la cavite, y entre, verifie murs et sol (sinon les scelle
+-- de cobblestone), revient en G. La lave n'est posee que plus tard.
+function K.preparerPoche(p)
+  orienter(p.face)
+  if turtle.detect() then
+    local ok, err = creuserAvant()
+    if not ok then return false, err end
+  end
+  local ok, err = avancer()
+  if not ok then return false, err end
+  local retour = (p.face + 2) % 4
+  for d = 0, 3 do
+    if d ~= retour then
+      orienter(d)
+      if not turtle.detect() then
+        local o, e = K.sceller("avant")
+        if not o then return false, e end
+      end
+    end
+  end
+  if not turtle.detectDown() then
+    local o, e = K.sceller("bas")
+    if not o then return false, e end
+  end
+  orienter(retour)
+  return avancer()
+end
+
+-- Reprend les machines posees a y = 0 par la PR 74 (Heat Generator en
+-- x = K.X_GENERATEUR, Metallurgic Infuser en x = K.X_INFUSEUR) : elles
+-- reviennent dans l'inventaire, puis poserMachines les repose enfoncees.
+function K.retirerAncien(m)
+  local ok, err = allerAxe("x", K.X_INFUSEUR)
+  if ok then
+    local vu, bloc = turtle.inspectDown()
+    if vu and bloc.name == K.INFUSEUR then turtle.digDown() end
+    ok, err = allerAxe("x", K.X_GENERATEUR)
+  end
+  if ok then
+    local vu, bloc = turtle.inspectDown()
+    if vu and bloc.name == K.GENERATEUR then turtle.digDown() end
+  end
+  if not ok then return false, err end
+  if compterInventaire(estNom(K.INFUSEUR)) < 1 or compterInventaire(estNom(K.GENERATEUR)) < 1 then
+    return false, "machines de la PR 74 introuvables ou impossibles a reprendre : retire-les a la main"
+  end
+  m.generateur, m.infuseur = nil, nil
+  sauver()
+  journal("Machines de la PR 74 reprises (y = 0) : je les repose plus bas, avec la lave")
+  return true
+end
+
+-- Depuis le couloir (y = 1) : creuse G, prepare les trois cavites, pose le
+-- generateur (face avant vers l'est, donc vers l'infuseur) puis l'infuseur.
+function K.poserMachines(m)
+  local ok, err = allerAxe("x", K.X_GENERATEUR)
+  if ok then ok, err = allerAxe("y", K.Y_MACHINES) end        -- creuse G
+  if ok then
+    if m.poches == nil then
+      for _, p in ipairs(K.POCHES) do
+        ok, err = K.preparerPoche(p)
+        if not ok then break end
+      end
+      if ok then m.poches = true; sauver() end
+    end
+  end
+  if ok then ok, err = allerAxe("y", 0) end
+  if ok then
+    orienter(3)         -- la tortue regarde l'ouest : la face avant se tourne vers l'est
+    local slot = trouverItem(K.GENERATEUR)
+    if not slot then
+      ok, err = false, "plus de Heat Generator sur moi"
+    else
+      turtle.select(slot)
+      local pose, raison = turtle.placeDown()
+      turtle.select(1)
+      if not pose then
+        ok, err = false, "pose du Heat Generator refusee : " .. tostring(raison)
+      else
+        m.generateur = true
+        sauver()
+        local _, bloc = turtle.inspectDown()
+        journal("Heat Generator pose en x=" .. K.X_GENERATEUR .. " y=" .. K.Y_MACHINES
+          .. ", orientation lue : " .. tostring(bloc and bloc.state and bloc.state.facing)
+          .. " (attendu : face a l'est)")
+      end
+    end
+  end
+  if ok then ok, err = allerAxe("x", K.X_INFUSEUR) end
+  if ok then
+    if turtle.detectDown() then turtle.digDown() end
+    local slot = trouverItem(K.INFUSEUR)
+    if not slot then
+      ok, err = false, "plus de Metallurgic Infuser sur moi"
+    else
+      turtle.select(slot)
+      local pose, raison = turtle.placeDown()
+      turtle.select(1)
+      if not pose then
+        ok, err = false, "pose du Metallurgic Infuser refusee : " .. tostring(raison)
+      else
+        m.infuseur = true
+        sauver()
+        journal("Metallurgic Infuser pose en x=" .. K.X_INFUSEUR .. " contre le Heat Generator")
+      end
+    end
+  end
+  if ok then ok, err = allerAxe("y", 1) end
+  return ok, err
+end
+
+-- Lave dans les cavites : un seau par cavite, pose de dessus (les cavites sont
+-- sous les cases x -9 / (-8, +1) / (-8, -1) de la couche y = 0). Une fois, et
+-- seulement quand le generateur est en place et les murs verifies.
+K.LAVE_VOULUE = 3
+function K.laveGenerateur()
+  local m = etat.machines
+  if not (K.MACHINES and m and m.generateur and m.poches) then return end
+  m.lave = m.lave or 0
+  if m.lave >= K.LAVE_VOULUE or not atelierActif() then return end
+  orienter(2)
+  local function stock()
+    return compterInventaire(estNom(K.LAVE_BUCKET)) + (compterDans("front", estNom(K.LAVE_BUCKET)) or 0)
+  end
+  local manque = K.LAVE_VOULUE - m.lave
+  if stock() < 1 then
+    local raison = ("il me faut %d seau(x) de lave au depot pour le Heat Generator"):format(manque)
+    if raison ~= etat.raisonLave then etat.raisonLave = raison; sauver(); journal("Lave : " .. raison) end
+    return
+  end
+  etat.raisonLave = nil
+  avoir(K.LAVE_BUCKET, math.min(manque, stock()))
+  avoir(K.COBBLE, 4)     -- un bloc sur chaque cavite
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  -- Tout se fait depuis le couloir (y = 1) : on descend sur la case qui
+  -- recouvre la cavite, on verse le seau, on remonte et on couvre la case de
+  -- cobblestone (la lave allume ce qui est inflammable au-dessus d'elle).
+  while ok and m.lave < K.LAVE_VOULUE and compterInventaire(estNom(K.LAVE_BUCKET)) > 0 do
+    local p = K.POCHES[m.lave + 1]
+    if trouverItem(K.COBBLE) == nil then
+      ok, err = false, "il me faut de la cobblestone pour couvrir la lave"
+      break
+    end
+    ok, err = allerAxe("x", K.X_GENERATEUR + p.dx)
+    if ok then ok, err = allerAxe("z", p.dz) end
+    if ok then ok, err = allerAxe("y", 0) end
+    if ok then
+      local slot = trouverItem(K.LAVE_BUCKET)
+      turtle.select(slot)
+      local pose, raison = turtle.placeDown()
+      turtle.select(1)
+      if not pose then
+        ok, err = false, "pose de la lave refusee : " .. tostring(raison)
+      else
+        m.lave = m.lave + 1
+        sauver()
+        journal(("Lave posee dans la cavite %d / %d du Heat Generator"):format(m.lave, K.LAVE_VOULUE))
+        ok, err = allerAxe("y", 1)
+        if ok then
+          local o, e = K.sceller("bas")      -- couvre la case au-dessus de la lave
+          if not o then journal("Lave : " .. tostring(e)) end
+        end
+      end
+    end
+  end
+  if ok then ok, err = allerAxe("z", 0) end
+  if ok then ok, err = allerAxe("y", 1) end
+  if not finSortie(ok, err) then return false end
+  if not ok then journal("Lave : " .. tostring(err)) end
   deposer()
 end
 
@@ -3952,6 +4106,7 @@ local function passageBase()
   end
   K.usineBase()
   K.machines()
+  K.laveGenerateur()
   K.modemEnder()
   K.scannerGeo()
   K.gps()
@@ -6565,12 +6720,13 @@ if args[1] == "gps" then
 end
 
 if args[1] == "machines" then
-  if charger() then
+  local ancienEtat = charger()
+  if ancienEtat and ancienEtat.type ~= "machines" then
     print("Un chantier est deja en cours : les machines seront")
     print("faites a un retour a la base. Sinon 'pionniere annuler'.")
     return
   end
-  etat = { x = 0, y = 0, z = 0, dir = 0, type = "machines", mode = "base" }
+  etat = ancienEtat or { x = 0, y = 0, z = 0, dir = 0, type = "machines", mode = "base" }
   calibrer()
   orienter(1)
   if not inventaire("front") then
@@ -6581,6 +6737,7 @@ if args[1] == "machines" then
   installerStartup()
   installerPoubelle()
   K.machines(true)
+  K.laveGenerateur()
   if etat.raisonMachines then print("Machines : " .. etat.raisonMachines) end
   if K.machinesFaites() then print("Generateur a chaleur et infuseur en place.") end
   return

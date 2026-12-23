@@ -326,6 +326,13 @@ function M.nouveau(opts)
       local b = S.bloc(x, y, z)
       if it.name == "minecraft:bucket" then return false end
       if b and not liquide(b) then return false, "Cannot place block here" end
+      if it.name == "minecraft:lava_bucket" then
+        if b and not liquide(b) then return false, "Cannot place block here" end
+        S.poser(x, y, z, { name = "minecraft:lava" })
+        retirer(T.sel, 1)
+        ajouter("minecraft:bucket", 1)
+        return true
+      end
       local nb = { name = it.name }
       if it.name == "minecraft:furnace" then nb.inv = {} end
       if it.name == "computercraft:disk_drive" then nb.inv = {}; nb.taille = 1 end
