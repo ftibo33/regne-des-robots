@@ -3855,6 +3855,19 @@ function K.celluleStock(i)
   return K.STOCK_X[i % n + 1], i // n, K.STOCK_Z
 end
 
+-- Drawers deja fabriques qui attendent au Controller (kit) : jusqu'a 4 sur la tortue.
+function K.drawersDuDepot()
+  orienter(2)
+  local ok, contenu = pcall(peripheral.call, "front", "list")
+  if not ok or type(contenu) ~= "table" then return end
+  for _, it in pairs(contenu) do
+    if K.estDrawer(it.name) then
+      prendreDuDepot(it.name, math.min(4, it.count))
+      return
+    end
+  end
+end
+
 -- Fabrique 4 Drawers 2x2 (buches -> planches -> 4 coffres -> 2x2).
 function K.fabriquerDrawers()
   local stock = contenuDepot()
@@ -3938,6 +3951,9 @@ function K.stockage()
       return
     end
     if not K.drawerSurMoi() then
+      K.drawersDuDepot()
+    end
+    if not K.drawerSurMoi() then
       if not atelierActif() then return end
       local ok, raison = K.fabriquerDrawers()
       if not ok then
@@ -3952,6 +3968,8 @@ function K.stockage()
       if not K.drawerSurMoi() then return end
     end
   end
+  -- le Linking Tool (et des Drawers) peuvent attendre au Controller : on les prend
+  if not trouverItem(K.LINKING_TOOL) then avoir(K.LINKING_TOOL, 1) end
   local ok, raison = K.lierOutil()
   if not ok then
     if raison ~= etat.raisonStock then etat.raisonStock = raison; sauver(); journal("Drawers : " .. raison) end

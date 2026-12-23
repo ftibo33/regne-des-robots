@@ -121,6 +121,19 @@ do
   verifier(tout(S, "minecraft:oak_log") == 12, "buches intactes")
 end
 
+print("2b. Linking Tool et Drawers du kit au Controller : repris et poses")
+do
+  local S = base(false)
+  S.poser(0, 0, -1, { name = "functionalstorage:storage_controller", inv = {
+    [2] = { name = "functionalstorage:linking_tool", count = 1 },
+    [3] = { name = "functionalstorage:oak_1", count = 2 } }, taille = 3 })
+  S.depot = S.bloc(0, 0, -1)
+  local ok, err = sim.lancer(S, PROG, "stockage")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(drawers(S) == 2, "2 Drawers du depot poses (" .. drawers(S) .. ")")
+  verifier(S.depot.taille == 3 + 2, "relies : Controller " .. S.depot.taille .. " cases")
+end
+
 print("5. liaison refusee : Drawers poses, repris au passage suivant")
 do
   local S = base(false)
