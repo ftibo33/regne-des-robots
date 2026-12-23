@@ -400,3 +400,14 @@ Une fois la mineuse née, la gardienne fabrique un **Geo Scanner** (Advanced Per
 - **Orientation** : le scanner donne des positions dans les axes du monde, pas ceux de la tortue. Au premier scan, elle pose une cobblestone devant elle, la repère au scan et la reprend (journal : « Scanner calibré : mon avant regarde vers le nord »).
 - **Côté** : le scanner prend la place du contrôleur de chunks (ou du modem) le temps du scan, puis tout est remis.
 - **À vérifier en jeu après `maj`** : « Geo Scanner pret » au journal de la pionnière, « Geo Scanner recu par le coffre Ender » au journal de la mineuse (`pionniere journal`), puis « Scanner calibré » et « Détour vers … » ; le nom du périphérique (`geo_scanner`), le scan sans carburant, et la livraison par le coffre Ender, qui n'ont été vérifiés que dans le code du mod et le simulateur.
+
+## Stockage Functional Storage (Drawers) : pose et liaison pas encore testées en jeu
+
+Mods : Functional Storage 1.5.7 et Titanium 4.0.57 (1.21.1 NeoForge). Le dépôt peut être un **Storage Controller** au lieu d'un coffre ; sans Controller, rien ne change.
+
+- **Installation (toi)** : pose le Storage Controller **à la place du coffre de dépôt** (derrière la tortue), puis 4 Drawers 2x2 (`/give @s functionalstorage:oak_4 4`) aux **premières places du massif** (x = -2 à -5, z = -1, y = 0, 1 Drawer par colonne), relie-les avec le Linking Tool (clic droit sur le Controller, puis sur chaque Drawer), et mets **tout le kit, Linking Tool compris, dans le Controller** (16 cases d'objets). La tortue reste vide : elle prend le Linking Tool et les Drawers au Controller quand il lui en faut. Les colonies devront fabriquer le Linking Tool (5 papier, donc de la canne à sucre : pas encore prévu).
+- **Pose** : à son passage à la base, la pionnière pose les Drawers dans un massif derrière les fours (colonnes x = -2 à -7, rangée z = -1, couches y = 0 à 3, portée 8 du Controller) en passant par-dessus, puis relie chacun avec le Linking Tool. Journal : « Drawers : N pose(s), Controller A -> B cases ».
+- **Agrandissement** : quand il reste 4 cases libres ou moins, elle fabrique 4 Drawers 2x2 (10 bûches en plus des 16 gardées : planches, 4 coffres, 4 Drawers) et les pose. Massif plein (24 Drawers) : le journal le dit.
+- `pionniere stockage` force une passe de pose.
+- **Retrait d'un objet** (essai de Frank, 23 déc. : drop et suck OK, `pushItems` du Controller vers lui-même KO, vers un coffre voisin OK) : le Controller pousse l'objet dans le **coffre du haut** (celui du charbon, qui sert de guichet), il est amené en case 1 puis aspiré par la tortue. Un seul point dans le code : `K.retirerDuControleur`. Seule la pionnière retire ; la bûcheronne et la fermière ne font que déposer (drop vers le Controller, validé).
+- Titre de la section : plus « pas testé » pour drop, suck et le guichet ; la pose et la liaison par la tortue restent à valider en jeu.

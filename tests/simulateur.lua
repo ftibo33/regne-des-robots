@@ -35,7 +35,7 @@ local DROP = {
   ["minecraft:iron_ore"] = "minecraft:raw_iron", ["minecraft:coal_ore"] = "minecraft:coal",
   ["minecraft:gold_ore"] = "minecraft:raw_gold", ["minecraft:copper_ore"] = "minecraft:raw_copper",
 }
-local PILE = { ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1,
+local PILE = { ["functionalstorage:linking_tool"] = 1, ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1,
   ["computercraft:disk"] = 1, ["computercraft:turtle_normal"] = 1 }
 local function pile(nom)
   if nom:find("trash_can") or nom:find("pickaxe") then return 1 end
@@ -325,6 +325,19 @@ function M.nouveau(opts)
       if not it then return false, "No items to place" end
       local b = S.bloc(x, y, z)
       if it.name == "minecraft:bucket" then return false end
+      -- Linking Tool (Functional Storage) : utilise sur le Controller puis sur un Drawer
+      if it.name == "functionalstorage:linking_tool" then
+        if not b then return false, "Nothing to use the tool on" end
+        if b.name == "functionalstorage:storage_controller" then S.outilLie = b; return true end
+        local n = b.name:match("^functionalstorage:[%l_]+_([124])$")
+        if not n then return false end
+        if not S.outilLie or S.refuserLiaison then return false end
+        if not b.lie then
+          b.lie = true
+          S.outilLie.taille = S.outilLie.taille + tonumber(n)
+        end
+        return true
+      end
       if b and not liquide(b) then return false, "Cannot place block here" end
       if it.name == "minecraft:lava_bucket" then
         if b and not liquide(b) then return false, "Cannot place block here" end
@@ -518,6 +531,10 @@ function M.nouveau(opts)
                  [9] = "minecraft:copper_ingot", [10] = "minecraft:furnace", [11] = "minecraft:copper_ingot" } },
     -- usine a tortues
     { produit = "minecraft:oak_planks", n = 4, grille = { [1] = "minecraft:oak_log" } },
+    { produit = "functionalstorage:oak_4", n = 4, grille = { [1] = "minecraft:chest",
+      [2] = "minecraft:oak_planks", [3] = "minecraft:chest", [5] = "minecraft:oak_planks",
+      [6] = "minecraft:oak_planks", [7] = "minecraft:oak_planks", [9] = "minecraft:chest",
+      [10] = "minecraft:oak_planks", [11] = "minecraft:chest" } },
     { produit = "minecraft:birch_planks", n = 4, grille = { [1] = "minecraft:birch_log" } },
     { produit = "minecraft:stick", n = 4, grille = { [1] = "minecraft:oak_planks", [5] = "minecraft:oak_planks" } },
     { produit = "minecraft:stick", n = 4, grille = { [1] = "minecraft:birch_planks", [5] = "minecraft:birch_planks" } },
@@ -648,6 +665,16 @@ function M.nouveau(opts)
           local it = b.inv[de]
           if not it then return 0 end
           local k = math.min(limite or 64, it.count)
+          if not aCase then   -- sans case voulue : une pile du meme objet, sinon la premiere case vide
+            for s2 = 1, (b2.taille or 3) do
+              local c2 = b2.inv[s2]
+              if c2 and c2.name == it.name and c2.count < pile(it.name) then aCase = s2; break end
+            end
+            if not aCase then
+              for s2 = 1, (b2.taille or 3) do if not b2.inv[s2] then aCase = s2; break end end
+            end
+            if not aCase then return 0 end
+          end
           local cible = b2.inv[aCase]
           if cible and cible.name ~= it.name then return 0 end
           k = math.min(k, pile(it.name) - (cible and cible.count or 0))
