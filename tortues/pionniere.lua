@@ -3191,54 +3191,66 @@ function K.poserHoteGps(n, g)
       end
     end
   end
-  -- 3. vers sa place : en l'air, ordinateur d'abord, modem ensuite
+  -- 3. vers sa place, toujours par l'ouest (cote modem) et par-dessus :
+  -- un ordinateur deja pose (reprise) ne barre jamais la route. S = case
+  -- a l'ouest du modem ; modem en M, ordinateur en C, un bloc a l'est.
   if ok then
-    ok, raison = allerAxe("y", my)
+    ok, raison = allerAxe("y", my + 1)
     if ok then ok, raison = allerAxe("z", mz) end
-    if ok then ok, raison = allerAxe("x", mx) end
+    if ok then ok, raison = allerAxe("x", mx - 1) end
+    if ok then ok, raison = allerAxe("y", my) end
   end
+  local modemPose = false
   if ok then
     orienter(1)
     local vu, bloc = turtle.inspect()
-    if not (vu and bloc.name == K.ORDI) then
-      if vu and not estLiquide(bloc.name) and not turtle.dig() then
-        ok, raison = false, "impossible de degager la place de l'hote " .. n
-      else
-        local slot = trouverItem(K.ORDI)
-        if not slot then
-          ok, raison = false, "plus d'ordinateur sur moi pour l'hote " .. n
+    modemPose = vu and bloc.name == K.MODEM_ENDER
+  end
+  if ok and not modemPose then
+    -- entre dans la case du modem pour voir et poser l'ordinateur
+    local vu, bloc = turtle.inspect()
+    if vu and bloc.name == K.ORDI then
+      ok, raison = false, "un ordinateur occupe la place du modem de l'hote " .. n
+    elseif vu and not estLiquide(bloc.name) and not turtle.dig() then
+      ok, raison = false, "impossible de degager la place du modem de l'hote " .. n
+    end
+    if ok then ok, raison = allerAxe("x", mx) end
+    if ok then
+      orienter(1)
+      local vu2, bloc2 = turtle.inspect()
+      if not (vu2 and bloc2.name == K.ORDI) then
+        if vu2 and not estLiquide(bloc2.name) and not turtle.dig() then
+          ok, raison = false, "impossible de degager la place de l'hote " .. n
         else
-          turtle.select(slot)
-          local pose, r = turtle.place()
-          turtle.select(1)
-          if not pose then ok, raison = false, "pose de l'hote refusee : " .. tostring(r) end
+          local slot = trouverItem(K.ORDI)
+          if not slot then
+            ok, raison = false, "plus d'ordinateur sur moi pour l'hote " .. n
+          else
+            turtle.select(slot)
+            local pose, r = turtle.place()
+            turtle.select(1)
+            if not pose then ok, raison = false, "pose de l'hote refusee : " .. tostring(r) end
+          end
         end
       end
+      if ok then
+        pcall(peripheral.call, "front", "turnOn")
+        g.porte = nil
+        g.ordi[n] = true
+        ecrireGps(g)
+      end
     end
+    if ok then ok, raison = allerAxe("x", mx - 1) end
     if ok then
-      pcall(peripheral.call, "front", "turnOn")
-      g.porte = nil
-      g.ordi[n] = true
-      ecrireGps(g)
-    end
-  end
-  if ok then ok, raison = allerAxe("x", mx - 1) end
-  if ok then
-    orienter(1)
-    local vu, bloc = turtle.inspect()
-    if not (vu and bloc.name == K.MODEM_ENDER) then
-      if vu and not estLiquide(bloc.name) and not turtle.dig() then
-        ok, raison = false, "impossible de degager la place du modem de l'hote " .. n
+      orienter(1)
+      local slot = trouverItem(K.MODEM_ENDER)
+      if not slot then
+        ok, raison = false, "plus de modem Ender sur moi pour l'hote " .. n
       else
-        local slot = trouverItem(K.MODEM_ENDER)
-        if not slot then
-          ok, raison = false, "plus de modem Ender sur moi pour l'hote " .. n
-        else
-          turtle.select(slot)
-          local pose, r = turtle.place()
-          turtle.select(1)
-          if not pose then ok, raison = false, "pose du modem Ender refusee : " .. tostring(r) end
-        end
+        turtle.select(slot)
+        local pose, r = turtle.place()
+        turtle.select(1)
+        if not pose then ok, raison = false, "pose du modem Ender refusee : " .. tostring(r) end
       end
     end
   end
