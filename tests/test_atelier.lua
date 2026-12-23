@@ -86,6 +86,18 @@ do
   print(("     duree simulee %.0f s, charbon restant %d"):format(S.temps, compte(S.carbu.inv, "minecraft:coal")))
 end
 
+print("1c. 8 blocs de terre en tete du coffre du haut : pris au passage, le charbon est quand meme servi")
+do
+  local S = base({ kit = KIT, monde = prairie, charbon = 0 })
+  S.carbu.inv[1] = { name = "minecraft:dirt", count = 8 }
+  S.carbu.inv[2] = { name = "minecraft:coal", count = 32 }
+  S.reglages = { RAYON_SABLE = 6 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(compte(S.carbu.inv, "minecraft:dirt") == 0, "la terre ne reste pas au coffre du haut")
+  verifier(compte(S.depot.inv, "minecraft:glass") >= 128, "l'atelier a quand meme cuit le verre")
+end
+
 print("1b. blocs de charbon de bois de Mekanism dans le coffre du haut")
 do
   local S = base({ monde = prairie, kit = KIT })

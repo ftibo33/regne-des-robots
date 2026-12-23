@@ -427,6 +427,25 @@ do
   verifier(plein >= 800, "carburant apres le plein : " .. plein)
 end
 
+print("16b. 8 blocs de terre en tete du coffre du haut (et de la terre sur elle) : elle les emporte et prend le charbon")
+do
+  local S = base()
+  S.t.inv = {}
+  S.ajouter("minecraft:dirt", 8)          -- case 1 : la terre qu'elle garde
+  S.ajouter(POUSSE, 8)
+  S.t.fuel = 100
+  S.carbu.inv = { [1] = { name = "minecraft:dirt", count = 8 },
+    [2] = { name = "minecraft:charcoal", count = 34 }, [3] = { name = "minecraft:charcoal", count = 13 },
+    [4] = { name = "minecraft:charcoal", count = 33 } }
+  S.fin = 20 * 60
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  local plein = tonumber(table.concat(S.sortie, "\n"):match("Carburant : (%d+)") or 0)
+  verifier(plein >= 800, "carburant apres le plein : " .. plein)
+  verifier(compte(S.carbu.inv, nom("minecraft:dirt")) == 0, "aucune terre remise au coffre du haut : " .. compte(S.carbu.inv, nom("minecraft:dirt")))
+  verifier(compte(S.carbu.inv, function(n) return n:find("charcoal") end) > 0, "du charbon reste au coffre")
+end
+
 print("17. entre 'a sec' et 'depannage' (84), sans charbon ni buche : tournee de depannage, pas de blocage")
 do
   local S = base()

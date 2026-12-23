@@ -954,11 +954,11 @@ local function refaireLePlein()
     local d = turtle.getItemDetail(slot)
     if d and estCharbon(d.name) then
       bruler(CARBURANT_VISE)
+      turtle.select(slot)    -- bruler() a reselectionne la case 1
       if turtle.getItemCount(slot) > 0 then turtle.drop() end   -- le reste retourne au coffre
-    else
-      turtle.drop()          -- pas du charbon : remis, on ne peut pas passer a la pile suivante
-      break
     end
+    -- objet etranger : on l'emporte (le remettre bloquerait la pile suivante) ;
+    -- le tri et le depot s'en chargent plus tard
   end
   turtle.select(1)
   journal("Carburant : " .. tostring(turtle.getFuelLevel()))
