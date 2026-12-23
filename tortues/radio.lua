@@ -60,6 +60,9 @@ local function estModem(it) return it and MODEMS[it.name] == true end
 -- (wireless_modem_advanced) est un bloc a poser (central, hotes GPS).
 local function estModemNormal(it) return it and it.name == "computercraft:wireless_modem_normal" end
 local function estEtabli(it) return it and it.name == "minecraft:crafting_table" end
+-- Geo Scanner prete le temps d'un scan (voir K.avecScanner de pionniere.lua) :
+-- apres un redemarrage en plein scan, le controleur de chunks le remplace.
+local function estScanner(it) return it and it.name == "advancedperipherals:geo_scanner" end
 
 local function slotDe(test)
   for s = 1, 16 do
@@ -105,7 +108,7 @@ function R.restaurer()
   if not turtle then return false end
   local slot = slotDe(estChunk)
   if not slot then return true end
-  local cote = coteLibre(function(it) return estModem(it) or estEtabli(it) end)
+  local cote = coteLibre(function(it) return estModem(it) or estEtabli(it) or estScanner(it) end)
   if not cote then return false end
   return equiperSur(cote, slot)
 end

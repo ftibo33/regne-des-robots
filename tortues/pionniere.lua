@@ -197,6 +197,7 @@ local GARDER = {
   ["computercraft:wireless_modem_normal"] = 1, -- modem du central, pas encore pose
   ["minecraft:ender_pearl"] = 1,    -- pour le modem du central
   ["advancedperipherals:chunk_controller"] = 1, -- Chunky Turtle, pendant l'etabli
+  ["advancedperipherals:geo_scanner"] = 1,      -- Geo Scanner de la mineuse (voir K.SCANNER)
   -- (les coffres Ender ne sont plus gardes : la pionniere les depose au depot,
   -- et les y reprend a la naissance de la mineuse ; voir K.sortirCoffreEnder)
 }
@@ -1126,7 +1127,7 @@ end
 -- Pour fabriquer, l'inventaire ne doit contenir QUE la recette : tout le
 -- reste attend dans le coffre a cuire (a droite), puis revient.
 -- nb x (cases d'un meme ingredient) doit tenir en une pile (64).
-K.RANGEMENT = { 16, 15, 14, 13 }   -- hors grille : un ingredient par case
+K.RANGEMENT = { 16, 15, 14, 13, 12 }   -- hors grille : un ingredient par case
 local function fabriquer(grille, nb, quoi)
   local besoin, ordre = {}, {}
   for _, nom in pairs(grille) do
@@ -2228,6 +2229,17 @@ K.RESERVE_REDSTONE = 16
 K.LIMITE_POUDRE = 128
 K.GRILLE_BLOC = { 1, 2, 3, 5, 6, 7, 9, 10, 11 }
 
+-- Redstone gardee au depot : la reserve des ordinateurs, plus (tant que la
+-- gardienne attend de fabriquer le Geo Scanner) de quoi le faire : sans cela,
+-- tout ce qui depasse la reserve devient poudre de blaze.
+K.REDSTONE_SCANNER = 30     -- 3 blocs (27) + modem filaire (1) + observateur (2)
+function K.reserveRedstone()
+  if K.GEO_FABRIQUER and etat.gardienne and not etat.scannerFait then
+    return K.RESERVE_REDSTONE + K.REDSTONE_SCANNER
+  end
+  return K.RESERVE_REDSTONE
+end
+
 local function poudreDeBlaze()
   if not atelierActif() or etat.cuisson then return end
   for _ = 1, 4 do
@@ -2241,7 +2253,7 @@ local function poudreDeBlaze()
     orienter(1)
     enRoute = enRoute + (compterDans("front", estNom(K.BLOC_REDSTONE)) or 0)
     -- 7 blocs au plus par fabrication : 9 x 7 redstone tiennent en une pile
-    local nb = math.min(7, math.floor((redstone - K.RESERVE_REDSTONE) / 9),
+    local nb = math.min(7, math.floor((redstone - K.reserveRedstone()) / 9),
       K.LIMITE_POUDRE - enRoute)
     if nb <= 0 then return end
     if not avoir(K.REDSTONE, 9 * nb) then return end
@@ -2717,6 +2729,132 @@ function K.modemEnder()
   if not ok then manque(tostring(err)) end
   -- le modem normal repris (et l'oeil en trop) retournent au depot
   deposer()
+end
+
+-- ---------------------------------------------------------------------
+-- Geo Scanner : fabrication par la gardienne (atelier de la base)
+--
+-- Recette (Advanced Peripherals 0.7.62b, verifiee dans le jar) :
+--   scanner  = 4 diamants + 1 modem filaire (bloc) + 1 boitier de peripherique
+--              + 1 observateur + 2 blocs de redstone
+--   boitier  = 4 lingots de fer + 4 barreaux de fer + 1 bloc de redstone
+--   barreaux = 6 lingots de fer -> 16
+--   modem filaire = 8 stone + 1 redstone, puis en bloc (sans forme)
+--   observateur   = 6 cobblestone + 2 redstone + 1 quartz
+-- Tout vient du depot ; ce qui est deja fabrique (un boitier, des barreaux...)
+-- est utilise tel quel. Fer : 10 lingots (K.FER_SCANNER) ; une fois fabrique,
+-- le scanner passe par le coffre jumeau (voir K.jumeauService).
+-- ---------------------------------------------------------------------
+K.GEO_FABRIQUER = true
+K.FER_SCANNER = 10
+K.GEO_NOMS = {
+  filaire = "computercraft:wired_modem", filairePlein = "computercraft:wired_modem_full",
+  barres = "minecraft:iron_bars", boitier = "advancedperipherals:peripheral_casing",
+  observateur = "minecraft:observer", bloc = "minecraft:redstone_block",
+}
+
+-- Met un scanner sur la tortue (inventaire) : le sien, celui du depot, sinon
+-- le fabrique. Renvoie true, ou false et la raison de ce qui manque.
+function K.avoirScanner()
+  local N = K.GEO_NOMS
+  orienter(2)
+  local function stock(nom)
+    return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+  end
+  if compterInventaire(estNom(K.SCANNER)) > 0 then return true end
+  if stock(K.SCANNER) > 0 then
+    if avoir(K.SCANNER, 1) then return true end
+    return false, "je n'arrive pas a prendre le scanner au depot"
+  end
+  -- ce qu'il reste a fabriquer, et les matieres premieres qu'il faut pour cela
+  local filaire = stock(N.filairePlein) == 0
+  local faireFilaire = filaire and stock(N.filaire) == 0
+  local boitier = stock(N.boitier) == 0
+  local barres = boitier and stock(N.barres) < 4
+  local observateur = stock(N.observateur) == 0
+  local blocs = 2 + (boitier and 1 or 0)
+  local aFaire = math.max(0, blocs - stock(N.bloc))
+  local besoin = {
+    { K.DIAMANT, 4, "diamants" },
+    { K.FER, (boitier and 4 or 0) + (barres and 6 or 0), "lingots de fer" },
+    { K.PIERRE, faireFilaire and 8 or 0, "stone" },
+    { K.REDSTONE, 9 * aFaire + (faireFilaire and 1 or 0) + (observateur and 2 or 0)
+        + K.RESERVE_REDSTONE, "redstone (reserve de " .. K.RESERVE_REDSTONE .. " comprise)" },
+    { K.COBBLE, observateur and 6 or 0, "cobblestone" },
+    { K.QUARTZ, observateur and 1 or 0, "quartz" },
+  }
+  local manque = {}
+  for _, b in ipairs(besoin) do
+    if b[2] > 0 and stock(b[1]) < b[2] then
+      manque[#manque + 1] = ("%d %s (%d)"):format(b[2], b[3], stock(b[1]))
+    end
+  end
+  if #manque > 0 then return false, "il me manque " .. table.concat(manque, ", ") end
+
+  local function faire(grille, nb, quoi)
+    local need = {}
+    for _, nom in pairs(grille) do need[nom] = (need[nom] or 0) + nb end
+    for nom, n in pairs(need) do
+      if not avoir(nom, n) then return false, "introuvable au depot : " .. nom end
+    end
+    return fabriquer(grille, nb, quoi)
+  end
+  local ok, err
+  local P, R, C = K.PIERRE, K.REDSTONE, K.COBBLE
+  if faireFilaire then
+    ok, err = faire({ [1] = P, [2] = P, [3] = P, [5] = P, [6] = R, [7] = P,
+      [9] = P, [10] = P, [11] = P }, 1, "modem filaire")
+    if not ok then return false, err end
+  end
+  if filaire then
+    ok, err = faire({ [1] = N.filaire }, 1, "modem filaire (bloc)")
+    if not ok then return false, err end
+  end
+  if aFaire > 0 then
+    local g = {}
+    for _, c in ipairs(K.GRILLE_BLOC) do g[c] = R end
+    ok, err = faire(g, aFaire, "bloc(s) de redstone")
+    if not ok then return false, err end
+  end
+  if barres then
+    local F = K.FER
+    ok, err = faire({ [1] = F, [2] = F, [3] = F, [5] = F, [6] = F, [7] = F }, 1, "barreaux de fer")
+    if not ok then return false, err end
+  end
+  if boitier then
+    local F, B = K.FER, N.barres
+    ok, err = faire({ [1] = F, [2] = B, [3] = F, [5] = B, [6] = N.bloc, [7] = B,
+      [9] = F, [10] = B, [11] = F }, 1, "boitier de peripherique")
+    if not ok then return false, err end
+  end
+  if observateur then
+    ok, err = faire({ [1] = C, [2] = C, [3] = C, [5] = R, [6] = R, [7] = K.QUARTZ,
+      [9] = C, [10] = C, [11] = C }, 1, "observateur")
+    if not ok then return false, err end
+  end
+  local D = K.DIAMANT
+  ok, err = faire({ [1] = D, [2] = N.filairePlein, [3] = D, [5] = D, [6] = N.boitier, [7] = D,
+    [9] = N.bloc, [10] = N.observateur, [11] = N.bloc }, 1, "Geo Scanner")
+  if not ok then return false, err end
+  return true
+end
+
+function K.scannerGeo()
+  if not (K.GEO_FABRIQUER and etat.gardienne) or etat.scannerFait then return end
+  if not atelierActif() then return end
+  local ok, raison = K.avoirScanner()
+  if not ok then
+    if raison ~= etat.raisonScanner then
+      etat.raisonScanner = raison
+      sauver()
+      journal("Geo Scanner : " .. tostring(raison))
+    end
+    return
+  end
+  etat.raisonScanner = nil
+  etat.scannerFait = true
+  sauver()
+  journal("Geo Scanner pret : il partira par le coffre Ender jumeau")
 end
 
 -- ---------------------------------------------------------------------
@@ -3478,6 +3616,7 @@ local function passageBase()
   end
   K.usineBase()
   K.modemEnder()
+  K.scannerGeo()
   K.gps()
   K.gpsVerifier()
   -- sans modem equipe (central deja equipe du sien) : en prend un au depot
@@ -3863,6 +4002,7 @@ end
 -- pour la mineuse nomade (diamants du kit deja acquis).
 function K.parois()
   if not PAROIS then return false end
+  if K.geoGuide() then return false end      -- le scanner voit deja tout
   local r = K.reseauActif()
   if r == "haut" then return false end
   if r == "or" then return true end
@@ -3993,7 +4133,7 @@ function K.suivreFilon(graines, racine, reprise)
   local mines = #(graines or {})
   while true do
     local suite
-    if #f.pile < K.FILON_PROFONDEUR and f.n < K.FILON_MAX
+    if #f.pile - (f.base or 0) < K.FILON_PROFONDEUR and f.n < K.FILON_MAX
         and slotsLibres() >= SLOTS_LIBRES_MIN and K.filonCarburant() then
       -- les cases deja connues d'abord, sans tourner
       for _, v in ipairs(K.VOISINS) do
@@ -4053,6 +4193,413 @@ function K.suivreFilon(graines, racine, reprise)
   end
   K.finirFilon()
   if mines >= 2 then journal(("Filon suivi : %d minerais (%d cases)"):format(mines, f.n)) end
+end
+
+-- ---------------------------------------------------------------------
+-- Geo Scanner (Advanced Peripherals) : miner sans deviner
+--
+-- Le scanner (une amelioration de tortue, `advancedperipherals:geo_scanner`)
+-- liste tous les blocs dans un cube de 17 (rayon 8, gratuit). La mineuse
+-- nomade qui en porte un :
+--   * ne creuse plus les branches a l'aveugle : le tronc seul est creuse ;
+--   * scanne tous les K.GEO_ESPACE cases de tronc (le cube couvre 8 cases
+--     devant elle), puis, en passant devant un minerai, fait un detour droit (de cote, puis en hauteur) jusqu'a lui,
+--     suit son filon (K.suivreFilon) et revient exactement par ou elle est
+--     venue. Le carburant du detour est verifie avant de partir.
+-- Les axes du scanner sont ceux du MONDE, les siens sont ceux de la tortue
+-- (x droite, z devant, depuis son depart) : elle se calibre une fois en
+-- posant une cobblestone devant elle et en voyant ou le scanner la place
+-- (etat.geoF0). Sans scanner, ou sans calibrage possible, elle mine comme
+-- avant (branches, flancs). Le scanner est fabrique par la gardienne
+-- (K.scannerGeo) et passe par le coffre Ender.
+-- ---------------------------------------------------------------------
+K.SCANNER = "advancedperipherals:geo_scanner"
+K.GEO_RAYON = 8             -- rayon gratuit du scanner (config d'Advanced Peripherals)
+K.GEO_ESPACE = 8            -- cases de tronc entre deux scans (= le rayon : chaque scan
+                            -- ne sert que pour ce qui est devant elle, de a a a + 8)
+K.GEO_DETOUR_MAX = 14       -- detour au plus (cases de cote + de hauteur)
+K.GEO_CIBLES_MAX = 40       -- minerais en attente au plus
+K.GEO_ESSAIS = 6            -- essais du scan si le scanner « refroidit »
+K.GEO_ECHECS_MAX = 3        -- « mauvaise case » de suite : calibrage refait
+K.GEO_CALIBRAGES_MAX = 5    -- calibrages rates avant d'abandonner le bras
+-- nord, est, sud, ouest : (X, Z) du monde, dans le sens des aiguilles d'une
+-- montre, comme dir 0..3 de la tortue (devant, droite, derriere, gauche)
+K.VECT_MONDE = { [0] = { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }
+
+-- Nom de l'amelioration equipee ("Left" ou "Right"), nil si rien.
+function K.nomEquipe(cote)
+  local f = turtle["getEquipped" .. cote]
+  if not f then return nil end
+  local ok, it = pcall(f)
+  return ok and it and it.name or nil
+end
+
+-- Scanner equipe ou dans l'inventaire ?
+function K.aScanner()
+  return K.nomEquipe("Left") == K.SCANNER or K.nomEquipe("Right") == K.SCANNER
+    or trouverItem(K.SCANNER) ~= nil
+end
+
+-- Mineuse nomade avec un scanner, pas encore abandonne.
+function K.geoActif()
+  return etat.nomade == true and K.aScanner()
+end
+
+-- Mode guide : calibre ET scanner present (sinon : les branches, comme avant).
+function K.geoGuide()
+  return etat.nomade == true and etat.geoF0 ~= nil and K.aScanner()
+end
+
+-- Monde (dx, dz relatifs, axes du monde) -> repere de la tortue (x droite,
+-- z devant) : x = w . droite, z = w . devant. Le sens des aiguilles d'une
+-- montre est le meme des deux cotes.
+function K.geoVersTortue(wx, wz)
+  local F = K.VECT_MONDE[etat.geoF0]
+  local R = K.VECT_MONDE[(etat.geoF0 + 1) % 4]
+  return wx * R[1] + wz * R[2], wx * F[1] + wz * F[2]
+end
+
+-- Position (a, l) dans le bras actif : a = distance au centre du hub le long
+-- du bras, l = decalage lateral (voir K.caseBras).
+function K.versBras(x, z)
+  local X, Z = x - (etat.hx or 0), z - ((etat.hz or 1) - 1)
+  local b = etat.bras or 1
+  if b == 2 then return X, Z - 1 end
+  if b == 3 then return 1 - Z, X end
+  if b == 4 then return -X, Z - 1 end
+  return Z - 1, X
+end
+
+function K.celluleBras(a, l, y)
+  local x, z = K.caseBras(etat.bras or 1, a, l)
+  return x + (etat.hx or 0), y, z + ((etat.hz or 1) - 1)
+end
+
+-- Cases du detour : du tronc (a, 0) au minerai (a, l, y), d'abord de cote,
+-- puis en hauteur. Le minerai est la derniere. (Le tronc n'en fait pas partie.)
+function K.geoChemin(a, l, y)
+  local c = {}
+  local s = l > 0 and 1 or -1
+  for k = 1, math.abs(l) do
+    local x, yy, z = K.celluleBras(a, s * k, etat.niveau)
+    c[#c + 1] = { x, yy, z }
+  end
+  local dy = y > etat.niveau and 1 or -1
+  for k = 1, math.abs(y - etat.niveau) do
+    local x, yy, z = K.celluleBras(a, l, etat.niveau + dy * k)
+    c[#c + 1] = { x, yy, z }
+  end
+  return c
+end
+
+-- Prete le scanner : le met sur un cote qui ne porte ni la pioche (controleur
+-- de chunks, modem, etabli ou rien), appelle f(scanner), puis remet ce qui y
+-- etait. Renvoie ce que renvoie f, ou nil et la raison.
+function K.avecScanner(f)
+  local cote, deplace, mis
+  for _, c in ipairs({ "Left", "Right" }) do
+    if K.nomEquipe(c) == K.SCANNER then cote = c end
+  end
+  if not cote then
+    local slot = trouverItem(K.SCANNER)
+    if not slot then return nil, "pas de scanner" end
+    local choix
+    for _, c in ipairs({ "Left", "Right" }) do
+      if not choix and K.nomEquipe(c) == nil then choix = c end
+    end
+    for _, c in ipairs({ "Left", "Right" }) do
+      local n = K.nomEquipe(c)
+      if not choix and n and (n:find("chunk", 1, true) or n:find("wireless_modem", 1, true)
+          or n == "minecraft:crafting_table") then
+        choix = c
+      end
+    end
+    if not choix then return nil, "aucun cote libre pour le scanner" end
+    deplace = K.nomEquipe(choix)
+    turtle.select(slot)
+    local ok = turtle["equip" .. choix]()
+    turtle.select(1)
+    if not ok then return nil, "le scanner n'a pas pu etre equipe" end
+    cote, mis = choix, true
+  end
+  local sc
+  for _ = 1, 20 do
+    local ok, p = pcall(peripheral.find, "geo_scanner")
+    if ok and p then sc = p; break end
+    sleep(0.1)
+  end
+  local res = table.pack(pcall(function()
+    if not sc then return nil, "le scanner ne repond pas" end
+    return f(sc)
+  end))
+  if mis then
+    local slot = deplace and trouverItem(deplace)
+    if not slot then
+      for s = 16, 1, -1 do
+        if turtle.getItemCount(s) == 0 then slot = s; break end
+      end
+    end
+    if slot then
+      turtle.select(slot)
+      turtle["equip" .. cote]()
+      turtle.select(1)
+    end
+    if K.nomEquipe(cote) == K.SCANNER then
+      journal("ALERTE : je n'ai pas pu reprendre le scanner de mon cote " .. cote)
+    end
+  end
+  if not res[1] then
+    journal("Scanner : erreur " .. tostring(res[2]))
+    return nil, tostring(res[2])
+  end
+  return table.unpack(res, 2, res.n)
+end
+
+-- scan(rayon) avec quelques essais si le scanner refroidit (« on cooldown »).
+function K.geoScanSur(sc, rayon)
+  for _ = 1, K.GEO_ESSAIS do
+    local ok, l, e = pcall(sc.scan, rayon)
+    if ok and type(l) == "table" then return l end
+    local msg = ok and tostring(e) or tostring(l)
+    if not msg:find("cooldown", 1, true) then return nil, msg end
+    sleep(0.6)
+  end
+  return nil, "le scanner refroidit encore"
+end
+
+-- Calibrage : pose une cobblestone dans une case libre voisine et regarde ou
+-- le scanner la voit (axes du monde). Rotation seule : une tortue ne se
+-- retourne jamais en miroir. Renvoie true, ou false et la raison.
+function K.geoCalibrer(sc)
+  local cob = trouverItem("minecraft:cobblestone")
+  if not cob then return false, "pas de cobblestone pour m'orienter" end
+  local dir
+  for k = 0, 3 do
+    local d = (etat.dir + k) % 4
+    orienter(d)
+    local vu = turtle.inspect()
+    if not vu then dir = d; break end
+  end
+  if not dir then return false, "aucune case libre pour m'orienter" end
+  local function cobbles()
+    local l, e = K.geoScanSur(sc, 1)
+    if not l then return nil, e end
+    local t = {}
+    for _, b in ipairs(l) do
+      if b.name == "minecraft:cobblestone" and b.y == 0 and math.abs(b.x) + math.abs(b.z) == 1 then
+        t[b.x .. "," .. b.z] = { b.x, b.z }
+      end
+    end
+    return t
+  end
+  local avant, e = cobbles()
+  if not avant then return false, e end
+  turtle.select(cob)
+  local pose = turtle.place()
+  turtle.select(1)
+  if not pose then return false, "pose de la cobblestone refusee" end
+  local apres, e2 = cobbles()
+  turtle.dig()                       -- la cobblestone revient dans l'inventaire
+  if not apres then return false, e2 end
+  local nouveau, n = nil, 0
+  for k, v in pairs(apres) do
+    if not avant[k] then nouveau = v; n = n + 1 end
+  end
+  if n ~= 1 then return false, "cobblestone introuvable au scan (" .. n .. ")" end
+  for k = 0, 3 do
+    local v = K.VECT_MONDE[k]
+    if v[1] == nouveau[1] and v[2] == nouveau[2] then
+      etat.geoF0 = (k - dir) % 4
+      etat.geoEchecs = 0
+      sauver()
+      journal(("Scanner calibre : mon avant (dir 0) regarde vers %s")
+        :format(({ [0] = "le nord", "l'est", "le sud", "l'ouest" })[etat.geoF0]))
+      return true
+    end
+  end
+  return false, "direction inattendue"
+end
+
+-- Etat du guidage pour le bras en cours (reinitialise quand le bras, le hub
+-- ou le niveau change : etat.geo.cle).
+function K.geoEtat()
+  local cle = table.concat({ etat.bras or 1, etat.hx or 0, etat.hz or 1, etat.niveau or 0 }, ":")
+  if not etat.geo or etat.geo.cle ~= cle then
+    etat.geo = { cle = cle, cibles = {}, calibrages = 0 }
+  end
+  return etat.geo
+end
+
+-- Un scan : cherche les minerais proches, garde ceux dont le detour est
+-- raisonnable et sans danger (eau, lave, roche-mere, autre machine sur le trajet).
+function K.geoScanner(g, a)
+  local liste, err = K.avecScanner(function(sc)
+    if not etat.geoF0 then
+      local ok, e = K.geoCalibrer(sc)
+      if not ok then
+        g.calibrages = (g.calibrages or 0) + 1
+        return nil, "calibrage : " .. tostring(e)
+      end
+    end
+    return K.geoScanSur(sc, K.GEO_RAYON)
+  end)
+  if not liste then
+    journal("Scanner : " .. tostring(err))
+    return false
+  end
+  local danger, minerais = {}, {}
+  for _, b in ipairs(liste) do
+    local tx, tz = K.geoVersTortue(b.x, b.z)
+    local x, y, z = etat.x + tx, etat.y + b.y, etat.z + tz
+    local n = b.name
+    if n:find("lava", 1, true) or n:find("water", 1, true) or n == "minecraft:bedrock"
+        or n:find("^computercraft:") then
+      danger[cleCase(x, y, z)] = true
+    elseif K.estMinerai(n) then
+      minerais[#minerais + 1] = { x = x, y = y, z = z, n = n }
+    end
+  end
+  local deja = {}
+  for _, t in ipairs(g.cibles) do deja[cleCase(t.x, t.y, t.z)] = true end
+  local nouveaux = 0
+  for _, m in ipairs(minerais) do
+    local am, lm = K.versBras(m.x, m.z)
+    local cout = math.abs(lm) + math.abs(m.y - etat.niveau)
+    if am >= a and am >= 1 and am <= (etat.tunnel or 0) and cout >= 1
+        and cout <= K.GEO_DETOUR_MAX and not deja[cleCase(m.x, m.y, m.z)]
+        and #g.cibles < K.GEO_CIBLES_MAX then
+      local sur = true
+      for _, c in ipairs(K.geoChemin(am, lm, m.y)) do
+        if danger[cleCase(c[1], c[2], c[3])] then sur = false; break end
+      end
+      if sur then
+        g.cibles[#g.cibles + 1] = { x = m.x, y = m.y, z = m.z, a = am, l = lm, n = m.n, cout = cout }
+        nouveaux = nouveaux + 1
+      end
+    end
+  end
+  sauver()
+  if nouveaux > 0 then
+    journal(("Scanner : %d minerai(s) a visiter sur %d vus"):format(nouveaux, #minerais))
+  end
+  return true
+end
+
+-- Avance d'une case du detour (empile avant de bouger : une reprise sait
+-- toujours par ou revenir).
+function K.geoPas(f, c)
+  local dist = math.abs(c[1] - etat.x) + math.abs(c[2] - etat.y) + math.abs(c[3] - etat.z)
+  if dist ~= 1 then return false end
+  f.pile[#f.pile + 1] = { c[1], c[2], c[3] }
+  sauver()
+  local ok
+  if c[2] > etat.y then ok = monter()
+  elseif c[2] < etat.y then ok = descendre()
+  else
+    local dx, dz = c[1] - etat.x, c[3] - etat.z
+    for d = 0, 3 do
+      if K.DX[d] == dx and K.DZ[d] == dz then orienter(d) end
+    end
+    ok = avancer()
+  end
+  if not ok then f.pile[#f.pile] = nil; sauver() end
+  return ok
+end
+
+-- Un detour jusqu'au minerai t, puis son filon, puis retour au tronc.
+-- Renvoie "ok", "air" (deja creuse), "faux" (une autre roche : calibrage
+-- douteux) ou "abandon".
+function K.geoDetour(t)
+  local chemin = K.geoChemin(t.a, t.l, t.y)
+  if #chemin == 0 then return "abandon" end
+  if slotsLibres() < SLOTS_LIBRES_MIN then
+    compacter()
+    jeterInutiles()
+    if slotsLibres() < SLOTS_LIBRES_MIN then return "abandon" end
+  end
+  if not carburantIllimite()
+      and turtle.getFuelLevel() < 2 * #chemin + K.FILON_MAX + K.RESERVE_NOMADE + 10 then
+    return "abandon"
+  end
+  local f = { entree = { etat.x, etat.y, etat.z }, pile = {}, n = 0, reste = {}, base = 0 }
+  etat.filon = f
+  sauver()
+  for k, c in ipairs(chemin) do
+    if k == #chemin then
+      -- derniere case : le minerai. On le regarde avant d'y entrer.
+      local sens
+      if c[2] > etat.y then sens = "haut"
+      elseif c[2] < etat.y then sens = "bas"
+      else
+        sens = "avant"
+        local dx, dz = c[1] - etat.x, c[3] - etat.z
+        for d = 0, 3 do
+          if K.DX[d] == dx and K.DZ[d] == dz then orienter(d) end
+        end
+      end
+      local vu, bloc = K.INSPECTER[sens]()
+      local verdict
+      if not vu then verdict = "air"
+      elseif bloc.name:find("lava", 1, true) or bloc.name:find("water", 1, true) then verdict = "abandon"
+      elseif not K.estMinerai(bloc.name) then verdict = "faux" end
+      if verdict then
+        K.finirFilon()
+        return verdict
+      end
+    end
+    if not K.geoPas(f, c) then
+      K.finirFilon()
+      return "abandon"
+    end
+  end
+  f.base, f.n = #f.pile, 1
+  sauver()
+  journal(("Detour vers %s a %d de la galerie"):format(t.n:gsub("^minecraft:", ""), #chemin))
+  K.suivreFilon(nil, nil, true)       -- le filon, puis retour a l'entree
+  return "ok"
+end
+
+-- Apres une case de tronc : scan si c'est le moment, puis detours pour les
+-- minerais dont c'est la case du tronc (le tronc avance d'un cran a la fois,
+-- ceux de devant attendent leur tour).
+function K.geoApres()
+  local g = K.geoEtat()
+  local a = K.versBras(etat.x, etat.z)
+  if not g.stop and (g.dernier == nil or a < g.dernier or a - g.dernier >= K.GEO_ESPACE) then
+    g.dernier = a
+    if not K.geoScanner(g, a) and (g.calibrages or 0) >= K.GEO_CALIBRAGES_MAX then
+      g.stop = true
+      journal("Scanner : je renonce pour ce bras (calibrage impossible)")
+    end
+  end
+  local dues, restes = {}, {}
+  for _, t in ipairs(g.cibles) do
+    if t.a == a then dues[#dues + 1] = t
+    elseif t.a > a then restes[#restes + 1] = t end
+  end
+  if #dues == 0 then return end
+  g.cibles = restes
+  sauver()
+  table.sort(dues, function(p, q) return p.cout < q.cout end)
+  for _, t in ipairs(dues) do
+    if not etat.geoF0 then break end
+    local r = K.geoDetour(t)
+    if r == "faux" then
+      etat.geoEchecs = (etat.geoEchecs or 0) + 1
+      journal(("Detour : %s attendu mais autre roche (%d)"):format(t.n, etat.geoEchecs))
+      if etat.geoEchecs >= K.GEO_ECHECS_MAX then
+        etat.geoF0 = nil
+        etat.geoEchecs = 0
+        g.cibles = {}
+        journal("Orientation douteuse : je me calibre de nouveau au prochain scan")
+        g.dernier = nil
+      end
+    elseif r == "ok" or r == "air" then
+      etat.geoEchecs = 0
+    end
+    sauver()
+    if not etat.geoF0 then break end
+  end
 end
 
 -- Fin de la branche (derniere etape) de l'etape i, pour sauter le reste
@@ -4544,6 +5091,43 @@ function K.prendreDansEnder(cible)
   turtle.select(1)
 end
 
+-- Le Geo Scanner que la gardienne a mis dans le coffre jumeau : la mineuse le
+-- sort du coffre (au-dessus) a l'echange. turtle.suckUp prend la 1re case :
+-- on y amene d'abord le scanner (pushItems du coffre vers lui-meme, comme
+-- prendreDuDepot). Sans effet si elle en a deja un. Renvoie true si recu.
+function K.prendreScannerEnder()
+  if K.aScanner() then return false end
+  local ok, liste = pcall(peripheral.call, "top", "list")
+  if not ok or type(liste) ~= "table" then return false end
+  local k
+  for s, it in pairs(liste) do
+    if it.name == K.SCANNER and (not k or s < k) then k = s end
+  end
+  if not k then return false end
+  if k ~= 1 then
+    if liste[1] then
+      local ok2, taille = pcall(peripheral.call, "top", "size")
+      local libre
+      for s = 2, (ok2 and taille or 27) do
+        if not liste[s] then libre = s; break end
+      end
+      if not libre then return false end
+      if not pcall(peripheral.call, "top", "pushItems", "top", 1, 64, libre) then return false end
+    end
+    if not pcall(peripheral.call, "top", "pushItems", "top", k, 1, 1) then return false end
+  end
+  local slot
+  for i = 1, 16 do
+    if turtle.getItemCount(i) == 0 then slot = i; break end
+  end
+  if not slot then return false end
+  turtle.select(slot)
+  local pris = turtle.suckUp(1)
+  turtle.select(1)
+  if pris then journal("Geo Scanner recu par le coffre Ender") end
+  return pris
+end
+
 -- Le voeu de la gardienne : des cobblestones dans le coffre. 1 = « il faut du
 -- fer, va au niveau haut », 2 = « il faut de l'or, va au niveau de l'or ».
 -- La mineuse ne depose jamais de cobblestone (elle en garde 64 et jette le
@@ -4603,7 +5187,8 @@ function K.echangeEnder(raison)
     local tours = 0
     while true do
      K.deposerDansEnder()
-     K.prendreDansEnder(K.CIBLE_NOMADE)
+      K.prendreScannerEnder()
+      K.prendreDansEnder(K.CIBLE_NOMADE)
       reste = K.deposerDansEnder()            -- autres piles sorties, charbon en trop
       local libre = slotsLibres() >= SLOTS_LIBRES_MIN + 1
       local carburantOk = carburantIllimite() or turtle.getFuelLevel() >= (etat.besoinCarburant or 0)
@@ -4767,6 +5352,16 @@ function K.jumeauService()
     end
   end
   if ok and not raison then
+    -- le scanner pose au service precedent a-t-il ete pris par la mineuse ?
+    if etat.scannerPose then
+      -- (sur elle : un service coupe apres l'avoir sorti du coffre ; elle le remet)
+      local reste = compterDans("bottom", estNom(K.SCANNER))
+      if reste == 0 and not trouverItem(K.SCANNER) then
+        etat.scannerLivre, etat.scannerPose = true, nil
+        sauver()
+        journal("Geo Scanner livre : la mineuse l'a pris dans le coffre Ender")
+      end
+    end
     -- tout sortir (tant qu'il reste de la place)
     while slotsLibres() >= 3 do
       local s
@@ -4775,8 +5370,21 @@ function K.jumeauService()
       if not turtle.suckDown() then break end
     end
     turtle.select(1)
-    -- vide : le charbon d'abord (en tete du coffre)
+    -- vide : le scanner (s'il n'est pas encore parti), puis le charbon
+    -- (en tete du coffre)
     if (compterDans("bottom", function() return true end) or 1) == 0 then
+      if etat.scannerFait and not etat.scannerLivre then
+        local sc = trouverItem(K.SCANNER)
+        if sc then
+          turtle.select(sc)
+          if turtle.dropDown(1) then
+            etat.scannerPose = true
+            sauver()
+            journal("Geo Scanner pose dans le coffre jumeau")
+          end
+          turtle.select(1)
+        end
+      end
       local reste = K.CHARBON_JUMEAU
       for i = 1, 16 do
         local d = turtle.getItemDetail(i)
@@ -4960,11 +5568,19 @@ function K.minerGaleries()
           end
         else
           creuserCellule()
+          local geo = (genre == "tunnel" or genre == "noeud") and K.geoActif()
           if K.LATERAL then
-            if genre ~= "noeud" then K.flancs(K.cotesFlancs(genre)) end
+            if genre ~= "noeud" then K.flancs(K.cotesFlancs(genre))
+            elseif geo and etat.geoF0 then K.flancs(K.cotesFlancs("tunnel")) end
             K.sondeParois()
           end
+          if geo then K.geoApres() end
           etat.etape = i
+          -- guidee par le scanner : plus de branches a l'aveugle, on saute
+          -- celles du noeud (le reste du tronc se fait avec des detours cibles)
+          if geo and genre == "noeud" and K.geoGuide() then
+            etat.etape = i + 2 * etat.branche
+          end
           etat.pasReseau = (etat.pasReseau or 0) + 1
           sauver()
           if i % 50 == 0 then

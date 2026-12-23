@@ -458,3 +458,39 @@ le jumeau quand `K.reseauVoulu` dit « haut ». La mineuse la lit a chaque
 echange (`K.lireVoeu`, `etat.voeuHaut`) et, a la fin d'un tronc
 (`K.nouveauHub`), change de reseau (`K.changerNiveauNomade`) : chaque reseau
 garde son hub (`hub`, `hx`, `hz`, `ox`, `oz`) et sa progression (`etat.autre`).
+
+### Geo Scanner (mineuse nomade)
+
+Advanced Peripherals 0.7.62b : `advancedperipherals:geo_scanner` (amélioration de
+tortue, type de périphérique `geo_scanner`). Son `scan(8)` est gratuit : tous les
+blocs d'un cube de 17, positions relatives dans les axes du **monde** (pas ceux de
+la tortue). Vérifié dans le code du mod : sur une tortue, aucun carburant pour ce
+rayon ; le « cooldown » de 2 s ne se déclenche pas sur une tortue dans cette
+version (il est stocké comme une durée, pas comme une date), mais la mineuse
+réessaie quand même si le message « on cooldown » revient (`K.geoScanSur`).
+
+- **Fabrication** (`K.avoirScanner`, `K.scannerGeo`, par la gardienne, à la base) :
+  4 diamants + modem filaire (bloc) + boîtier de périphérique + observateur + 2 blocs de
+  redstone. En tout 4 diamants, 10 fers, 8 stone, 6 cobblestone, 1 quartz et
+  30 redstone (en plus de la réserve de 16). Pendant l'attente, la poudre de blaze
+  laisse 30 redstone de plus (`K.reserveRedstone`).
+- **Livraison** : le scanner est posé en première case du coffre jumeau
+  (`K.jumeauService`, `etat.scannerPose`) ; la mineuse le sort du coffre Ender à son
+  prochain échange (`K.prendreScannerEnder`). Quand il a quitté le coffre
+  (et n'est pas sur la gardienne), `etat.scannerLivre`.
+- **Côté** : le scanner prend la place du contrôleur de chunks (ou du modem, ou de
+  l'établi) le temps d'un scan (`K.avecScanner`), puis tout est remis. Après un arrêt
+  en plein scan, `radio.restaurer` remet le contrôleur à la place du scanner.
+- **Orientation** : au premier scan, elle pose une cobblestone dans une case libre,
+  la voit au scan (axes du monde) et la reprend : `etat.geoF0` = vers où regarde son
+  « devant » (0 nord, 1 est, 2 sud, 3 ouest). Trois « mauvaise roche » de suite
+  refont le calibrage.
+- **Minage guidé** (`K.geoApres`) : plus de branches ; un scan tous les 8 cases de
+  tronc (`K.GEO_ESPACE`), les minerais à ≤ 14 cases de détour (`K.GEO_DETOUR_MAX`)
+  et sans eau, lave, roche-mère ou machine sur le trajet sont notés (`etat.geo`),
+  puis visités quand le tronc passe devant (`K.geoDetour` : de côté, puis en
+  hauteur, filon suivi par `K.suivreFilon`, retour par le même chemin). Carburant
+  vérifié avant de partir. Sans scanner, ou sans calibrage possible, elle mine comme
+  avant (branches, flancs).
+
+Tests : `lua tests/test_geo.lua`.
