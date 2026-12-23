@@ -256,7 +256,8 @@ do
   local i = 0
   local env = setmetatable({
     fs = S.fs, textutils = S.textutils, print = function() end,
-    term = { clear = function() end, setCursorPos = function() end, getSize = function() return 51, 19 end },
+    term = { clear = function() end, setCursorPos = function() end, getSize = function() return 51, 19 end,
+      write = function() end },
     peripheral = {
       find = function(t, f) if avecModem and f(nil, modem) then return modem end end,
       getName = function() return "top" end },

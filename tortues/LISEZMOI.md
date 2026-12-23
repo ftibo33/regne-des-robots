@@ -329,6 +329,25 @@ Chaque tortue qui porte un **modem sans fil** envoie son état au central : au d
 6. Casse le modem du central (ou éteins le central) pendant qu'elle travaille : elle doit continuer sans broncher.
 7. Laisse-la arrêtée plus de 5 minutes : le central la marque `MUETTE`.
 
+### Mise à jour à distance (`maj` depuis le central)
+
+Plus besoin d'aller voir une tortue pour lui faire un `maj` (par exemple la mineuse nomade, loin sous l'océan). Sur le **clavier de l'ordinateur central**, la ligne de commande est en bas de l'écran :
+
+- `maj mineuse` : met à jour la tortue dont le nom ou le rôle contient « mineuse ». On peut aussi viser un numéro (`maj 12`) ou toutes les tortues du registre (`maj tout`).
+- `maj mineuse ma-branche` : prend les fichiers d'une branche (pour tester une PR).
+- `annuler mineuse` (ou `annuler tout`) : retire l'ordre en attente.
+
+**Comment ça marche.** L'ordre est écrit dans le fichier `ordres` du central. Une tortue n'écoute pas en permanence (la Chunky Turtle ne parle que toutes les 5 min, le temps d'échanger son contrôleur de chunks contre le modem) : le central lui remet l'ordre **en réponse à son prochain état**, et la tortue écoute 1 s après chaque envoi. L'ordre reste donc en attente tant qu'elle n'a pas parlé (l'écran du central affiche `MAJ demandee, en attente`).
+
+À la réception, `radio.lua` lance `maj.lua` (tout est téléchargé avant d'écrire quoi que ce soit), lit son compte rendu (fichier `maj_resultat`) et le renvoie au central : version et nombre de fichiers (`maj OK abc1234 (3 fichiers)`), `deja a jour`, ou la raison de l'échec (l'ordre reste alors, renvoyé 10 min plus tard). Si des fichiers ont changé, la tortue **redémarre à un point sûr** puis reprend son chantier seule, comme après n'importe quel redémarrage :
+
+- **pionnière et mineuse** : juste après une sauvegarde de l'état (`sauver`), donc même au milieu d'un déplacement ou d'un échange avec le coffre Ender, dont l'étape est notée dans l'état ;
+- **bûcheronne et fermière** : entre deux pas de sommeil (`radio.dormir`), au plus 1 min après.
+
+Avec une Chunky Turtle, le contrôleur de chunks est remis avant le redémarrage. Ni `startup.lua` ni les fichiers `etat_*` ne sont touchés.
+
+**Une dernière fois à la main.** Les tortues actuelles ne connaissent pas cet ordre : il faut un `maj` à la main (ou un reset) sur chacune pour installer le nouveau `radio.lua` et `maj.lua`, **et sur l'ordinateur central** (`maj`, puis Ctrl+R) pour la ligne de commande. Après, les mises à jour se font depuis le central. Le central lui-même se met à jour à la main.
+
 ## 10. Fermière : culture des perles (Ender Tendril)
 
 La liane d'Ender Tendril se plante **sous** un bloc et pousse vers le bas, lentement (quelques heures). Elle porte une fleur tous les 4 blocs ; chaque fleur mûre donne une perle. En cassant un seul bloc, toute la liane tombe, et le bloc du bas rend toujours sa graine.

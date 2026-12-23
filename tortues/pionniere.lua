@@ -237,6 +237,9 @@ local function sauver()
   f.close()
   if fs.exists(FICHIER_ETAT) then fs.delete(FICHIER_ETAT) end
   fs.move(FICHIER_ETAT .. ".tmp", FICHIER_ETAT)
+  -- Point sur pour une mise a jour a distance (ordre « maj » du central) :
+  -- l'etat vient d'etre ecrit, comme apres n'importe quel redemarrage.
+  if K.majSiPrete then K.majSiPrete() end
 end
 
 local function charger()
@@ -265,6 +268,9 @@ local function chargerRadio()
   return vide
 end
 local radio = chargerRadio()
+function K.majSiPrete()
+  if radio.redemarrerSiMaj then radio.redemarrerSiMaj() end
+end
 -- La tortue equipe son modem (a la place de l'etabli) seulement quand le
 -- central a le sien : avant, un modem porte est pour le central.
 local radioPermise = false
