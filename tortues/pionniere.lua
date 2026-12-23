@@ -606,10 +606,10 @@ local function estProtege(x, y, z)
       and y * #K.STOCK_X + (-x - 2) < st.n then
     return true                                               -- Drawers deja poses
   end
+  if K.caseMachine(x, y, z) then return true end                 -- machines Mekanism
   if z ~= 0 then return false end
   if x == 0 and (y == 1 or y == -1) then return true end      -- carburant, poubelle
   if x == 1 and y == 0 then return true end                   -- coffre a cuire
-  if K.caseMachine(x, y, z) then return true end                 -- machines Mekanism
   return y == 0 and x <= -2 and x >= -1 - NB_FOURS            -- fours
 end
 
@@ -4183,7 +4183,7 @@ function K.avoirMachines()
   return true
 end
 
-function K.machines(force)
+function K.machines1(force)
   if not K.MACHINES or K.machinesFaites() then return end
   if not atelierActif() then return end
   if not force then
@@ -4233,6 +4233,175 @@ function K.machines(force)
   deposer()
 end
 
+-- ---------------------------------------------------------------------
+-- Enrichment Chamber : seconde unite, a z = K.Z_CHAMBRE, meme disposition que
+-- la premiere (Heat Generator x=-8, machine x=-7, trois cavites de lave) mais
+-- avec SON generateur : aucune machine ne partage l'energie. Fabriquee quand
+-- les alliages, circuits et lingots d'acier de l'infuseur sont au depot.
+-- ---------------------------------------------------------------------
+K.Z_CHAMBRE = 4
+K.CASING = "mekanism:steel_casing"
+K.CHAMBRE = "mekanism:enrichment_chamber"
+K.ALLIAGE, K.CIRCUIT, K.ACIER = "mekanism:alloy_infused", "mekanism:basic_control_circuit", "mekanism:ingot_steel"
+
+function K.chambreFaite()
+  local u = etat and etat.machines and etat.machines.u2
+  return u and u.generateur and u.chambre and u.poches and true or false
+end
+
+function K.faire(grille, nb, quoi)
+  local need = {}
+  for _, nom in pairs(grille) do need[nom] = (need[nom] or 0) + nb end
+  for nom, n in pairs(need) do
+    if not avoir(nom, n) then return false, "introuvable au depot : " .. nom end
+  end
+  return fabriquer(grille, nb, quoi)
+end
+
+function K.four(nb)
+  local g = {}
+  for _, c in ipairs(K.GRILLE_FOUR) do g[c] = K.COBBLE end
+  return K.faire(g, nb, "four(s)")
+end
+
+-- Ressources et fabrication : Steel Casing, Enrichment Chamber, 2e Heat Generator.
+function K.avoirChambre(u)
+  orienter(2)
+  local function stock(nom)
+    return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+  end
+  local aChambre, aGen, aCasing = stock(K.CHAMBRE) > 0, stock(K.GENERATEUR) > 0, stock(K.CASING) > 0
+  local buche
+  if not aGen then
+    local ok, contenu = pcall(peripheral.call, "front", "list")
+    if ok and type(contenu) == "table" then
+      for _, it in pairs(contenu) do
+        if estBuche(it.name) and (not buche or it.count > buche.count) then buche = it end
+      end
+    end
+    if not buche then
+      for slot = 1, 16 do
+        local d = turtle.getItemDetail(slot)
+        if d and estBuche(d.name) then buche = d; break end
+      end
+    end
+  end
+  local planche = buche and buche.name:gsub("_log$", "_planks"):gsub("_stem$", "_planks") or nil
+  local F, O, C, A, Ci, S, G, X = K.FER, K.LINGOT_OSMIUM, K.LINGOT_CUIVRE, K.ALLIAGE, K.CIRCUIT, K.ACIER, K.VERRE, K.CASING
+  local faitCasing = aChambre or aCasing
+  local besoin = {
+    { A, aChambre and 0 or 4, "Infused Alloy" },
+    { Ci, aChambre and 0 or 2, "Basic Control Circuit" },
+    { S, faitCasing and 0 or 4, "Steel Ingot" },
+    { G, faitCasing and 0 or 4, "verre" },
+    { F, (aChambre and 0 or 2) + (aGen and 0 or 3), "lingots de fer" },
+    { O, (faitCasing and 0 or 1) + (aGen and 0 or 1), "lingots d'osmium" },
+    { C, aGen and 0 or 2, "lingots de cuivre" },
+    { K.COBBLE, (aGen and 0 or 8) + (u.poches and 0 or 16), "cobblestone (four + scellement des cavites)" },
+  }
+  local manque = {}
+  for _, b in ipairs(besoin) do
+    if b[2] > 0 and stock(b[1]) < b[2] then
+      manque[#manque + 1] = ("%d %s (%d)"):format(b[2], b[3], stock(b[1]))
+    end
+  end
+  if not aGen and not buche then manque[#manque + 1] = "1 buche" end
+  if #manque > 0 then return false, "il me manque " .. table.concat(manque, ", ") end
+  local ok, err
+  if not aChambre then
+    if not aCasing then
+      ok, err = K.faire({ [1] = S, [2] = G, [3] = S, [5] = G, [6] = O, [7] = G,
+        [9] = S, [10] = G, [11] = S }, 1, "Steel Casing")
+      if not ok then return false, err end
+    end
+    ok, err = K.faire({ [1] = A, [2] = Ci, [3] = A, [5] = F, [6] = X, [7] = F,
+      [9] = A, [10] = Ci, [11] = A }, 1, "Enrichment Chamber")
+    if not ok then return false, err end
+  end
+  if not aGen then
+    ok, err = K.faire({ [1] = buche.name }, 1, "planches")
+    if not ok then return false, err end
+    ok, err = K.four(1)
+    if not ok then return false, err end
+    ok, err = K.faire({ [1] = F, [2] = F, [3] = F, [5] = planche, [6] = O, [7] = planche,
+      [9] = C, [10] = K.FOUR, [11] = C }, 1, "Heat Generator")
+    if not ok then return false, err end
+  end
+  return true
+end
+
+-- Depuis le couloir (y = 1) : meme geste que poserMachines, decale de K.Z_CHAMBRE.
+function K.poserChambre(u)
+  local ok, err = allerAxe("x", K.X_GENERATEUR)
+  if ok then ok, err = allerAxe("z", K.Z_CHAMBRE) end
+  if ok then ok, err = allerAxe("y", K.Y_MACHINES) end
+  if ok and not u.poches then
+    for _, p in ipairs(K.POCHES) do
+      ok, err = K.preparerPoche(p)
+      if not ok then break end
+    end
+    if ok then u.poches = true; sauver() end
+  end
+  if ok then ok, err = allerAxe("y", 0) end
+  local function poser(nom, champ, libelle)
+    local slot = trouverItem(nom)
+    if not slot then return false, "plus de " .. libelle .. " sur moi" end
+    turtle.select(slot)
+    local pose, raison = turtle.placeDown()
+    turtle.select(1)
+    if not pose then return false, "pose de " .. libelle .. " refusee : " .. tostring(raison) end
+    u[champ] = true
+    sauver()
+    return true
+  end
+  if ok and not u.generateur then
+    orienter(3)
+    ok, err = poser(K.GENERATEUR, "generateur", "Heat Generator")
+    if ok then journal("Heat Generator de l'Enrichment Chamber pose en x=" .. K.X_GENERATEUR .. " z=" .. K.Z_CHAMBRE) end
+  end
+  if ok then ok, err = allerAxe("x", K.X_INFUSEUR) end
+  if ok and not u.chambre then
+    if turtle.detectDown() then turtle.digDown() end
+    ok, err = poser(K.CHAMBRE, "chambre", "Enrichment Chamber")
+    if ok then journal("Enrichment Chamber posee en x=" .. K.X_INFUSEUR .. " z=" .. K.Z_CHAMBRE .. " contre son Heat Generator") end
+  end
+  if ok then ok, err = allerAxe("y", 1) end
+  if ok then ok, err = allerAxe("z", 0) end
+  return ok, err
+end
+
+function K.chambre()
+  if not (K.MACHINES and K.machinesFaites() and not K.chambreFaite() and atelierActif()) then return end
+  local m = etat.machines
+  if (m.lave or 0) < K.LAVE_VOULUE then return end     -- l'infuseur d'abord
+  m.u2 = m.u2 or {}
+  local u = m.u2
+  local function dire(raison)
+    if raison ~= etat.raisonChambre then
+      etat.raisonChambre = raison
+      sauver()
+      journal("Enrichment Chamber : " .. tostring(raison))
+    end
+  end
+  local ok0, raison0 = K.avoirChambre(u)
+  if not ok0 then return dire(raison0) end
+  etat.raisonChambre = nil
+  sauver()
+  if not u.poches then avoir(K.COBBLE, 16) end
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok then ok, err = K.poserChambre(u) end
+  if not finSortie(ok, err) then return false end
+  if not ok then return dire(tostring(err)) end
+  if K.chambreFaite() then journal("Enrichment Chamber en place, avec son propre Heat Generator") end
+  deposer()
+end
+
+function K.machines(force)
+  if K.MACHINES and not K.machinesFaites() then return K.machines1(force) end
+  return K.chambre()
+end
+
 -- Cavites de lave autour du Heat Generator (case G = x K.X_GENERATEUR, y -1) :
 -- derriere (ouest), a gauche (+z) et a droite (-z). L'avant touche l'infuseur,
 -- le dessus reste libre (couloir, cables). `face` : direction de G vers la
@@ -4247,13 +4416,17 @@ function K.caseMachine(x, y, z)
   if y ~= K.Y_MACHINES then return false end
   local m = etat.machines
   if not m then return false end
-  if m.infuseur and z == 0 and x == K.X_INFUSEUR then return true end
-  if not m.generateur then return false end
-  if z == 0 and x == K.X_GENERATEUR then return true end
-  for _, p in ipairs(K.POCHES) do
-    if x == K.X_GENERATEUR + p.dx and z == p.dz then return true end
+  local function unite(u, dz)
+    if u.chambre and z == dz and x == K.X_INFUSEUR then return true end
+    if not u.generateur then return false end
+    if z == dz and x == K.X_GENERATEUR then return true end
+    for _, p in ipairs(K.POCHES) do
+      if x == K.X_GENERATEUR + p.dx and z == dz + p.dz then return true end
+    end
+    return false
   end
-  return false
+  if m.u2 and unite(m.u2, K.Z_CHAMBRE) then return true end
+  return unite({ chambre = m.infuseur, generateur = m.generateur }, 0)
 end
 
 -- Pose un bloc de cobblestone dans la direction `sens` ("avant" ou "bas").
@@ -4382,9 +4555,12 @@ end
 -- sous les cases x -9 / (-8, +1) / (-8, -1) de la couche y = 0). Une fois, et
 -- seulement quand le generateur est en place et les murs verifies.
 K.LAVE_VOULUE = 3
-function K.laveGenerateur()
+function K.laveGenerateur(u2)
   local m = etat.machines
+  local dz = 0
+  if u2 then m, dz = m and m.u2, K.Z_CHAMBRE end
   if not (K.MACHINES and m and m.generateur and m.poches) then return end
+  if u2 and not (etat.machines.lave and etat.machines.lave >= K.LAVE_VOULUE) then return end
   m.lave = m.lave or 0
   if m.lave >= K.LAVE_VOULUE or not atelierActif() then return end
   orienter(2)
@@ -4412,7 +4588,7 @@ function K.laveGenerateur()
       break
     end
     ok, err = allerAxe("x", K.X_GENERATEUR + p.dx)
-    if ok then ok, err = allerAxe("z", p.dz) end
+    if ok then ok, err = allerAxe("z", dz + p.dz) end
     if ok then ok, err = allerAxe("y", 0) end
     if ok then
       local slot = trouverItem(K.LAVE_BUCKET)
@@ -4424,7 +4600,8 @@ function K.laveGenerateur()
       else
         m.lave = m.lave + 1
         sauver()
-        journal(("Lave posee dans la cavite %d / %d du Heat Generator"):format(m.lave, K.LAVE_VOULUE))
+        journal(("Lave posee dans la cavite %d / %d du Heat Generator%s"):format(m.lave,
+          K.LAVE_VOULUE, u2 and " de l'Enrichment Chamber" or ""))
         ok, err = allerAxe("y", 1)
         if ok then
           local o, e = K.sceller("bas")      -- couvre la case au-dessus de la lave
@@ -4465,6 +4642,7 @@ K.RECETTES_INFUSEUR = {
 -- Stock voulu (depot + inventaire) pour une Enrichment Chamber :
 -- 4 alliages, 2 circuits, 4 aciers (pour le boitier).
 K.CIBLES_MEK = { alliage = 4, circuit = 2, acier = 4 }
+K.CIBLES_APRES = { alliage = 0, circuit = 0, acier = 0 }   -- Enrichment Chamber posee
 K.LOT_INFUSEUR = 16             -- au plus ce nombre d'operations d'un coup
 K.CARBONES = { "minecraft:charcoal", "minecraft:coal" }   -- charbon de bois d'abord
 
@@ -4472,6 +4650,7 @@ K.CARBONES = { "minecraft:charcoal", "minecraft:coal" }   -- charbon de bois d'a
 -- disponibles) ; nil si rien a faire.
 function K.choisirRecette(stock)
   local R, C = K.RECETTES_INFUSEUR, K.CIBLES_MEK
+  if K.chambreFaite() then C = K.CIBLES_APRES end
   local function carbones()
     local n = 0
     for _, nom in ipairs(K.CARBONES) do n = n + stock(nom) end
@@ -4665,6 +4844,7 @@ local function passageBase()
   K.usineBase()
   K.machines()
   K.laveGenerateur()
+  K.laveGenerateur(true)
   K.infuseurService()
   K.modemEnder()
   K.scannerGeo()
@@ -7364,6 +7544,8 @@ if args[1] == "machines" then
   installerPoubelle()
   K.machines(true)
   K.laveGenerateur()
+  K.machines(true)
+  K.laveGenerateur(true)
   K.infuseurService()
   if etat.raisonMachines then print("Machines : " .. etat.raisonMachines) end
   if K.machinesFaites() then print("Generateur a chaleur et infuseur en place.") end
