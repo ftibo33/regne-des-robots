@@ -6259,6 +6259,52 @@ end
 
 -- Renvoie deux listes de lignes : manque (indispensable), avert (facultatif).
 -- Doit etre appelee a la base, tortue tournee vers le coffre a cuire.
+-- Le kit peut etre dans le coffre de depot (demande de Frank, 23 dec.) : trop
+-- d'objets pour l'inventaire. Quatre objets doivent etre SUR la tortue : etabli,
+-- poubelle, seau, modem sans fil (et le controleur de chunks s'il n'est pas
+-- equipe). Tout le reste vient du depot au moment du besoin (avoir()).
+-- Prend ce qui manque sur la tortue au depot ; renvoie le nombre d'objets pris.
+function K.kitDuDepot()
+  local function contient(motif) return function(n) return n:find(motif, 1, true) ~= nil end end
+  local sur = {
+    { function(n) return n == "minecraft:crafting_table" end,
+      function() return coteEtabli() ~= nil or nomEquipe(contient("crafting")) or nomEquipe(contient("workbench")) end },
+    { estPoubelle, poubelleSous },
+    { estNom("minecraft:bucket"), function() return false end },
+    { contient("wireless_modem"), function() return nomEquipe(contient("modem")) end },
+    { contient("chunk_controller"), function() return nomEquipe(contient("chunk")) end },
+  }
+  orienter(2)
+  if not inventaire("front") then return 0 end
+  local pris = 0
+  for _, r in ipairs(sur) do
+    if compterInventaire(r[1]) == 0 and not r[2]() then
+      local ok, contenu = pcall(peripheral.call, "front", "list")
+      local nom
+      if ok and type(contenu) == "table" then
+        for _, it in pairs(contenu) do if r[1](it.name) then nom = it.name; break end end
+      end
+      if nom and prendreDuDepot(nom, 1) > 0 then
+        pris = pris + 1
+        journal("Kit : " .. nom .. " pris au depot")
+      end
+    end
+  end
+  -- Sable du kit : une ou deux piles sur la tortue, que deposer() met au coffre
+  -- a cuire (comme avant, quand le kit etait dans l'inventaire).
+  local sable = compterInventaire(estSable)
+  for _, nom in ipairs({ "minecraft:sand", "minecraft:red_sand" }) do
+    while sable < 128 and slotsLibres() > 2 do
+      local n = prendreDuDepot(nom, math.min(64, 128 - sable))
+      if n == 0 then break end
+      sable = sable + n
+      pris = pris + 1
+      journal(("Kit : %d %s pris au depot"):format(n, nom))
+    end
+  end
+  return pris
+end
+
 function K.bilanKit()
   local manque, avert = {}, {}
   local function contient(motif) return function(n) return n:find(motif, 1, true) ~= nil end end
@@ -6270,7 +6316,27 @@ function K.bilanKit()
 
   -- coffres de la base (la tortue finit tournee vers le coffre a cuire)
   orienter(2)
+  local avecDepot = function(test)       -- sur la tortue + dans le coffre de depot
+    return compterInventaire(test) + (compterDans("front", test) or 0)
+  end
   if not inventaire("front") then manque[#manque + 1] = "coffre de depot DERRIERE moi" end
+  local lot = {}                          -- comptes faits tant qu'elle regarde le depot
+  for _, k in ipairs({ "redstone", "disquette", "perle", "buches", "sable", "pousses", "terre",
+      "tendril", "seau", "poubelle", "modem", "ender", "chunk", "table" }) do lot[k] = 0 end
+  lot.redstone = avecDepot(estNom("minecraft:redstone"))
+  lot.disquette = avecDepot(estNom("computercraft:disk"))
+  lot.perle = avecDepot(contient("pearl"))
+  lot.buches = avecDepot(estBuche)
+  lot.sable = avecDepot(estSable)
+  lot.pousses = avecDepot(estNom("minecraft:oak_sapling"))
+  lot.terre = avecDepot(estNom("minecraft:dirt"))
+  lot.tendril = avecDepot(contient("tendril_seed"))
+  lot.seau = avecDepot(estNom("minecraft:bucket"))
+  lot.poubelle = avecDepot(contient("trash_can"))
+  lot.modem = avecDepot(contient("wireless_modem"))
+  lot.ender = avecDepot(contient("ender_chest"))
+  lot.chunk = avecDepot(contient("chunk"))
+  lot.table = avecDepot(estNom("minecraft:crafting_table"))
   orienter(1)
   local charbon = compterInventaire(estCombustible)
   if inventaire("top") then
@@ -6280,32 +6346,32 @@ function K.bilanKit()
   end
   exiger("charbon", charbon, 32, 192)
 
-  local atelier = compterInventaire(estNom("minecraft:crafting_table")) > 0
+  local atelier = lot.table > 0
     or nomEquipe(contient("crafting")) or nomEquipe(contient("workbench"))
     or nomEquipe(contient("crafty"))
   if not atelier then manque[#manque + 1] = "crafting table (1)" end
-  exiger("redstone", compterInventaire(estNom("minecraft:redstone")), 3, 5)
-  if compterInventaire(estNom("computercraft:disk")) < 1 then
+  exiger("redstone", lot.redstone, 3, 5)
+  if lot.disquette < 1 then
     manque[#manque + 1] = "disquette (floppy disk)"
   end
-  exiger("ender pearl", compterInventaire(contient("pearl")), 1, 16)
+  exiger("ender pearl", lot.perle, 1, 16)
 
-  exiger("buches", compterInventaire(estBuche), 6, 16)
-  exiger("sable", compterInventaire(estSable), 0, 64)
-  exiger("pousses chene", compterInventaire(estNom("minecraft:oak_sapling")), 12, 16)
-  exiger("terre", compterInventaire(estNom("minecraft:dirt")), 0, 8)
-  exiger("graines tendril", compterInventaire(contient("tendril_seed")), 0, 4)
-  if compterInventaire(estNom("minecraft:bucket")) < 1 then avert[#avert + 1] = "seau (bucket)" end
-  if compterInventaire(contient("trash_can")) < 1 and not inventaire("bottom") then
+  exiger("buches", lot.buches, 6, 16)
+  exiger("sable", lot.sable, 0, 64)
+  exiger("pousses chene", lot.pousses, 12, 16)
+  exiger("terre", lot.terre, 0, 8)
+  exiger("graines tendril", lot.tendril, 0, 4)
+  if lot.seau < 1 then avert[#avert + 1] = "seau (bucket)" end
+  if lot.poubelle < 1 and not inventaire("bottom") then
     avert[#avert + 1] = "poubelle (trash can)"
   end
-  if compterInventaire(contient("wireless_modem")) < 1 and not nomEquipe(contient("modem")) then
+  if lot.modem < 1 and not nomEquipe(contient("modem")) then
     avert[#avert + 1] = "wireless modem (sinon j'en fais un)"
   end
-  if compterInventaire(contient("ender_chest")) < 2 then
+  if lot.ender < 2 then
     avert[#avert + 1] = "coffres Ender Storage (2, mineuse nomade)"
   end
-  if compterInventaire(contient("chunk")) < 1 and not nomEquipe(contient("chunk")) then
+  if lot.chunk < 1 and not nomEquipe(contient("chunk")) then
     avert[#avert + 1] = "chunk controller (Chunky)"
   end
   return manque, avert
@@ -6316,6 +6382,7 @@ function K.verifierKit(tantPis)
   print("Verification du kit de depart...")
   local derniere
   while true do
+    K.kitDuDepot()
     local manque, avert = K.bilanKit()
     local resume = table.concat(manque, "|") .. "#" .. table.concat(avert, "|")
     if resume ~= derniere then
@@ -6330,8 +6397,8 @@ function K.verifierKit(tantPis)
       end
       if #manque == 0 and #avert == 0 then print("Kit complet.") end
       if #manque > 0 and not tantPis then
-        print("Ajoute-les dans mon inventaire ou")
-        print("les coffres : je reverifie seule.")
+        print("Mets-les dans le coffre de depot (ou")
+        print("mon inventaire) : je reverifie seule.")
         print("(Ctrl+T pour quitter)")
       end
     end

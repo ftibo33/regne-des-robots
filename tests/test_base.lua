@@ -54,7 +54,15 @@ local function base()
   S.carbu.inv[1] = { name = "minecraft:coal", count = 64 }
   S.carbu.inv[2] = { name = "minecraft:coal", count = 64 }
   S.carbu.inv[3] = { name = "minecraft:coal", count = 64 }
-  for _, it in ipairs(KIT) do S.ajouter(it[1], it[2]) end
+  -- KIT_DEPOT=1 : tout le kit au coffre de depot (rien dans la tortue)
+  local slot = 1
+  for _, it in ipairs(KIT) do
+    if os.getenv("KIT_DEPOT") then
+      S.depot.inv[slot] = { name = it[1], count = it[2] }; slot = slot + 1
+    else
+      S.ajouter(it[1], it[2])
+    end
+  end
   for _, n in ipairs({ "central.lua", "maj.lua", "fermiere.lua", "bucheronne.lua" }) do
     os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
   end

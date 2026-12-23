@@ -11,7 +11,7 @@ Les noms d'objets sont donnés en anglais, comme dans le jeu.
 3. Tape les 3 commandes de règles : `/difficulty peaceful`, `/gamerule doTraderSpawning false`, `/gamerule keepInventory true`. **Laisse le cycle jour/nuit actif.**
 4. Choisis le site (plaine près d'une rivière), note les coordonnées de la tortue, tape le `/forceload` et le `/spawnpoint` (sections 3 et 4).
 5. Pose les 3 coffres et le coffre carburant avec **192 charbons** (section 5).
-6. Donne-toi le kit avec les `/give` de la section 6 et mets-le dans la tortue (Chunky Mining Turtle).
+6. Donne-toi le kit avec les `/give` de la section 6 et mets-le **dans le coffre de dépôt** (la tortue, Chunky Mining Turtle, reste à vide : elle prend elle-même ce qu'il lui faut).
 7. Nomme la tortue (`label set pionniere`) et installe les programmes avec `wget` (section 7).
 8. Tape `maj` pour être sûr d'avoir la dernière version.
 9. Tape **`pionniere base`** (section 8) et laisse faire : c'est la seule commande de production. Le fer et les diamants des futures tortues viennent du minage de la pionnière (galeries jusqu'à y ≈ -58, où les diamants abondent) ; rien à y mettre à la main.
@@ -170,7 +170,7 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 
 **À ne pas oublier : 192 charbons (3 piles) dans le coffre carburant au-dessus de la tortue** (`/give @s minecraft:coal 192`). Pas dans la tortue : elle se sert dans ce coffre. Détails plus bas.
 
-**Dans son inventaire :**
+**Dans le coffre de dépôt** (tout le kit, pas dans la tortue : son inventaire est trop petit) :
 
 | Objet | Quantité | Pourquoi |
 |---|---|---|
@@ -187,6 +187,8 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Graines d'Ender Tendril | 4 | Culture de perles : la pionnière les donne à la première tortue fermière, qui les plante sous la base |
 | Oak Sapling (pousse de chêne) | 16 | `pionniere base` les dépose au coffre de dépôt dès le premier passage ; la bûcheronne les reçoit à sa naissance (voir plus bas) |
 | Dirt (terre) | 8 | Idem : sol des arbres de la bûcheronne |
+
+Au premier `pionniere base`, la tortue **prend elle-même dans le coffre de dépôt** les cinq objets qu'il lui faut sur elle (Crafting Table, Item Trash Can, Bucket, Wireless Modem, Chunk Controller s'il n'est pas déjà monté) ; tout le reste (sable, bûches, redstone, perles, coffres Ender, graines, pousses, terre, disquette) reste au dépôt et est pris au moment du besoin. Une à deux piles de sable du dépôt sont aussi prises sur elle pour être cuites en verre. Le contrôle du kit compte le dépôt et l'inventaire.
 
 Pas besoin de cobblestone : elle garde celle de sa carrière (8 par four, 32 pour les 4 fours).
 
@@ -232,7 +234,7 @@ Tape ces commandes dans le chat, de préférence avant de quitter le mode créat
 
 Pour obtenir la **Chunky Mining Turtle**, pose la tortue et la pioche en diamant côte à côte dans un établi : la tortue ressort avec la pioche montée. Refais l'opération avec cette tortue et le contrôleur de chunks : elle ressort avec les deux. (Si une commande répond « Unknown item », tape `/give @s advancedperipherals:` puis Tab.) Les 3 coffres sont le dépôt, le coffre carburant et le coffre à cuire. Mets les 192 charbons dans le coffre carburant. Les 2 seaux d'eau servent à la source infinie, et le lit sert de point de réapparition.
 
-**Le kit, à mettre dans l'inventaire de la tortue :**
+**Le kit, à mettre dans le coffre de dépôt :**
 
 ```
 /give @s trashcans:item_trash_can 1
@@ -251,7 +253,7 @@ Pour obtenir la **Chunky Mining Turtle**, pose la tortue et la pioche en diamant
 
 Les deux coffres Ender donnés ainsi ont la même couleur par défaut (ils partagent donc leur contenu). Si la commande refuse l'identifiant, tape `/give @s enderstorage:` puis Tab.
 
-Le second établi donné plus haut va aussi dans l'inventaire de la tortue. Si une commande répond « Unknown item », tape le début de l'identifiant (par exemple `/give @s endertendril:`) et appuie sur **Tab** : le jeu propose les noms exacts.
+Le second établi donné plus haut va aussi dans le coffre de dépôt. Si une commande répond « Unknown item », tape le début de l'identifiant (par exemple `/give @s endertendril:`) et appuie sur **Tab** : le jeu propose les noms exacts.
 
 ### Pourquoi ces quantités de perles
 
