@@ -505,6 +505,9 @@ function M.nouveau(opts)
         T[cote] = it.name; retirer(T.sel, 1)
       else T[cote] = nil end
       if ancien then ajouter(ancien, 1) end
+      -- Retirer un modem le detruit : au prochain equipement (meme cote, meme
+      -- nom) c'est un modem neuf, ses canaux rednet sont fermes.
+      if ancien and ancien:find("wireless_modem", 1, true) then S.rednetOuvert = nil end
       return true
     end
   end
@@ -874,8 +877,11 @@ function M.lancer(S, fichier, ...)
     turtle = S.turtle, peripheral = S.peripheral, fs = S.fs, textutils = S.textutils,
     rednet = {
       open = function(c) S.rednetOuvert = c end,
+      isOpen = function(c) return S.rednetOuvert ~= nil and (c == nil or S.rednetOuvert == c) end,
+      -- comme CC:Tweaked : sans canal ouvert, le message part dans le vide
+      -- (aucune erreur) ; S.radioPerdu les compte
       broadcast = function(m, p)
-        if not S.rednetOuvert then error("No open sides") end
+        if not S.rednetOuvert then S.radioPerdu = (S.radioPerdu or 0) + 1 return end
         S.radio = S.radio or {}
         S.radio[#S.radio + 1] = { msg = m, protocole = p, t = S.temps }
       end,
