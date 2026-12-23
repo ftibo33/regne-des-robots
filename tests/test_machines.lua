@@ -110,6 +110,32 @@ do
   verifier(S.bloc(-8, 0, 0) == nil and S.bloc(-7, 0, 0) == nil, "anciennes cases y=0 vides")
 end
 
+print("4. Metallurgic Infuser : alliages, circuits, fer enrichi puis poudre d'acier")
+do
+  local S = base({ { "minecraft:copper_ingot", 5 }, { "minecraft:redstone", 40 },
+    { "mekanism:ingot_osmium", 3 }, { "minecraft:iron_ingot", 6 }, { "mekanism:raw_tin", 4 } })
+  S.carbu.inv[2] = { name = "minecraft:charcoal", count = 20 }
+  S.poser(-7, -1, 0, { name = "mekanism:metallurgic_infuser", mek = { mode = "NONE", quantite = 0 } })
+  local f = io.open(S.dossier .. "/etat_pionniere", "w")
+  f:write(S.textutils.serialize({ x = 0, y = 0, z = 0, dir = 0, type = "machines", mode = "base",
+    machines = { generateur = true, infuseur = true, poches = true, lave = 3 } })); f:close()
+  local ok, err
+  for tour = 1, 20 do
+    ok, err = sim.lancer(S, PROG, "machines")
+    if not ok then break end
+  end
+  verifier(ok, "passages sans erreur " .. tostring(err))
+  verifier(tout(S, "mekanism:alloy_infused") == 4, "4 alliages (" .. tout(S, "mekanism:alloy_infused") .. ")")
+  verifier(tout(S, "mekanism:basic_control_circuit") == 2, "2 circuits (" .. tout(S, "mekanism:basic_control_circuit") .. ")")
+  verifier(tout(S, "mekanism:dust_steel") == 4, "4 poudres d'acier (" .. tout(S, "mekanism:dust_steel") .. ")")
+  verifier(tout(S, "mekanism:enriched_iron") == 0, "plus de fer enrichi en route")
+  verifier(tout(S, "minecraft:iron_ingot") == 2, "4 fers utilises")
+  verifier(tout(S, "minecraft:redstone") == 40 - 4 - 4, "8 poudres de redstone utilisees (" .. tout(S, "minecraft:redstone") .. ")")
+  verifier(tout(S, "minecraft:charcoal") == 12, "8 charbons de bois utilises (" .. tout(S, "minecraft:charcoal") .. ")")
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "retour a la base")
+  verifier(not S.casse, "rien de casse")
+end
+
 print("3. brut de cuivre garde, plafonne ; minerai creuse seulement s'il manque")
 do
   local S = base({})

@@ -124,7 +124,8 @@ K.LIMITE_LINGOTS = 128
 K.LINGOT_OSMIUM = "mekanism:ingot_osmium"
 K.BRUT_OSMIUM = "mekanism:raw_osmium"
 K.LINGOT_DU_BRUT = { [K.BRUT_OSMIUM] = K.LINGOT_OSMIUM,
-  ["minecraft:raw_copper"] = "minecraft:copper_ingot" }
+  ["minecraft:raw_copper"] = "minecraft:copper_ingot",
+  ["mekanism:dust_steel"] = "mekanism:ingot_steel" }
 -- Mods dont TOUS les items sont jetes (pour l'instant : Mekanism, osmium
 -- excepte : voir K.estOsmium)
 local JETER_MODS = { ["mekanism"] = true }
@@ -143,6 +144,7 @@ local CUIRE = {
   ["minecraft:redstone_block"] = true,   -- -> poudre de blaze (mod Enriching Blaze Powder)
   ["mekanism:raw_osmium"] = true,        -- -> lingot d'osmium (plafond : K.LIMITE_LINGOTS)
   ["minecraft:raw_copper"] = true,       -- -> lingot de cuivre (plafond : K.LIMITE_LINGOTS)
+  ["mekanism:dust_steel"] = true,        -- -> lingot d'acier (plafond : K.LIMITE_LINGOTS)
 }
 -- Plafond de sable stocke (coffre de depot + coffre a cuire). Au-dela,
 -- le sable trouve va a la poubelle : une base sur une plage en trouve
@@ -387,6 +389,16 @@ function K.estOsmium(nom)
   return nom:match("^mekanism:") ~= nil and nom:find("osmium", 1, true) ~= nil
 end
 
+-- Produits Mekanism du tier 1 que la base fabrique et garde (alliage, circuit,
+-- fer enrichi, acier, boitier, machines, cables) ; le reste de Mekanism est jete.
+K.MEK_GARDES = {
+  ["mekanism:alloy_infused"] = true, ["mekanism:basic_control_circuit"] = true,
+  ["mekanism:enriched_iron"] = true, ["mekanism:dust_steel"] = true,
+  ["mekanism:ingot_steel"] = true, ["mekanism:steel_casing"] = true,
+  ["mekanism:metallurgic_infuser"] = true, ["mekanism:enrichment_chamber"] = true,
+  ["mekanismgenerators:heat_generator"] = true, ["mekanism:basic_universal_cable"] = true,
+}
+
 -- Cuivre (brut et lingot) : garde pour les alliages et le generateur a chaleur.
 function K.estCuivre(nom)
   return nom == "minecraft:raw_copper" or nom == "minecraft:copper_ingot"
@@ -395,7 +407,7 @@ end
 local function estAJeter(nom)
   if JETER[nom] then return true end
   if estCombustible(nom) then return false end   -- jamais le charbon
-  if K.estOsmium(nom) or K.estCuivre(nom) then return false end   -- ni l'osmium ni le cuivre
+  if K.estOsmium(nom) or K.estCuivre(nom) or K.MEK_GARDES[nom] then return false end   -- ni l'osmium, le cuivre, ni le tier 1
   local mod = nom:match("^([^:]+):")
   return mod ~= nil and JETER_MODS[mod] == true
 end
@@ -1993,13 +2005,17 @@ end
 -- Prend n items `nom` dans le coffre de depot (derriere). turtle.suck prend
 -- toujours la premiere case du coffre : on y amene d'abord l'item voulu
 -- (pushItems du coffre vers lui-meme). Renvoie le nombre pris.
-local function prendreDuDepot(nom, n)
-  orienter(2)
-  if K.depotControleur() then return K.retirerDuControleur(nom, n) end
+local function prendreDuDepot(nom, n, cote, aspirer)
+  cote = cote or "front"
+  aspirer = aspirer or turtle.suck
+  if cote == "front" then
+    orienter(2)
+    if K.depotControleur() then return K.retirerDuControleur(nom, n) end
+  end
   local pris = 0
   for _ = 1, 30 do
     if pris >= n then break end
-    local ok, contenu = pcall(peripheral.call, "front", "list")
+    local ok, contenu = pcall(peripheral.call, cote, "list")
     if not ok or type(contenu) ~= "table" then break end
     local k
     for s, it in pairs(contenu) do
@@ -2008,21 +2024,21 @@ local function prendreDuDepot(nom, n)
     if not k then break end
     if k ~= 1 then
       if contenu[1] then
-        local ok2, taille = pcall(peripheral.call, "front", "size")
+        local ok2, taille = pcall(peripheral.call, cote, "size")
         local libre
         for s = 2, (ok2 and taille or 27) do
           if not contenu[s] then libre = s; break end
         end
         if not libre then break end
-        local ok3, m = pcall(peripheral.call, "front", "pushItems", "front", 1, 64, libre)
+        local ok3, m = pcall(peripheral.call, cote, "pushItems", cote, 1, 64, libre)
         if not ok3 or m == 0 then break end
       end
-      local ok4, m = pcall(peripheral.call, "front", "pushItems", "front", k, 64, 1)
+      local ok4, m = pcall(peripheral.call, cote, "pushItems", cote, k, 64, 1)
       if not ok4 or m == 0 then break end
     end
     local avant = compterInventaire(estNom(nom))
     turtle.select(1)
-    if not turtle.suck(math.min(64, n - pris)) then break end
+    if not aspirer(math.min(64, n - pris)) then break end
     local apres = compterInventaire(estNom(nom))
     if apres <= avant then break end
     pris = pris + apres - avant
@@ -4424,6 +4440,201 @@ function K.laveGenerateur()
   deposer()
 end
 
+-- ---------------------------------------------------------------------
+-- Metallurgic Infuser : alliages, circuits, acier (fer enrichi -> poudre).
+-- Service non bloquant, a chaque passage a la base. 1er passage : elle
+-- charge la machine (matieres prises au depot ou au coffre du haut) et s'en
+-- va ; passage suivant : elle reprend ce qui est fini. La face du dessus de la
+-- machine sert d'entree et de sortie : sa configuration se change par
+-- ordinateur (setMode ITEM TOP : EXTRA = case d'infusion, INPUT = entree,
+-- OUTPUT = sortie). 1 poudre de redstone = 10 d'infusion, 1 charbon (ou
+-- charbon de bois) = 10 de carbone ; l'alliage coute 10, le circuit 20,
+-- le fer enrichi 10 et la poudre d'acier 10 (ticks : 200 par operation).
+-- ---------------------------------------------------------------------
+K.INFUSEUR_PRODUIT = true
+K.RECETTES_INFUSEUR = {
+  alliage = { entree = "minecraft:copper_ingot", dose = 1, genre = "redstone",
+    sortie = "mekanism:alloy_infused" },
+  circuit = { entree = K.LINGOT_OSMIUM, dose = 2, genre = "redstone",
+    sortie = "mekanism:basic_control_circuit" },
+  fer_enrichi = { entree = "minecraft:iron_ingot", dose = 1, genre = "carbone",
+    sortie = "mekanism:enriched_iron" },
+  acier = { entree = "mekanism:enriched_iron", dose = 1, genre = "carbone",
+    sortie = "mekanism:dust_steel" },
+}
+-- Stock voulu (depot + inventaire) pour une Enrichment Chamber :
+-- 4 alliages, 2 circuits, 4 aciers (pour le boitier).
+K.CIBLES_MEK = { alliage = 4, circuit = 2, acier = 4 }
+K.LOT_INFUSEUR = 16             -- au plus ce nombre d'operations d'un coup
+K.CARBONES = { "minecraft:charcoal", "minecraft:coal" }   -- charbon de bois d'abord
+
+-- Quelle recette lancer et combien de fois, d'apres `stock(nom)` (exemplaires
+-- disponibles) ; nil si rien a faire.
+function K.choisirRecette(stock)
+  local R, C = K.RECETTES_INFUSEUR, K.CIBLES_MEK
+  local function carbones()
+    local n = 0
+    for _, nom in ipairs(K.CARBONES) do n = n + stock(nom) end
+    return n
+  end
+  local function lot(nom, manque)
+    local r = R[nom]
+    local n = math.min(manque, K.LOT_INFUSEUR, stock(r.entree), math.floor(64 / r.dose))
+    if r.genre == "redstone" then
+      n = math.min(n, math.floor((stock(K.REDSTONE) - K.RESERVE_REDSTONE) / r.dose))
+    else
+      n = math.min(n, math.floor(carbones() / r.dose))
+    end
+    return math.max(0, n)
+  end
+  local manque = C.alliage - stock(R.alliage.sortie)
+  if manque > 0 then
+    local n = lot("alliage", manque)
+    if n > 0 then return "alliage", n end
+  end
+  manque = C.circuit - stock(R.circuit.sortie)
+  if manque > 0 then
+    local n = lot("circuit", manque)
+    if n > 0 then return "circuit", n end
+  end
+  -- acier : fer enrichi -> poudre -> (four) lingot
+  local enrichi, poudre, lingot = stock(R.fer_enrichi.sortie), stock(R.acier.sortie), stock("mekanism:ingot_steel")
+  manque = C.acier - lingot - poudre
+  if manque > 0 then
+    local n = lot("acier", math.min(manque, enrichi))
+    if n > 0 then return "acier", n end
+  end
+  manque = C.acier - lingot - poudre - enrichi
+  if manque > 0 then
+    local n = lot("fer_enrichi", manque)
+    if n > 0 then return "fer_enrichi", n end
+  end
+end
+
+-- Compte d'un item dans une table renvoyee par getInput/getOutput.
+function K.compteMek(t) return type(t) == "table" and (t.count or 0) or 0 end
+
+function K.infuseurService()
+  local m = etat.machines
+  if not (K.MACHINES and K.INFUSEUR_PRODUIT and m and m.infuseur and m.poches) then return end
+  if (m.lave or 0) < 1 or not atelierActif() then return end
+  local function dire(raison)
+    if raison ~= etat.raisonInfuseur then
+      etat.raisonInfuseur = raison
+      sauver()
+      journal("Metallurgic Infuser : " .. raison)
+    end
+  end
+  local function stock(nom)
+    orienter(2)
+    local n = compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+    if nom == "minecraft:charcoal" or nom == "minecraft:coal" then
+      n = n + (compterDans("top", estNom(nom)) or 0)
+    elseif nom == "mekanism:dust_steel" then
+      orienter(1)             -- et celle qui attend la cuisson dans le coffre a cuire
+      n = n + (compterDans("front", estNom(nom)) or 0)
+    end
+    return n
+  end
+  local en = etat.infuseur
+  local plan
+  if not en then
+    local nomR, n = K.choisirRecette(stock)
+    if not nomR then return dire("rien a fabriquer pour l'instant") end
+    local r = K.RECETTES_INFUSEUR[nomR]
+    local infuse = K.REDSTONE
+    if r.genre == "carbone" then
+      infuse = nil
+      for _, nom in ipairs(K.CARBONES) do
+        if stock(nom) >= n * r.dose then infuse = nom; break end
+      end
+      if not infuse then return dire("pas assez de charbon pour " .. nomR) end
+    end
+    local function avoirIci(nom, q)
+      local manque = q - compterInventaire(estNom(nom))
+      if manque > 0 then prendreDuDepot(nom, manque) end
+      manque = q - compterInventaire(estNom(nom))
+      if manque > 0 and r.genre == "carbone" and nom == infuse then
+        prendreDuDepot(nom, manque, "top", turtle.suckUp)
+      end
+      return compterInventaire(estNom(nom)) >= q
+    end
+    if not (avoirIci(r.entree, n) and avoirIci(infuse, n * r.dose)) then
+      return dire("je n'arrive pas a prendre les matieres pour " .. nomR)
+    end
+    plan = { recette = nomR, n = n, infuse = infuse }
+  end
+  etat.raisonInfuseur = nil
+
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok then ok, err = allerAxe("x", K.X_INFUSEUR) end
+  if ok then ok, err = allerAxe("y", 0) end
+  if ok then
+    local function appel(...) return pcall(peripheral.call, "bottom", ...) end
+    local okp, entree = appel("getInput")
+    if not okp then
+      ok, err = false, "pas de peripherique sous moi : " .. tostring(entree)
+    else
+      local _, sortie = appel("getOutput")
+      -- ce qui est fini est toujours repris
+      if K.compteMek(sortie) > 0 then
+        local o1, e1 = appel("setMode", "ITEM", "TOP", "OUTPUT")
+        if not o1 then
+          ok, err = false, "setMode refuse : " .. tostring(e1)
+        else
+          local avant = compterInventaire(estNom(sortie.name))
+          local n = 0
+          while turtle.suckDown() and n < 8 do n = n + 1 end
+          journal(("Infuser : %d %s repris"):format(
+            compterInventaire(estNom(sortie.name)) - avant, sortie.name))
+        end
+      end
+      local _, entree2 = appel("getInput")
+      local _, sortie2 = appel("getOutput")
+      local libre = K.compteMek(entree2) == 0 and K.compteMek(sortie2) == 0
+      if ok and en and libre then
+        etat.infuseur = nil          -- le lot est fini et repris
+        sauver()
+        journal("Infuser : lot de " .. en.recette .. " termine")
+      end
+      if ok and plan and libre then
+        -- au repos : si le reservoir contient un autre genre d'infusion, on le vide
+        local _, type1 = appel("getInfuseType")
+        local nomType = type(type1) == "table" and tostring(type1.name or "") or ""
+        local voulu = K.RECETTES_INFUSEUR[plan.recette].genre == "redstone" and "redstone" or "carbon"
+        if type(type1) == "table" and (type1.amount or 0) > 0 and not nomType:find(voulu, 1, true) then
+          appel("dumpInfuseType")
+        end
+        local o2, e2 = appel("setMode", "ITEM", "TOP", "EXTRA")
+        if not o2 then ok, err = false, "setMode refuse : " .. tostring(e2) end
+        if ok then
+          local slot = trouverItem(plan.infuse)
+          turtle.select(slot)
+          turtle.dropDown(plan.n * K.RECETTES_INFUSEUR[plan.recette].dose)
+          turtle.select(1)
+          local o3, e3 = appel("setMode", "ITEM", "TOP", "INPUT")
+          if not o3 then ok, err = false, "setMode refuse : " .. tostring(e3) end
+        end
+        if ok then
+          local r = K.RECETTES_INFUSEUR[plan.recette]
+          local slot = trouverItem(r.entree)
+          turtle.select(slot)
+          turtle.dropDown(plan.n)
+          turtle.select(1)
+          etat.infuseur = plan
+          sauver()
+          journal(("Infuser : %d x %s lance (%s)"):format(plan.n, plan.recette, r.sortie))
+        end
+      end
+    end
+  end
+  if ok then ok, err = allerAxe("y", 1) end
+  if not finSortie(ok, err) then return false end
+  if not ok then dire(tostring(err)) end
+  deposer()
+end
+
 local function passageBase()
   calibrer()
   K.stockage()
@@ -4454,6 +4665,7 @@ local function passageBase()
   K.usineBase()
   K.machines()
   K.laveGenerateur()
+  K.infuseurService()
   K.modemEnder()
   K.scannerGeo()
   K.gps()
@@ -7152,6 +7364,7 @@ if args[1] == "machines" then
   installerPoubelle()
   K.machines(true)
   K.laveGenerateur()
+  K.infuseurService()
   if etat.raisonMachines then print("Machines : " .. etat.raisonMachines) end
   if K.machinesFaites() then print("Generateur a chaleur et infuseur en place.") end
   return

@@ -284,6 +284,7 @@ function M.nouveau(opts)
     end
   end
   turtle.forward = bouger("avant")
+  local travaille   -- Metallurgic Infuser simule (defini plus bas)
   turtle.up = bouger("haut", 0, 1, 0)
   turtle.down = bouger("bas", 0, -1, 0)
   turtle.turnLeft = function() tic(); T.dir = (T.dir + 3) % 4; return true end
@@ -354,6 +355,7 @@ function M.nouveau(opts)
         return true
       end
       local nb = { name = it.name }
+      if it.name == "mekanism:metallurgic_infuser" then nb.mek = { mode = "NONE", quantite = 0 } end
       if it.name == "minecraft:furnace" then nb.inv = {} end
       if it.name == "computercraft:disk_drive" then nb.inv = {}; nb.taille = 1 end
       if it.name == "computercraft:turtle_normal" then nb.inv = {}; nb.taille = 16 end
@@ -380,6 +382,21 @@ function M.nouveau(opts)
         retirer(T.sel, n)
         return true
       end
+      if b.mek then
+        local M = b.mek
+        if M.mode == "EXTRA" then
+          local apport = ({ ["minecraft:redstone"] = "redstone", ["minecraft:coal"] = "carbon",
+            ["minecraft:charcoal"] = "carbon" })[it.name]
+          if not apport or (M.quantite > 0 and M.infuse ~= apport) then return false, "No space for items" end
+          M.infuse = apport; M.quantite = M.quantite + 10 * n
+          retirer(T.sel, n); return true
+        elseif M.mode == "INPUT" or M.mode == "INPUT_OUTPUT" then
+          if M.entree and M.entree.name ~= it.name then return false, "No space for items" end
+          M.entree = { name = it.name, count = (M.entree and M.entree.count or 0) + n }
+          retirer(T.sel, n); return true
+        end
+        return false, "No space for items"
+      end
       if not (b.inv or b.name:find("trash_can")) then
         S.auSol = (S.auSol or 0) + n; retirer(T.sel, n); return true
       end
@@ -402,6 +419,16 @@ function M.nouveau(opts)
         local reste = ajouter(it.name, it.count)
         if reste > 0 then table.insert(sol, 1, { name = it.name, count = reste }) end
         return reste < it.count
+      end
+      if b and b.mek then
+        travaille(b)
+        local M = b.mek
+        if M.mode ~= "OUTPUT" or not M.sortie then return false, "No items to take" end
+        local k = math.min(M.sortie.count, 64)
+        local reste = ajouter(M.sortie.name, k, true)
+        M.sortie.count = M.sortie.count - (k - reste)
+        if M.sortie.count == 0 then M.sortie = nil end
+        return reste < k
       end
       if not b or not (b.inv) then return false, "No items to take" end
       local face = ({ avant = "cote", haut = "bas", bas = "haut" })[sens]
@@ -560,6 +587,25 @@ function M.nouveau(opts)
     { produit = "computercraft:turtle_normal", n = 1, mineuse = true,
       grille = { [1] = "computercraft:turtle_normal", [2] = "minecraft:diamond_pickaxe" } },
   }
+  -- Metallurgic Infuser simule : le travail se fait en entier des qu'on le
+  -- consulte (energie et duree ne sont pas simulees)
+  local MEK = {
+    ["minecraft:copper_ingot"] = { genre = "redstone", cout = 10, sortie = "mekanism:alloy_infused" },
+    ["mekanism:ingot_osmium"] = { genre = "redstone", cout = 20, sortie = "mekanism:basic_control_circuit" },
+    ["minecraft:iron_ingot"] = { genre = "carbon", cout = 10, sortie = "mekanism:enriched_iron" },
+    ["mekanism:enriched_iron"] = { genre = "carbon", cout = 10, sortie = "mekanism:dust_steel" },
+  }
+  travaille = function(b)
+    local M = b.mek
+    local r = M.entree and MEK[M.entree.name]
+    while r and M.entree.count > 0 and M.infuse == r.genre and M.quantite >= r.cout
+        and (not M.sortie or M.sortie.name == r.sortie) do
+      M.entree.count = M.entree.count - 1
+      M.quantite = M.quantite - r.cout
+      M.sortie = { name = r.sortie, count = (M.sortie and M.sortie.count or 0) + 1 }
+    end
+    if M.entree and M.entree.count == 0 then M.entree = nil end
+  end
   local function craft(limite)
     limite = limite or 64
     for _, rec in ipairs(RECETTES) do
@@ -662,6 +708,20 @@ function M.nouveau(opts)
         isDiskPresent = function() return b.inv[1] ~= nil end,
         getMountPath = function() return b.inv[1] and "disk" or nil end,
         setDiskLabel = function(l) b.etiquette = l end }
+    end
+    if b and b.mek then
+      local M = b.mek
+      local function pile_(t) return t and { name = t.name, count = t.count } or { name = "minecraft:air", count = 0 } end
+      return { types = { "metallurgicInfuser" },
+        getInput = function() travaille(b); return pile_(M.entree) end,
+        getOutput = function() travaille(b); return pile_(M.sortie) end,
+        getInfuseType = function()
+          return { name = M.infuse and ("mekanism:" .. M.infuse) or "mekanism:empty", amount = M.quantite }
+        end,
+        dumpInfuseType = function() M.quantite = 0; M.infuse = nil end,
+        setMode = function(type, side, mode)
+          if type == "ITEM" and side == "TOP" then M.mode = mode end
+        end }
     end
     if b and b.inv then
       local taille = b.taille or 3
