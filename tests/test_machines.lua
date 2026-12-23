@@ -160,12 +160,12 @@ do
     if not ok then break end
   end
   verifier(ok, "passages sans erreur " .. tostring(err))
-  verifier(tout(S, "mekanism:alloy_infused") == 4, "4 alliages (" .. tout(S, "mekanism:alloy_infused") .. ")")
+  verifier(tout(S, "mekanism:alloy_infused") == 0, "plus d'alliages : la chambre prend de la redstone")
   verifier(tout(S, "mekanism:basic_control_circuit") == 2, "2 circuits (" .. tout(S, "mekanism:basic_control_circuit") .. ")")
   verifier(tout(S, "mekanism:dust_steel") == 4, "4 poudres d'acier (" .. tout(S, "mekanism:dust_steel") .. ")")
   verifier(tout(S, "mekanism:enriched_iron") == 0, "plus de fer enrichi en route")
   verifier(tout(S, "minecraft:iron_ingot") == 2, "4 fers utilises")
-  verifier(tout(S, "minecraft:redstone") == 40 - 4 - 4, "8 poudres de redstone utilisees (" .. tout(S, "minecraft:redstone") .. ")")
+  verifier(tout(S, "minecraft:redstone") == 40 - 4, "4 poudres de redstone utilisees (circuits) (" .. tout(S, "minecraft:redstone") .. ")")
   verifier(tout(S, "minecraft:charcoal") == 12, "8 charbons de bois utilises (" .. tout(S, "minecraft:charcoal") .. ")")
   verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "retour a la base")
   verifier(not S.casse, "rien de casse")
@@ -181,16 +181,16 @@ do
       machines = { generateur = true, infuseur = true, poches = true, lave = 3 } })); f:close()
   end
   -- 5a. il manque l'acier : rien fabrique
-  local S = base({ { "mekanism:alloy_infused", 4 }, { "mekanism:basic_control_circuit", 2 },
+  local S = base({ { "minecraft:redstone", 40 }, { "mekanism:basic_control_circuit", 2 },
     { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 }, { "minecraft:copper_ingot", 4 },
     { "minecraft:glass", 8 } })
   etatU1(S)
   local ok, err = sim.lancer(S, PROG, "machines")
   verifier(ok, "5a sans erreur " .. tostring(err))
   verifier(tout(S, "mekanism:enrichment_chamber") == 0 and (S.bloc(-7, -1, 4) or {}).name ~= "mekanism:enrichment_chamber", "5a pas de chambre sans acier")
-  verifier(tout(S, "mekanism:alloy_infused") == 4, "5a alliages intacts")
+  verifier(tout(S, "minecraft:redstone") == 40, "5a redstone intacte")
   -- 5b. tout est la
-  S = base({ { "mekanism:alloy_infused", 4 }, { "mekanism:basic_control_circuit", 2 },
+  S = base({ { "minecraft:redstone", 40 }, { "mekanism:basic_control_circuit", 2 },
     { "mekanism:ingot_steel", 4 }, { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 },
     { "minecraft:copper_ingot", 4 }, { "minecraft:glass", 8 }, { "minecraft:lava_bucket", 3 } })
   S.depot.inv[40] = { name = "minecraft:lava_bucket", count = 1 }
@@ -209,7 +209,7 @@ do
   verifier(nom(-8, 0, 5) == "minecraft:cobblestone" and nom(-8, 0, 3) == "minecraft:cobblestone", "5b dessus couvert")
   verifier(nom(-8, -1, 0) == "mekanismgenerators:heat_generator" and nom(-7, -1, 0) == "mekanism:metallurgic_infuser",
     "5b unite 1 intacte")
-  verifier(tout(S, "mekanism:alloy_infused") == 0 and tout(S, "mekanism:ingot_steel") == 0, "5b matieres consommees")
+  verifier(tout(S, "minecraft:redstone") == 36 and tout(S, "mekanism:ingot_steel") == 0, "5b 4 redstone et 4 acier consommes")
   verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "5b retour a la base")
   verifier(not S.casse, "5b rien de casse")
 end
@@ -237,6 +237,40 @@ do
   verifier(poudres + lingots == 8 + 12, "8 poudres d'osmium + 12 de fer, brutes ou cuites : " .. (poudres + lingots))
   verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "6 retour a la base")
   verifier(not S.casse, "6 rien de casse")
+end
+
+print("5c. Steel Casing deja fabrique (partie en cours) : la chambre se fait sans refaire d'acier, et avec des Infused Alloy elle est refusee")
+do
+  local function etatU1(S)
+    S.poser(-8, -1, 0, { name = "mekanismgenerators:heat_generator" })
+    S.poser(-7, -1, 0, { name = "mekanism:metallurgic_infuser", mek = { mode = "NONE", quantite = 0 } })
+    local f = io.open(S.dossier .. "/etat_pionniere", "w")
+    f:write(S.textutils.serialize({ x = 0, y = 0, z = 0, dir = 0, type = "machines", mode = "base",
+      machines = { generateur = true, infuseur = true, poches = true, lave = 3 } })); f:close()
+  end
+  -- des alliages ne suffisent pas (le tag alloys/basic ne contient que la redstone)
+  local S = base({ { "mekanism:alloy_infused", 4 }, { "mekanism:basic_control_circuit", 2 }, { "mekanism:steel_casing", 1 },
+    { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 }, { "minecraft:copper_ingot", 4 } })
+  etatU1(S)
+  local ok, err = sim.lancer(S, PROG, "machines")
+  verifier(ok, "5c sans erreur " .. tostring(err))
+  verifier(tout(S, "mekanism:enrichment_chamber") == 0 and tout(S, "mekanism:steel_casing") == 1, "5c pas de chambre avec des alliages")
+  -- avec de la redstone : fabriquee, pas de nouvel acier demande
+  S = base({ { "minecraft:redstone", 40 }, { "mekanism:basic_control_circuit", 2 }, { "mekanism:steel_casing", 1 },
+    { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 }, { "minecraft:copper_ingot", 4 } })
+  etatU1(S)
+  ok, err = sim.lancer(S, PROG, "machines")
+  verifier(ok, "5c' sans erreur " .. tostring(err))
+  verifier(S.fabrique and S.fabrique["mekanism:enrichment_chamber"] == 1, "5c' Enrichment Chamber fabriquee avec le boitier existant")
+  verifier(not (S.fabrique and S.fabrique["mekanism:steel_casing"]), "5c' pas de second Steel Casing")
+  -- l'Infuser ne refait pas d'acier quand le boitier existe
+  S = base({ { "minecraft:copper_ingot", 5 }, { "minecraft:redstone", 40 }, { "mekanism:steel_casing", 1 },
+    { "mekanism:ingot_osmium", 3 }, { "minecraft:iron_ingot", 6 } })
+  S.carbu.inv[2] = { name = "minecraft:charcoal", count = 20 }
+  etatU1(S)
+  for tour = 1, 6 do ok, err = sim.lancer(S, PROG, "machines"); if not ok then break end end
+  verifier(tout(S, "mekanism:enriched_iron") + tout(S, "mekanism:dust_steel") == 0, "5c'' pas d'acier en plus du boitier")
+  verifier(S.fabrique and S.fabrique["mekanism:enrichment_chamber"] == 1, "5c'' circuits faits par l'Infuser, puis chambre fabriquee")
 end
 
 print("3. brut de cuivre garde, plafonne ; minerai creuse seulement s'il manque")
