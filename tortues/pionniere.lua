@@ -938,6 +938,8 @@ local function deposer()
   end
   turtle.select(1)
   compacter()
+  K.plafonnerDepot()
+  K.regrouperDepot()
 end
 
 local function refaireLePleinBase(besoin, cibleMax, sansAttendre)
@@ -1936,6 +1938,121 @@ local function prendreDuDepot(nom, n)
   end
   turtle.select(1)
   return pris
+end
+
+-- Plafonds du depot (decision de Frank, 23 dec.) : au-dela, l'item part a
+-- la poubelle (ou devant, vers la carriere, sans poubelle). Les piles deja
+-- au depot sont reprises pour etre ramenees au plafond. Les graines Ender
+-- Tendril ne sont JAMAIS concernees (noms exacts seulement). Terre : une pile
+-- suffit (dotation de la bucheronne). Pommes et graines de ble : aucune.
+K.PLAFOND_DEPOT = {
+  ["minecraft:dirt"] = 64,
+  ["minecraft:lapis_lazuli"] = 64,
+  ["minecraft:apple"] = 0,
+  ["minecraft:wheat_seeds"] = 0,
+}
+K.BATON_GARDES = 8        -- batons gardes au depot (2 par pioche de tortue neuve)
+K.CARBURANT_BATON = 5     -- carburant par baton, verifie apres coup (mesure reelle)
+
+-- Jette n items du slot choisi : poubelle, sinon devant (vers la carriere).
+function K.jeterDuBase(slot, n)
+  turtle.select(slot)
+  if not (etat.poubelle and turtle.dropDown(n)) then
+    orienter(0); turtle.drop(n); orienter(2)
+  end
+  turtle.select(1)
+end
+
+function K.plafonnerDepot()
+  for nom, plafond in pairs(K.PLAFOND_DEPOT) do
+    orienter(2)
+    local stock = compterDans("front", estNom(nom))
+    local excedent = stock and stock - plafond or 0
+    local essais = 0
+    while excedent > 0 and slotsLibres() > 3 and essais < 20 do
+      essais = essais + 1
+      local pris = prendreDuDepot(nom, math.min(64, excedent))
+      if pris == 0 then break end
+      -- ce qui vient d'etre pris (et rien d'autre) : tout ce nom sur la tortue
+      for slot = 1, 16 do
+        local d = turtle.getItemDetail(slot)
+        if d and d.name == nom then K.jeterDuBase(slot, d.count) end
+      end
+      excedent = excedent - pris
+      orienter(2)
+    end
+    if essais > 0 then journal(("Depot : %s ramene a %d au plus"):format(nom, plafond)) end
+  end
+end
+
+-- Batons du depot au-dela de K.BATON_GARDES : brules comme carburant de la
+-- tortue (1 baton = 100 ticks de four = 5 de carburant). Seulement s'il reste
+-- de la place dans son reservoir ; un item qui n'est pas un carburant reste
+-- sur elle et deposer() le remet au depot.
+function K.bruleBatons()
+  if carburantIllimite() then return end
+  orienter(2)
+  local stock = compterDans("front", estNom(K.BATON))
+  if not stock or stock <= K.BATON_GARDES then return end
+  local place = math.floor((turtle.getFuelLimit() - turtle.getFuelLevel()) / K.CARBURANT_BATON)
+  local a = math.min(stock - K.BATON_GARDES, place)
+  local total = 0
+  while a >= 8 and slotsLibres() > 3 do
+    local pris = prendreDuDepot(K.BATON, math.min(64, a))
+    if pris == 0 then break end
+    local ok = false
+    for slot = 1, 16 do
+      local d = turtle.getItemDetail(slot)
+      if d and d.name == K.BATON then
+        turtle.select(slot)
+        ok = turtle.refuel(d.count)
+        if not ok then break end
+      end
+    end
+    turtle.select(1)
+    if not ok then break end
+    total, a = total + pris, a - pris
+  end
+  if total > 0 then journal(("%d baton(s) du depot brules comme carburant"):format(total)) end
+end
+
+-- Regroupe au depot les piles incompletes du meme item, sans rien perdre :
+-- tout se passe DANS le coffre (pushItems du coffre vers lui-meme, comme
+-- prendreDuDepot), un redemarrage au milieu ne laisse rien en route.
+function K.regrouperDepot()
+  orienter(2)
+  local ok, contenu = pcall(peripheral.call, "front", "list")
+  if not ok or type(contenu) ~= "table" then return 0 end
+  local parNom = {}
+  for slot, it in pairs(contenu) do
+    local l = parNom[it.name] or {}
+    parNom[it.name] = l
+    l[#l + 1] = { slot = slot, n = it.count }
+  end
+  local liberees = 0
+  for _, piles in pairs(parNom) do
+    if #piles > 1 then
+      table.sort(piles, function(a, b) return a.slot < b.slot end)
+      local okD, det = pcall(peripheral.call, "front", "getItemDetail", piles[1].slot)
+      local max = (okD and type(det) == "table" and det.maxCount) or 64
+      local i, j, garde = 1, #piles, 0
+      while i < j and garde < 200 do
+        garde = garde + 1
+        if piles[i].n >= max then
+          i = i + 1
+        else
+          local okP, m = pcall(peripheral.call, "front", "pushItems", "front",
+            piles[j].slot, piles[j].n, piles[i].slot)
+          if not okP or type(m) ~= "number" or m <= 0 then break end
+          piles[i].n = piles[i].n + m
+          piles[j].n = piles[j].n - m
+          if piles[j].n <= 0 then j = j - 1; liberees = liberees + 1 end
+        end
+      end
+    end
+  end
+  if liberees > 0 then journal(("Depot : %d case(s) liberee(s) en regroupant les piles"):format(liberees)) end
+  return liberees
 end
 
 -- Buches du depot au-dela de BUCHES_A_GARDER (apportees par la bucheronne) :
@@ -3337,6 +3454,7 @@ local function passageBase()
   calibrer()
   minerauxDuDepot()
   buchesDuDepot()
+  K.bruleBatons()
   deposer()
   -- fours d'abord (ils cuisent pendant qu'elle est partie), sable ensuite
   if not atelierActif() then recolterSable() return end

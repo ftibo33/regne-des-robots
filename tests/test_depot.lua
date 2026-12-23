@@ -1,0 +1,115 @@
+-- Tests du menage au depot : regroupement des piles, plafonds, batons brules.
+-- Lancer depuis la racine du depot : lua tests/test_depot.lua
+package.path = "tests/?.lua;" .. package.path
+local sim = require("simulateur")
+local PROG = "tortues/pionniere.lua"
+local echecs = 0
+local function verifier(cond, msg)
+  if cond then print("  ok   " .. msg) else print("  ECHEC " .. msg); echecs = echecs + 1 end
+end
+local function compte(inv, nom)
+  local n = 0
+  for _, it in pairs(inv) do if it.name == nom then n = n + it.count end end
+  return n
+end
+local function cases(inv) local n = 0 for _ in pairs(inv) do n = n + 1 end return n end
+local function tout(S, nom)
+  local n = compte(S.t.inv, nom)
+  for _, b in pairs(S.blocs) do if b and b.inv then n = n + compte(b.inv, nom) end end
+  return n
+end
+local KIT = {
+  { "trashcans:item_trash_can", 1 }, { "minecraft:bucket", 1 },
+  { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 },
+  { "minecraft:sand", 64 }, { "minecraft:sand", 64 }, { "minecraft:oak_log", 32 },
+}
+local function prairie(x, y, z)
+  if y >= 0 then return nil end
+  if y == -1 then return { name = "minecraft:grass_block" } end
+  if y >= -4 then return { name = "minecraft:dirt" } end
+  if y <= -41 then return { name = "minecraft:bedrock" } end
+  return { name = "minecraft:stone" }
+end
+local function base(fuel)
+  local S = sim.nouveau({ fuel = fuel or 3000, monde = prairie })
+  S.depot = S.coffre(0, 0, -1); S.depot.taille = 54
+  S.carbu = S.coffre(0, 1, 0)
+  S.tampon = S.coffre(1, 0, 0)
+  S.carbu.inv[1] = { name = "minecraft:coal", count = 64 }
+  for _, it in ipairs(KIT) do S.ajouter(it[1], it[2]) end
+  S.reglages = { RAYON_SABLE = 6 }
+  return S
+end
+
+print("1. piles regroupees, rien de perdu, graines Ender Tendril intactes")
+do
+  local S = base()
+  local d = S.depot.inv
+  d[1] = { name = "minecraft:diamond", count = 7 }
+  d[2] = { name = "minecraft:quartz", count = 20 }
+  d[3] = { name = "minecraft:diamond", count = 30 }
+  d[4] = { name = "minecraft:blaze_powder", count = 3 }
+  d[5] = { name = "minecraft:quartz", count = 50 }
+  d[6] = { name = "minecraft:diamond", count = 40 }
+  d[7] = { name = "minecraft:blaze_powder", count = 60 }
+  d[8] = { name = "minecraft:blaze_powder", count = 9 }
+  d[9] = { name = "endertendril:ender_tendril_seed", count = 3 }
+  d[10] = { name = "endertendril:ender_tendril_seed", count = 2 }
+  local avant = { diamond = 77, quartz = 70, blaze = 72, graines = 5 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(compte(d, "minecraft:diamond") == avant.diamond, "diamants intacts (" .. compte(d, "minecraft:diamond") .. ")")
+  verifier(compte(d, "minecraft:quartz") == avant.quartz, "quartz intact")
+  verifier(compte(d, "minecraft:blaze_powder") == avant.blaze, "poudre de blaze intacte")
+  verifier(compte(d, "endertendril:ender_tendril_seed") == 5, "graines Ender Tendril intactes")
+  local n = 0
+  for _, it in pairs(d) do if it.name == "minecraft:diamond" then n = n + 1 end end
+  verifier(n == 2, "diamants en 2 cases (64 + 13) : " .. n)
+  n = 0
+  for _, it in pairs(d) do if it.name == "minecraft:blaze_powder" then n = n + 1 end end
+  verifier(n == 2, "poudre de blaze en 2 cases : " .. n)
+  n = 0
+  for _, it in pairs(d) do if it.name == "minecraft:quartz" then n = n + 1 end end
+  verifier(n == 2, "quartz en 2 cases (64 + 6) : " .. n)
+  verifier(not S.casse, "rien de casse")
+end
+
+print("2. plafonds : terre, lapis, pommes, graines de ble ; batons brules")
+do
+  local S = base(1000)
+  local d = S.depot.inv
+  d[1] = { name = "minecraft:dirt", count = 64 }
+  d[2] = { name = "minecraft:dirt", count = 64 }
+  d[3] = { name = "minecraft:dirt", count = 30 }
+  d[4] = { name = "minecraft:lapis_lazuli", count = 64 }
+  d[5] = { name = "minecraft:lapis_lazuli", count = 40 }
+  d[6] = { name = "minecraft:apple", count = 12 }
+  d[7] = { name = "minecraft:wheat_seeds", count = 8 }
+  d[8] = { name = "minecraft:stick", count = 64 }
+  d[9] = { name = "minecraft:stick", count = 47 }
+  d[10] = { name = "endertendril:ender_tendril_seed", count = 4 }
+  local f0 = S.t.fuel
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(compte(d, "minecraft:dirt") == 64, "terre ramenee a 64 (" .. compte(d, "minecraft:dirt") .. ")")
+  verifier(compte(d, "minecraft:lapis_lazuli") == 64, "lapis ramene a 64")
+  verifier(tout(S, "minecraft:apple") == 0 and tout(S, "minecraft:wheat_seeds") == 0, "plus de pommes ni de graines de ble")
+  verifier(compte(d, "minecraft:stick") == 8, "8 batons gardes (" .. compte(d, "minecraft:stick") .. ")")
+  verifier(tout(S, "minecraft:stick") == 8, "aucun baton perdu sur la tortue")
+  verifier(S.t.fuel > f0 - 500, "les batons ont servi de carburant (" .. f0 .. " -> " .. S.t.fuel .. ")")
+  verifier(compte(d, "endertendril:ender_tendril_seed") == 4, "graines Ender Tendril intactes")
+  verifier(not S.casse, "rien de casse")
+end
+
+print("3. reservoir presque plein : on ne brule pas au-dela")
+do
+  local S = base(19990)
+  S.depot.inv[1] = { name = "minecraft:stick", count = 64 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(S.t.fuel <= 20000, "le reservoir ne deborde pas (" .. S.t.fuel .. ")")
+  verifier(tout(S, "minecraft:stick") >= 8, "les batons gardes sont encore la")
+end
+
+print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
+os.exit(echecs == 0 and 0 or 1)
