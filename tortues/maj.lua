@@ -14,12 +14,23 @@
 -- Tout est telecharge AVANT d'ecrire quoi que ce soit : si un fichier
 -- manque, rien n'est modifie. startup.lua et les fichiers etat_* ne sont
 -- jamais touches, donc un chantier en cours reprend normalement.
+--
+-- Compte rendu : a la fin, le fichier /maj_resultat contient « ok <n> <version> »
+-- (n fichiers mis a jour) ou « echec <raison> ». radio.lua le lit quand le
+-- central ordonne la mise a jour a distance (ordre « maj »).
 
 local DEPOT = "ftibo33/regne-des-robots"
 local BRANCHE_DEFAUT = "main"
 local ROLE_DEFAUT = "pionniere"
 local MANIFESTE = "tortues/manifeste.lua"
 local FICHIER_ROLE = "/role"  -- role memorise de la tortue
+local FICHIER_RESULTAT = "/maj_resultat"
+
+-- Compte rendu de la mise a jour (lu par radio.lua).
+local function compteRendu(texte)
+  local f = fs.open(FICHIER_RESULTAT, "w")
+  if f then f.write(texte); f.close() end
+end
 
 -- Fichiers que maj ne doit jamais ecraser.
 local function protege(dest)
@@ -124,6 +135,7 @@ end
 
 if not http then
   print("Le HTTP est desactive (config computercraft-server.toml).")
+  compteRendu("echec HTTP desactive")
   return
 end
 
@@ -147,7 +159,7 @@ else
 end
 
 local manifeste, err = chargerManifeste(ref)
-if not manifeste then print("Echec : " .. err) return end
+if not manifeste then print("Echec : " .. err) compteRendu("echec " .. err) return end
 
 if listerRoles then
   local noms = {}
@@ -160,6 +172,7 @@ end
 if not manifeste.roles[role] then
   print("Role inconnu : " .. role)
   print("Tape 'maj roles' pour la liste.")
+  compteRendu("echec role inconnu : " .. role)
   return
 end
 
@@ -179,6 +192,7 @@ for _, f in ipairs(liste) do
     if not contenu then
       print(("Echec sur %s : %s"):format(f.source, tostring(e)))
       print("Rien n'a ete modifie.")
+      compteRendu(("echec %s : %s"):format(f.source, tostring(e)))
       return
     end
     recus[#recus + 1] = { dest = dest, contenu = contenu }
@@ -202,3 +216,4 @@ if roleMemorise() ~= role then
   print("Role memorise : " .. role)
 end
 print(("Termine : %d fichier(s) mis a jour."):format(changes))
+compteRendu(("ok %d %s"):format(changes, sha and sha:sub(1, 7) or ref))

@@ -11,7 +11,17 @@
 --      tortue qui envoie son etat y est notee, avec l'heure du dernier
 --      message. Une tortue muette depuis SILENCE_MAX secondes est signalee
 --      (plus tard : tortues de releve) ;
---    - repond aux messages « ping » et « registre ».
+--    - repond aux messages « ping » et « registre » ;
+--    - envoie des ordres aux tortues (mise a jour a distance) : tape sur le
+--      clavier de l'ordinateur, la ligne de commande est en bas de l'ecran :
+--        maj <tortue|tout> [branche]   met a jour les programmes de la tortue
+--        annuler <tortue|tout>         retire l'ordre en attente
+--      <tortue> = numero de l'ordinateur, ou un bout du nom ou du role
+--      (« mineuse », « 12 »). L'ordre est garde dans le fichier « ordres » et
+--      remis a la tortue quand elle donne de ses nouvelles (une tortue ne
+--      repond pas a tout instant : la Chunky Turtle n'ecoute que quelques
+--      secondes toutes les 5 min). Elle telecharge, rend compte, puis
+--      redemarre au prochain point sur et reprend son chantier.
 --  Le registre a besoin d'un modem sans fil (perle de l'Ender) : sans
 --  modem, il attend et le detecte des qu'on en pose un.
 --
@@ -19,6 +29,8 @@
 --    { type = "etat", role = "pionniere", x =, y =, z =, carburant =, mode = }
 --    { type = "ping" }      -> { type = "pong", central = <id> }
 --    { type = "registre" }  -> { type = "registre", tortues = {...} }
+--    { type = "majResultat", ok =, changes =, texte = }  (rapport d'un ordre « maj »)
+--  En reponse a un « etat » : { type = "ordre", pour = <id>, ordre = "maj", branche = }
 --  Le central s'annonce avec rednet.host("regne", "central") : une tortue
 --  le trouve avec rednet.lookup("regne", "central").
 -- =====================================================================
@@ -29,8 +41,14 @@ local FICHIER_REGISTRE = "registre"
 local SILENCE_MAX = 900         -- secondes sans nouvelles = tortue muette (la pionniere
                                 -- Chunky ne parle que toutes les 5 min)
 local RAFRAICHIR = 5            -- secondes entre deux affichages
+local FICHIER_ORDRES = "ordres"
+local DELAI_RENVOI = 120        -- secondes avant de renvoyer un ordre non confirme
+local DELAI_ECHEC = 600         -- secondes avant de renvoyer un ordre qui a echoue
 
 local registre = {}
+local ordres = {}               -- [id] = { ordre, branche, prochain, erreur }
+local saisie = ""               -- ligne de commande en cours de frappe
+local retour = ""               -- reponse a la derniere commande
 local modem = nil
 local depart = os.epoch("utc")
 
@@ -50,6 +68,22 @@ local function ecrireRegistre()
   f.close()
   if fs.exists(FICHIER_REGISTRE) then fs.delete(FICHIER_REGISTRE) end
   fs.move(FICHIER_REGISTRE .. ".tmp", FICHIER_REGISTRE)
+end
+
+local function lireOrdres()
+  if not fs.exists(FICHIER_ORDRES) then return {} end
+  local f = fs.open(FICHIER_ORDRES, "r")
+  local t = textutils.unserialize(f.readAll())
+  f.close()
+  return type(t) == "table" and t or {}
+end
+
+local function ecrireOrdres()
+  local f = fs.open(FICHIER_ORDRES .. ".tmp", "w")
+  f.write(textutils.serialize(ordres))
+  f.close()
+  if fs.exists(FICHIER_ORDRES) then fs.delete(FICHIER_ORDRES) end
+  fs.move(FICHIER_ORDRES .. ".tmp", FICHIER_ORDRES)
 end
 
 -- Cherche un modem sans fil (ou ender) et ouvre rednet dessus.
@@ -109,9 +143,61 @@ local function afficher()
       print(("#%d %s %s %s%s"):format(id, t.label or t.role or "?", t.mode or "", pos, carb):sub(1, larg))
       local suite = muette and ("  MUETTE depuis " .. duree(age))
         or ("  il y a " .. duree(age) .. (t.message and (" : " .. t.message) or ""))
+      if ordres[id] then
+        suite = "  MAJ demandee" .. (ordres[id].erreur and (" (echec : " .. ordres[id].erreur .. ")") or ", en attente")
+      elseif t.majInfo then
+        suite = suite .. " | " .. t.majInfo
+      end
       print(suite:sub(1, larg))
     end
   end
+  -- ligne de commande, tout en bas
+  local _, haut = term.getSize()
+  if retour ~= "" then
+    term.setCursorPos(1, haut - 1)
+    term.write(retour:sub(1, larg))
+  end
+  term.setCursorPos(1, haut)
+  term.write(("> " .. saisie):sub(-larg))
+end
+
+-- Tortues visees par une commande : numero, « tout », ou un bout du nom ou
+-- du role (« mineuse »). Renvoie la liste des numeros.
+local function cibles(texte)
+  local liste = {}
+  if texte == "tout" then
+    for id in pairs(registre) do liste[#liste + 1] = id end
+  elseif tonumber(texte) then
+    liste[1] = tonumber(texte)
+  else
+    for id, t in pairs(registre) do
+      if (t.label and t.label:find(texte, 1, true)) or t.role == texte then liste[#liste + 1] = id end
+    end
+  end
+  table.sort(liste)
+  return liste
+end
+
+local function commande(ligne)
+  local mots = {}
+  for m in ligne:gmatch("%S+") do mots[#mots + 1] = m end
+  local cmd, cible, branche = mots[1], mots[2], mots[3]
+  if not cmd then return end
+  if (cmd ~= "maj" and cmd ~= "annuler") or not cible then
+    retour = "maj <tortue|tout> [branche] / annuler <tortue|tout>"
+    return
+  end
+  local liste = cibles(cible)
+  if #liste == 0 then retour = "Aucune tortue : " .. cible return end
+  for _, id in ipairs(liste) do
+    if cmd == "maj" then
+      ordres[id] = { ordre = "maj", branche = branche, prochain = 0 }
+    else
+      ordres[id] = nil
+    end
+  end
+  ecrireOrdres()
+  retour = (cmd == "maj" and "MAJ demandee : " or "Annule : ") .. table.concat(liste, ",")
 end
 
 local function traiter(id, msg)
@@ -125,6 +211,30 @@ local function traiter(id, msg)
     t.vu = maintenant()
     registre[id] = t
     ecrireRegistre()
+    local o = ordres[id]
+    if o and maintenant() >= (o.prochain or 0) then
+      o.prochain = maintenant() + DELAI_RENVOI * 1000
+      ecrireOrdres()
+      rednet.send(id, { type = "ordre", pour = id, ordre = o.ordre, branche = o.branche }, PROTOCOLE)
+    end
+  elseif msg.type == "majResultat" then
+    local t = registre[id] or {}
+    local o = ordres[id]
+    if msg.ok then
+      ordres[id] = nil
+      t.majInfo = (msg.changes or 0) > 0
+        and ("maj OK %s (%d fichiers)"):format(tostring(msg.texte or ""), msg.changes)
+        or ("deja a jour %s"):format(tostring(msg.texte or ""))
+    else
+      if o then
+        o.erreur = tostring(msg.texte or "?")
+        o.prochain = maintenant() + DELAI_ECHEC * 1000
+      end
+      t.majInfo = "maj ECHEC : " .. tostring(msg.texte or "?")
+    end
+    registre[id] = t
+    ecrireRegistre()
+    ecrireOrdres()
   elseif msg.type == "ping" then
     rednet.send(id, { type = "pong", central = os.getComputerID() }, PROTOCOLE)
   elseif msg.type == "registre" then
@@ -133,6 +243,7 @@ local function traiter(id, msg)
 end
 
 registre = lireRegistre()
+ordres = lireOrdres()
 chercherModem()
 afficher()
 local minuterie = os.startTimer(RAFRAICHIR)
@@ -140,6 +251,17 @@ while true do
   local ev = { os.pullEvent() }
   if ev[1] == "rednet_message" and ev[4] == PROTOCOLE then
     traiter(ev[2], ev[3])
+    afficher()
+  elseif ev[1] == "char" then
+    saisie = saisie .. ev[2]
+    afficher()
+  elseif ev[1] == "key" and keys and ev[2] == keys.backspace then
+    saisie = saisie:sub(1, -2)
+    afficher()
+  elseif ev[1] == "key" and keys and (ev[2] == keys.enter or ev[2] == keys.numPadEnter) then
+    retour = ""
+    commande(saisie)
+    saisie = ""
     afficher()
   elseif ev[1] == "peripheral" or ev[1] == "peripheral_detach" then
     chercherModem()

@@ -760,6 +760,13 @@ function M.lancer(S, fichier, ...)
         if not S.rednetOuvert then error("No open sides") end
         S.radio = S.radio or {}
         S.radio[#S.radio + 1] = { msg = m, protocole = p, t = S.temps }
+      end,
+      -- S.ordresRecus : messages que le central renverrait, un par etat
+      receive = function(p, delai)
+        local o = table.remove(S.ordresRecus or {}, 1)
+        if o then return 99, o, p end
+        S.avancerTemps(delai or 0)
+        return nil
       end },
     sleep = function(t) S.avancerTemps(t or 0) end,
     print = function(...)
@@ -776,6 +783,15 @@ function M.lancer(S, fichier, ...)
       end,
       day = function() return 1 + math.floor(S.temps / 1200) end,
       getComputerID = function() return S.id or 1 end,
+      -- maj.lua simule : un fichier change (S.majResultat pour autre chose)
+      run = function(_, fichier, ...)
+        S.majAppels = (S.majAppels or 0) + 1
+        S.majArgs = { ... }
+        local f = io.open(S.dossier .. "/maj_resultat", "w")
+        f:write(S.majResultat or "ok 1 abc1234")
+        f:close()
+      end,
+      reboot = function() S.reboots = (S.reboots or 0) + 1; error("REDEMARRAGE_SIMULE", 0) end,
       getComputerLabel = function() return S.etiquette end }, { __index = os }),
   }, { __index = _G })
   -- S.reglages = { NOM = valeur } remplace « local NOM = ... » dans le
