@@ -125,7 +125,9 @@ K.LINGOT_OSMIUM = "mekanism:ingot_osmium"
 K.BRUT_OSMIUM = "mekanism:raw_osmium"
 K.LINGOT_DU_BRUT = { [K.BRUT_OSMIUM] = K.LINGOT_OSMIUM,
   ["minecraft:raw_copper"] = "minecraft:copper_ingot",
-  ["mekanism:dust_steel"] = "mekanism:ingot_steel" }
+  ["mekanism:dust_steel"] = "mekanism:ingot_steel",
+  ["mekanism:dust_osmium"] = K.LINGOT_OSMIUM,
+  ["mekanism:dust_copper"] = "minecraft:copper_ingot" }
 -- Mods dont TOUS les items sont jetes (pour l'instant : Mekanism, osmium
 -- excepte : voir K.estOsmium)
 local JETER_MODS = { ["mekanism"] = true }
@@ -145,7 +147,15 @@ local CUIRE = {
   ["mekanism:raw_osmium"] = true,        -- -> lingot d'osmium (plafond : K.LIMITE_LINGOTS)
   ["minecraft:raw_copper"] = true,       -- -> lingot de cuivre (plafond : K.LIMITE_LINGOTS)
   ["mekanism:dust_steel"] = true,        -- -> lingot d'acier (plafond : K.LIMITE_LINGOTS)
+  -- poudres de l'Enrichment Chamber (3 bruts -> 4 poudres) -> lingots
+  ["mekanism:dust_iron"] = true, ["mekanism:dust_gold"] = true,
+  ["mekanism:dust_osmium"] = true, ["mekanism:dust_copper"] = true,
 }
+-- Bruts que l'Enrichment Chamber enrichit (une fois posee, ils ne vont plus
+-- aux fours en brut : 3 bruts donnent 4 poudres, cuites comme le brut).
+K.BRUTS_CHAMBRE = { "mekanism:raw_osmium", "minecraft:raw_copper", "minecraft:raw_iron", "minecraft:raw_gold" }
+K.POUDRE_DU_BRUT = { ["mekanism:raw_osmium"] = "mekanism:dust_osmium", ["minecraft:raw_copper"] = "mekanism:dust_copper",
+  ["minecraft:raw_iron"] = "mekanism:dust_iron", ["minecraft:raw_gold"] = "mekanism:dust_gold" }
 -- Plafond de sable stocke (coffre de depot + coffre a cuire). Au-dela,
 -- le sable trouve va a la poubelle : une base sur une plage en trouve
 -- beaucoup trop.
@@ -395,6 +405,7 @@ K.MEK_GARDES = {
   ["mekanism:alloy_infused"] = true, ["mekanism:basic_control_circuit"] = true,
   ["mekanism:enriched_iron"] = true, ["mekanism:dust_steel"] = true,
   ["mekanism:ingot_steel"] = true, ["mekanism:steel_casing"] = true,
+  ["mekanism:dust_iron"] = true, ["mekanism:dust_gold"] = true, ["mekanism:dust_copper"] = true,
   ["mekanism:metallurgic_infuser"] = true, ["mekanism:enrichment_chamber"] = true,
   ["mekanismgenerators:heat_generator"] = true, ["mekanism:basic_universal_cable"] = true,
 }
@@ -857,6 +868,7 @@ function K.estFragment(nom)
 end
 
 local function estACuire(nom)
+  if K.POUDRE_DU_BRUT[nom] and K.chambreFaite() then return false end   -- au depot : la chambre les enrichit
   return CUIRE[nom] == true or (CUIRE_BUCHES and estBuche(nom))
 end
 
@@ -2243,7 +2255,7 @@ local function minerauxDuDepot()
   if not ok or type(contenu) ~= "table" then return end
   local compte = {}
   for _, it in pairs(contenu) do
-    if CUIRE[it.name] and it.name:find(":raw_") then
+    if CUIRE[it.name] and it.name:find(":raw_") and not (K.POUDRE_DU_BRUT[it.name] and K.chambreFaite()) then
       compte[it.name] = (compte[it.name] or 0) + it.count
     end
   end
@@ -4814,6 +4826,106 @@ function K.infuseurService()
   deposer()
 end
 
+-- ---------------------------------------------------------------------
+-- Enrichment Chamber : service non bloquant, comme l'Infuser. Elle prend du
+-- minerai brut au depot (par lots de 48, multiple de 3 : 3 bruts -> 4
+-- poudres, recette Mekanism 1.21.x), le met dans la machine, et au passage
+-- suivant reprend les poudres, que les fours cuisent en lingots.
+-- Osmium et cuivre seulement tant que leurs lingots sont sous K.LIMITE_LINGOTS.
+-- ---------------------------------------------------------------------
+K.LOT_CHAMBRE = 48
+function K.chambreService()
+  local m = etat.machines
+  local u = m and m.u2
+  if not (K.MACHINES and K.chambreFaite() and (u.lave or 0) >= 1 and atelierActif()) then return end
+  local function dire(raison)
+    if raison ~= etat.raisonService then
+      etat.raisonService = raison
+      sauver()
+      journal("Enrichment Chamber : " .. raison)
+    end
+  end
+  local en = etat.enrichissement
+  local plan
+  if not en then
+    orienter(2)
+    local ok, contenu = pcall(peripheral.call, "front", "list")
+    if not ok or type(contenu) ~= "table" then return end
+    local compte = {}
+    for _, it in pairs(contenu) do compte[it.name] = (compte[it.name] or 0) + it.count end
+    for _, brut in ipairs(K.BRUTS_CHAMBRE) do
+      local n = math.min(compte[brut] or 0, K.LOT_CHAMBRE)
+      n = n - n % 3
+      local lingot = K.LINGOT_DU_BRUT[brut]
+      if n >= 3 and lingot and (compte[lingot] or 0) >= K.LIMITE_LINGOTS then n = 0 end
+      if n >= 3 then
+        local pris = 0
+        while pris < n do
+          local k = prendreDuDepot(brut, n - pris)
+          if k == 0 then break end
+          pris = pris + k
+        end
+        if pris >= 3 then plan = { brut = brut, n = pris - pris % 3 }; break end
+      end
+    end
+    if not plan then return end        -- rien a enrichir : on ne bouge pas
+  end
+  etat.raisonService = nil
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok then ok, err = allerAxe("x", K.X_INFUSEUR) end
+  if ok then ok, err = allerAxe("z", K.Z_CHAMBRE) end
+  if ok then ok, err = allerAxe("y", 0) end
+  if ok then
+    local function appel(...) return pcall(peripheral.call, "bottom", ...) end
+    local okp, entree = appel("getInput")
+    if not okp then
+      ok, err = false, "pas de peripherique sous moi : " .. tostring(entree)
+    else
+      local _, sortie = appel("getOutput")
+      if K.compteMek(sortie) > 0 then
+        local o1, e1 = appel("setMode", "ITEM", "TOP", "OUTPUT")
+        if not o1 then
+          ok, err = false, "setMode refuse : " .. tostring(e1)
+        else
+          local avant = compterInventaire(estNom(sortie.name))
+          local n = 0
+          while turtle.suckDown() and n < 8 do n = n + 1 end
+          journal(("Enrichment Chamber : %d %s repris"):format(
+            compterInventaire(estNom(sortie.name)) - avant, sortie.name))
+        end
+      end
+      local _, entree2 = appel("getInput")
+      local _, sortie2 = appel("getOutput")
+      local libre = K.compteMek(entree2) == 0 and K.compteMek(sortie2) == 0
+      if ok and en and libre then
+        etat.enrichissement = nil
+        sauver()
+        journal("Enrichment Chamber : lot de " .. en.brut .. " termine")
+      end
+      if ok and plan and libre then
+        local o3, e3 = appel("setMode", "ITEM", "TOP", "INPUT")
+        if not o3 then
+          ok, err = false, "setMode refuse : " .. tostring(e3)
+        else
+          turtle.select(trouverItem(plan.brut))
+          turtle.dropDown(plan.n)
+          turtle.select(1)
+          etat.enrichissement = plan
+          sauver()
+          journal(("Enrichment Chamber : %d x %s lances (%d poudres attendues)"):format(
+            plan.n, plan.brut, math.floor(plan.n / 3) * 4))
+        end
+      end
+    end
+  end
+  if ok then ok, err = allerAxe("y", 1) end
+  if ok then ok, err = allerAxe("z", 0) end
+  if not finSortie(ok, err) then return false end
+  if not ok then dire(tostring(err)) end
+  deposer()
+end
+
 local function passageBase()
   calibrer()
   K.stockage()
@@ -4846,6 +4958,7 @@ local function passageBase()
   K.laveGenerateur()
   K.laveGenerateur(true)
   K.infuseurService()
+  K.chambreService()
   K.modemEnder()
   K.scannerGeo()
   K.gps()
@@ -7547,6 +7660,7 @@ if args[1] == "machines" then
   K.machines(true)
   K.laveGenerateur(true)
   K.infuseurService()
+  K.chambreService()
   if etat.raisonMachines then print("Machines : " .. etat.raisonMachines) end
   if K.machinesFaites() then print("Generateur a chaleur et infuseur en place.") end
   return

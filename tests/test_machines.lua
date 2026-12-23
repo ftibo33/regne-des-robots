@@ -179,6 +179,31 @@ do
   verifier(not S.casse, "5b rien de casse")
 end
 
+print("6. Enrichment Chamber en service : 3 bruts -> 4 poudres, cuites ensuite")
+do
+  local S = base({ { "minecraft:raw_iron", 10 }, { "mekanism:raw_osmium", 7 } })
+  S.poser(-8, -1, 4, { name = "mekanismgenerators:heat_generator" })
+  S.poser(-7, -1, 4, { name = "mekanism:enrichment_chamber", mek = { mode = "NONE", quantite = 0, chambre = true } })
+  local f = io.open(S.dossier .. "/etat_pionniere", "w")
+  f:write(S.textutils.serialize({ x = 0, y = 0, z = 0, dir = 0, type = "machines", mode = "base",
+    machines = { generateur = true, infuseur = true, poches = true, lave = 3,
+      u2 = { generateur = true, chambre = true, poches = true, lave = 3 } } })); f:close()
+  local ok, err
+  for tour = 1, 12 do
+    ok, err = sim.lancer(S, PROG, "machines")
+    S.fin = nil
+    if not ok then break end
+  end
+  verifier(ok, "6 sans erreur " .. tostring(err))
+  local poudres = tout(S, "mekanism:dust_osmium") + tout(S, "mekanism:dust_iron")
+  local lingots = tout(S, "mekanism:ingot_osmium") + tout(S, "minecraft:iron_ingot")
+  verifier(tout(S, "mekanism:raw_osmium") + tout(S, "minecraft:raw_iron") == 1 + 1, "6 bruts restants : 1 + 1 (reste de 3) : "
+    .. tout(S, "mekanism:raw_osmium") .. "/" .. tout(S, "minecraft:raw_iron"))
+  verifier(poudres + lingots == 8 + 12, "8 poudres d'osmium + 12 de fer, brutes ou cuites : " .. (poudres + lingots))
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "6 retour a la base")
+  verifier(not S.casse, "6 rien de casse")
+end
+
 print("3. brut de cuivre garde, plafonne ; minerai creuse seulement s'il manque")
 do
   local S = base({})
