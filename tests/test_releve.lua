@@ -162,6 +162,22 @@ do
   S.limiteActions = S.actions + 3000
   sim.lancer(S, PROG, "reprendre")
   verifier(nb(S.ender, "minecraft:cobblestone") == 1, "voeu : peu de fer, une cobblestone dans le jumeau")
+  -- l'or repart (haut -> or) avec l'ancienne cobblestone deja dans le coffre :
+  -- le voeu doit bien passer a deux
+  S.depot.inv[25] = nil
+  S.depot.inv[24] = nil
+  S.limiteActions = S.actions + 3000
+  sim.lancer(S, PROG, "reprendre")
+  for _ = 1, 3 do          -- le service peut etre coupe en route : on le laisse finir
+    if nb(S.ender, "minecraft:cobblestone") == 2 then break end
+    S.limiteActions = S.actions + 3000
+    sim.lancer(S, PROG, "reprendre")
+  end
+  verifier(nb(S.ender, "minecraft:cobblestone") == 2, "voeu haut -> or : deux cobblestones malgre l'ancienne deja au coffre")
+  S.depot.inv[25] = { name = "minecraft:gold_ingot", count = 64 }
+  S.depot.inv[24] = { name = "minecraft:gold_ingot", count = 64 }
+  S.limiteActions = S.actions + 3000
+  sim.lancer(S, PROG, "reprendre")
   -- beaucoup de fer : le voeu disparait
   S.depot.inv[27] = { name = "minecraft:iron_ingot", count = 64 }
   S.depot.inv[26] = { name = "minecraft:iron_ingot", count = 64 }
@@ -177,6 +193,30 @@ do
   verifier(S.tortue.y >= 0, "elle reste en surface (y " .. S.tortue.y .. ")")
   verifier(not S.casse, "rien de protege casse")
   verifier(S.bloc(0, 0, -4) == nil or S.bloc(0, 0, -4) == false or S.bloc(0, 0, -4).name == "computercraft:turtle_normal", "berceau libre")
+end
+
+print("4. K.poserVoeu : le nombre exact, meme si une cobblestone seule est dans une case avant la pile")
+do
+  local src = lireFichier(PROG)
+  local corps = src:match("(function K%.poserVoeu%(n%).-\nend)\n")
+  verifier(corps ~= nil, "K.poserVoeu existe")
+  if corps then
+    local inv = { [1] = { name = "minecraft:cobblestone", count = 1 }, [6] = { name = "minecraft:cobblestone", count = 64 } }
+    local depose, sel = 0, 1
+    local turtle = {
+      getItemDetail = function(i) return inv[i] and { name = inv[i].name, count = inv[i].count } end,
+      select = function(i) sel = i return true end,
+      dropDown = function(k)
+        if not inv[sel] or k > 64 then return false end
+        k = math.min(k, inv[sel].count); inv[sel].count = inv[sel].count - k; depose = depose + k
+        if inv[sel].count == 0 then inv[sel] = nil end
+        return true
+      end }
+    local K = { MARQUEUR_HAUT = "minecraft:cobblestone" }
+    local f = assert(load(corps:gsub("^function K%.poserVoeu", "K.poserVoeu = function"):gsub("^K%.poserVoeu = function%(n%)", "K.poserVoeu = function(n)") .. "\nreturn K.poserVoeu", "poserVoeu", "t", { turtle = turtle, K = K, math = math }))
+    local pose = f()(2)
+    verifier(pose == 2 and depose == 2, "deux cobblestones deposees (" .. tostring(pose) .. ")")
+  end
 end
 
 os.remove(PROG)
