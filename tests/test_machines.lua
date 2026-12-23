@@ -136,6 +136,49 @@ do
   verifier(not S.casse, "rien de casse")
 end
 
+print("5. Enrichment Chamber : Steel Casing, chambre, 2e Heat Generator, 3 cavites, lave")
+do
+  local function etatU1(S)
+    S.poser(-8, -1, 0, { name = "mekanismgenerators:heat_generator" })
+    S.poser(-7, -1, 0, { name = "mekanism:metallurgic_infuser", mek = { mode = "NONE", quantite = 0 } })
+    local f = io.open(S.dossier .. "/etat_pionniere", "w")
+    f:write(S.textutils.serialize({ x = 0, y = 0, z = 0, dir = 0, type = "machines", mode = "base",
+      machines = { generateur = true, infuseur = true, poches = true, lave = 3 } })); f:close()
+  end
+  -- 5a. il manque l'acier : rien fabrique
+  local S = base({ { "mekanism:alloy_infused", 4 }, { "mekanism:basic_control_circuit", 2 },
+    { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 }, { "minecraft:copper_ingot", 4 },
+    { "minecraft:glass", 8 } })
+  etatU1(S)
+  local ok, err = sim.lancer(S, PROG, "machines")
+  verifier(ok, "5a sans erreur " .. tostring(err))
+  verifier(tout(S, "mekanism:enrichment_chamber") == 0 and (S.bloc(-7, -1, 4) or {}).name ~= "mekanism:enrichment_chamber", "5a pas de chambre sans acier")
+  verifier(tout(S, "mekanism:alloy_infused") == 4, "5a alliages intacts")
+  -- 5b. tout est la
+  S = base({ { "mekanism:alloy_infused", 4 }, { "mekanism:basic_control_circuit", 2 },
+    { "mekanism:ingot_steel", 4 }, { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 },
+    { "minecraft:copper_ingot", 4 }, { "minecraft:glass", 8 }, { "minecraft:lava_bucket", 3 } })
+  S.depot.inv[40] = { name = "minecraft:lava_bucket", count = 1 }
+  etatU1(S)
+  for tour = 1, 3 do
+    ok, err = sim.lancer(S, PROG, "machines")
+    S.fin = nil
+    if not ok then break end
+  end
+  verifier(ok, "5b sans erreur " .. tostring(err))
+  local function nom(x, y, z) local b = S.bloc(x, y, z) return b and b.name end
+  verifier(nom(-8, -1, 4) == "mekanismgenerators:heat_generator", "5b Heat Generator en (-8,-1,4)")
+  verifier(nom(-7, -1, 4) == "mekanism:enrichment_chamber", "5b Enrichment Chamber en (-7,-1,4)")
+  verifier(nom(-9, -1, 4) == "minecraft:lava" and nom(-8, -1, 5) == "minecraft:lava"
+    and nom(-8, -1, 3) == "minecraft:lava", "5b trois cavites de lave")
+  verifier(nom(-8, 0, 5) == "minecraft:cobblestone" and nom(-8, 0, 3) == "minecraft:cobblestone", "5b dessus couvert")
+  verifier(nom(-8, -1, 0) == "mekanismgenerators:heat_generator" and nom(-7, -1, 0) == "mekanism:metallurgic_infuser",
+    "5b unite 1 intacte")
+  verifier(tout(S, "mekanism:alloy_infused") == 0 and tout(S, "mekanism:ingot_steel") == 0, "5b matieres consommees")
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "5b retour a la base")
+  verifier(not S.casse, "5b rien de casse")
+end
+
 print("3. brut de cuivre garde, plafonne ; minerai creuse seulement s'il manque")
 do
   local S = base({})
