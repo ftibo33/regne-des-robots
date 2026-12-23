@@ -92,10 +92,11 @@ do
   S.ajouter("functionalstorage:oak_1", 2)
   S.ajouter("functionalstorage:linking_tool", 1)
   sim.lancer(S, PROG, "stockage")
-  -- la case 1 reste libre (elle sert de guichet pour retirer un item)
+  -- la case 1 est occupee par du stock : le retrait passe par le coffre du haut
   S.depot.inv = {}
-  S.depot.inv[2] = { name = "minecraft:cobblestone", count = 64 }
-  S.depot.inv[3] = { name = "minecraft:oak_log", count = 40 }
+  S.depot.inv[1] = { name = "minecraft:cobblestone", count = 64 }
+  S.depot.inv[2] = { name = "minecraft:oak_log", count = 40 }
+  S.depot.inv[3] = { name = "minecraft:stone", count = 64 }
   S.depot.taille = 3
   local ok, err = relancer(S)
   verifier(ok, "termine sans erreur " .. tostring(err))
@@ -105,13 +106,15 @@ do
   verifier(b and b.name == "functionalstorage:oak_4" and b.lie, "un 2x2 relie en x=-4")
   verifier(S.depot.taille == 3 + 16, "Controller : 19 cases (" .. S.depot.taille .. ")")
   verifier(not S.casse, "rien de casse")
+  verifier(compte(S.carbu.inv, "minecraft:coal") == 64 and compte(S.carbu.inv, "minecraft:oak_log") == 0,
+    "coffre du haut : charbon intact, aucune buche oubliee")
 end
 
 print("4. buches insuffisantes : rien fabrique, raison au journal")
 do
   local S = base(false)
   S.ajouter("functionalstorage:linking_tool", 1)
-  S.depot.inv = { [2] = { name = "minecraft:oak_log", count = 12 } }
+  S.depot.inv = { [1] = { name = "minecraft:oak_log", count = 12 } }
   S.depot.taille = 2
   local ok = sim.lancer(S, PROG, "stockage")
   verifier(ok and drawers(S) == 0, "aucun Drawer fabrique")

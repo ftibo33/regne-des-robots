@@ -3773,14 +3773,23 @@ function K.libresDepot()
 end
 
 -- Retire n `nom` du Controller vers la tortue : SEUL point d'extraction.
--- turtle.suck prend la premiere case non vide du Controller (la premiere case
--- du premier Drawer relie) : on y pousse d'abord l'item voulu (pushItems du
--- Controller vers lui-meme, case 1), comme pour un coffre. Ne marche que si
--- cette case est vide ou du meme item : a confirmer en jeu (tests/essai_drawers),
--- sinon passer a un coffre guichet + Controller sur une autre face.
+-- Essai en jeu (23 dec., Frank) : turtle.suck prend bien la premiere case, mais
+-- pushItems du Controller vers lui-meme (case 1) echoue ; en revanche
+-- pushItems du Controller vers un coffre colle a une autre face de la tortue
+-- marche. Le guichet est donc le COFFRE DU HAUT (carburant, au-dessus de la
+-- base) : l'objet y est pousse, amene en case 1 (pushItems du coffre vers lui-
+-- meme, comme prendreDuDepot sur un coffre), puis aspire par suckUp. Ce qui
+-- n'a pas pu etre pris retourne au Controller.
 function K.retirerDuControleur(nom, n)
   orienter(2)
   local pris = 0
+  if not (peripheral.hasType and peripheral.hasType("top", "inventory")) then
+    if not etat.stockGuichet then
+      etat.stockGuichet = true
+      journal("Depot : il me faut un coffre au-dessus de la base (guichet du Controller)")
+    end
+    return 0
+  end
   for _ = 1, 30 do
     if pris >= n then break end
     local ok, contenu = pcall(peripheral.call, "front", "list")
@@ -3790,23 +3799,44 @@ function K.retirerDuControleur(nom, n)
       if it.name == nom and (not k or s < k) then k = s end
     end
     if not k then break end
-    local veut = math.min(64, n - pris)
-    if k ~= 1 then
-      local okP, m = pcall(peripheral.call, "front", "pushItems", "front", k, veut, 1)
-      if not okP or m == 0 then
-        if not etat.stockCase1 then
-          etat.stockCase1 = true
-          journal("Depot : impossible d'amener " .. nom .. " en case 1 du Controller")
+    local veut = math.min(64, n - pris, contenu[k].count)
+    local okP, m = pcall(peripheral.call, "front", "pushItems", "top", k, veut)
+    if not okP or type(m) ~= "number" or m == 0 then
+      if not etat.stockGuichet then
+        etat.stockGuichet = true
+        journal("Depot : le coffre du haut refuse " .. nom .. " (plein ?)")
+      end
+      break
+    end
+    -- l'amener en case 1 du coffre du haut
+    local okT, haut = pcall(peripheral.call, "top", "list")
+    haut = okT and type(haut) == "table" and haut or {}
+    local j
+    for s, it in pairs(haut) do
+      if it.name == nom and (not j or s < j) then j = s end
+    end
+    if j and j ~= 1 then
+      local libre
+      if haut[1] then
+        local okS, taille = pcall(peripheral.call, "top", "size")
+        for s = 2, (okS and taille or 27) do
+          if not haut[s] then libre = s; break end
         end
+        if libre then pcall(peripheral.call, "top", "pushItems", "top", 1, 64, libre) end
+      end
+      if haut[1] and not libre then
+        pcall(peripheral.call, "top", "pushItems", "front", j, m)   -- pas de place : on rend
         break
       end
+      pcall(peripheral.call, "top", "pushItems", "top", j, 64, 1)
     end
     local avant = compterInventaire(estNom(nom))
     turtle.select(1)
-    if not turtle.suck(veut) then break end
-    local apres = compterInventaire(estNom(nom))
-    if apres <= avant then break end
-    pris = pris + apres - avant
+    turtle.suckUp(m)
+    local recu = compterInventaire(estNom(nom)) - avant
+    if recu < m then pcall(peripheral.call, "top", "pushItems", "front", 1, m - math.max(recu, 0)) end
+    if recu <= 0 then break end
+    pris = pris + recu
   end
   turtle.select(1)
   return pris

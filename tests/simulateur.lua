@@ -658,6 +658,16 @@ function M.nouveau(opts)
           local it = b.inv[de]
           if not it then return 0 end
           local k = math.min(limite or 64, it.count)
+          if not aCase then   -- sans case voulue : une pile du meme objet, sinon la premiere case vide
+            for s2 = 1, (b2.taille or 3) do
+              local c2 = b2.inv[s2]
+              if c2 and c2.name == it.name and c2.count < pile(it.name) then aCase = s2; break end
+            end
+            if not aCase then
+              for s2 = 1, (b2.taille or 3) do if not b2.inv[s2] then aCase = s2; break end end
+            end
+            if not aCase then return 0 end
+          end
           local cible = b2.inv[aCase]
           if cible and cible.name ~= it.name then return 0 end
           k = math.min(k, pile(it.name) - (cible and cible.count or 0))
