@@ -438,7 +438,8 @@ function M.nouveau(opts)
         if it.name ~= "minecraft:crafting_table" and it.name ~= "minecraft:diamond_pickaxe"
             and it.name ~= "computercraft:wireless_modem_normal"
             and it.name ~= "computercraft:wireless_modem_advanced"
-            and it.name ~= "advancedperipherals:chunk_controller" then
+            and it.name ~= "advancedperipherals:chunk_controller"
+            and it.name ~= "advancedperipherals:geo_scanner" then
           return false, "Not a valid upgrade"
         end
         T[cote] = it.name; retirer(T.sel, 1)
@@ -476,6 +477,24 @@ function M.nouveau(opts)
       grille = { [1] = "minecraft:gold_ingot", [2] = "minecraft:gold_ingot", [3] = "minecraft:gold_ingot",
                  [5] = "minecraft:gold_ingot", [6] = "minecraft:ender_eye", [7] = "minecraft:gold_ingot",
                  [9] = "minecraft:gold_ingot", [10] = "minecraft:gold_ingot", [11] = "minecraft:gold_ingot" } },
+    -- Geo Scanner et ses ingredients
+    { produit = "computercraft:wired_modem", n = 1,
+      grille = { [1] = P, [2] = P, [3] = P, [5] = P, [6] = R, [7] = P, [9] = P, [10] = P, [11] = P } },
+    { produit = "computercraft:wired_modem_full", n = 1, grille = { [1] = "computercraft:wired_modem" } },
+    { produit = "minecraft:iron_bars", n = 16,
+      grille = { [1] = "minecraft:iron_ingot", [2] = "minecraft:iron_ingot", [3] = "minecraft:iron_ingot",
+                 [5] = "minecraft:iron_ingot", [6] = "minecraft:iron_ingot", [7] = "minecraft:iron_ingot" } },
+    { produit = "advancedperipherals:peripheral_casing", n = 1,
+      grille = { [1] = "minecraft:iron_ingot", [2] = "minecraft:iron_bars", [3] = "minecraft:iron_ingot",
+                 [5] = "minecraft:iron_bars", [6] = "minecraft:redstone_block", [7] = "minecraft:iron_bars",
+                 [9] = "minecraft:iron_ingot", [10] = "minecraft:iron_bars", [11] = "minecraft:iron_ingot" } },
+    { produit = "minecraft:observer", n = 1,
+      grille = { [1] = C, [2] = C, [3] = C, [5] = R, [6] = R, [7] = "minecraft:quartz",
+                 [9] = C, [10] = C, [11] = C } },
+    { produit = "advancedperipherals:geo_scanner", n = 1,
+      grille = { [1] = "minecraft:diamond", [2] = "computercraft:wired_modem_full", [3] = "minecraft:diamond",
+                 [5] = "minecraft:diamond", [6] = "advancedperipherals:peripheral_casing", [7] = "minecraft:diamond",
+                 [9] = "minecraft:redstone_block", [10] = "minecraft:observer", [11] = "minecraft:redstone_block" } },
     { produit = "computercraft:disk_drive", n = 1,
       grille = { [1] = P, [2] = P, [3] = P, [5] = P, [6] = R, [7] = P, [9] = P, [10] = R, [11] = P } },
     { produit = "minecraft:redstone_block", n = 1,
@@ -540,6 +559,33 @@ function M.nouveau(opts)
     local equipe = (cote == "left" and T.gauche) or (cote == "right" and T.droite)
     if equipe == "computercraft:wireless_modem_normal" or equipe == "computercraft:wireless_modem_advanced" then
       return { types = { "modem" }, isWireless = function() return true end }
+    end
+    if equipe == "advancedperipherals:geo_scanner" then
+      -- Geo Scanner : blocs non vides du cube, positions RELATIVES dans les axes
+      -- du MONDE. S.geoF0 : vers ou regarde « devant » (dir 0) de la tortue
+      -- (0 nord, 1 est, 2 sud, 3 ouest, sens des aiguilles d'une montre).
+      local V = { [0] = { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }
+      return { types = { "geo_scanner" },
+        scan = function(r)
+          S.scans = (S.scans or 0) + 1
+          if (S.geoRefroidit or 0) > 0 then
+            S.geoRefroidit = S.geoRefroidit - 1
+            return nil, "scan_blocks is on cooldown"
+          end
+          if r > 8 then return nil, "Radius is exceed max value" end
+          local F = V[S.geoF0 or 0]
+          local R = V[((S.geoF0 or 0) + 1) % 4]
+          local res = {}
+          for tx = -r, r do for dy = -r, r do for tz = -r, r do
+            local b = S.bloc(T.x + tx, T.y + dy, T.z + tz)
+            if b and not (tx == 0 and dy == 0 and tz == 0) then
+              res[#res + 1] = { x = tx * R[1] + tz * F[1], y = dy, z = tx * R[2] + tz * F[2],
+                name = b.name, tags = {} }
+            end
+          end end end
+          tic(0.05)
+          return res
+        end }
     end
     if equipe then return nil end
     local b = blocCote(cote)

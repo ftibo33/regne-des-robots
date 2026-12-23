@@ -31,6 +31,8 @@ do
   sub("K%.NIVEAU_MAX_ARRIERE = %-16", "K.NIVEAU_MAX_ARRIERE = -2")
   sub("K%.ECART_HAUT = 81", "K.ECART_HAUT = 10")
   sub("K%.ECART_OR = 41", "K.ECART_OR = 5")
+  sub("K%.ECART_HAUT_NOMADE = 69", "K.ECART_HAUT_NOMADE = 10")
+  sub("K%.ECART_OR_NOMADE = 37", "K.ECART_OR_NOMADE = 5")
   sub("K%.ETAPES_ALTERNE = 600", "K.ETAPES_ALTERNE = 100000")
   sub("K%.ETAPES_MIN = 150", "K.ETAPES_MIN = 3")
   local f = assert(io.open(PROG, "w")); f:write(t); f:close()
