@@ -119,7 +119,7 @@ end
 local function poser(x, y, z, nom) SPECIAL[x .. "," .. y .. "," .. z] = { name = nom } end
 
 -- Mineuse nomade au niveau n, avec (ou sans) scanner, monde tourne de f0
-local function nomade(avecScanner, f0, peupler)
+local function nomade(avecScanner, f0, peupler, preparer)
   local S, e = auMinage()
   local n = e.niveau
   if peupler then peupler(n) end
@@ -127,9 +127,10 @@ local function nomade(avecScanner, f0, peupler)
   S.ajouter("enderstorage:ender_chest", 2)
   if avecScanner then S.ajouter("advancedperipherals:geo_scanner", 1) end
   S.tortue.gauche = "advancedperipherals:chunk_controller"
+  S.ender = { [1] = { name = "minecraft:coal", count = 60 } }
+  if preparer then preparer(S) end
   S.limiteActions = S.actions + 800
   sim.lancer(S, PROG, "nomade")
-  S.ender = { [1] = { name = "minecraft:coal", count = 60 } }
   return S, n
 end
 
@@ -391,6 +392,68 @@ do
   verifier(puits, "puits creuse entre l'ancien et le nouveau niveau")
   os.remove(PROG)
   PROG = PROG0
+end
+
+print("9. detours malgre un carburant bas ou un inventaire plein : charbon de l'inventaire, sinon echange, la cible n'est pas perdue")
+for _, cas in ipairs({ "charbon dans l'inventaire", "charbon dans le coffre", "inventaire plein" }) do
+  SPECIAL = {}
+  local n
+  local S = nomade(true, 1, function(niveau)
+    n = niveau
+    poser(4, n, 6, "minecraft:iron_ore")
+    poser(-3, n + 2, 9, "minecraft:diamond_ore")
+  end, function(S)
+    S.ender = { [1] = { name = "minecraft:coal", count = 64 }, [2] = { name = "minecraft:coal", count = 64 } }
+    for sl = 1, 16 do
+      local d = S.tortue.inv[sl]
+      if d and (d.name:find("coal", 1, true) or d.name:find("_log", 1, true) or d.name:find("plank", 1, true)
+          or d.name:find("stick", 1, true)) then S.tortue.inv[sl] = nil end
+    end
+    if cas == "charbon dans l'inventaire" then
+      S.tortue.fuel = 70
+      S.ajouter("minecraft:coal", 6)
+    elseif cas == "charbon dans le coffre" then
+      S.tortue.fuel = 70
+    else
+      local noms = { "minecraft:emerald", "minecraft:lapis_lazuli", "minecraft:gold_ingot",
+        "minecraft:raw_gold", "minecraft:iron_ingot", "minecraft:quartz", "minecraft:glowstone_dust",
+        "minecraft:flint", "minecraft:clay_ball", "minecraft:feather", "minecraft:bone",
+        "minecraft:string", "minecraft:slime_ball" }
+      for _, nom in ipairs(noms) do S.ajouter(nom, 3) end
+    end
+  end)
+  local _, ok = jusqua(S, function(x, s) return s.tortue.z >= 14 end, 600, 40)
+  jusqua(S, function(x, s) return not x.filon and s.tortue.x == 0 end, 60, 5)
+  verifier(ok and libre(S, 4, n, 6) and libre(S, -3, n + 2, 9), cas .. " : les deux minerais sont creuses")
+  if cas ~= "charbon dans l'inventaire" then
+    local j = lireFichier(S.dossier .. "/journal") or ""
+    verifier(j:find("Echange avec le coffre Ender", 1, true) ~= nil, cas .. " : echange avec le coffre Ender")
+  end
+end
+
+print("10. les quatre bras visent les bonnes cases")
+do
+  SPECIAL = {}
+  local n
+  local S = nomade(true, 2, function(niveau)
+    n = niveau
+    -- bras 1 (+z), 2 (+x), 3 (-z), 4 (-x) : un minerai a 12 le long, 4 de cote
+    poser(4, n, 13, "minecraft:iron_ore")
+    poser(13, n, -3, "minecraft:iron_ore")
+    poser(-4, n + 2, -11, "minecraft:diamond_ore")
+    poser(-12, n, 5, "minecraft:gold_ore")
+  end)
+  S.ender = {}
+  for i = 1, 10 do S.ender[i] = { name = "minecraft:coal", count = 64 } end
+  local fait = function(s)
+    return libre(s, 4, n, 13) and libre(s, 13, n, -3) and libre(s, -4, n + 2, -11) and libre(s, -12, n, 5)
+  end
+  local e, ok = jusqua(S, function(x, s) return fait(s) end, 400, 250)
+  verifier(ok, "minerais des quatre bras creuses (bras " .. tostring(e and e.bras) .. ", hub " .. tostring(e and e.hub) .. ")")
+  verifier(libre(S, 4, n, 13), "bras 1 (avant)")
+  verifier(libre(S, 13, n, -3), "bras 2 (droite)")
+  verifier(libre(S, -4, n + 2, -11), "bras 3 (arriere)")
+  verifier(libre(S, -12, n, 5), "bras 4 (gauche)")
 end
 
 os.remove(PROG)
