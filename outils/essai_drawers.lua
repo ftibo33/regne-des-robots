@@ -1,51 +1,96 @@
--- essai_drawers.lua : a lancer sur la tortue, FACE au Storage Controller
--- (Drawers relies). Ne casse rien : au plus 3 items bougent, puis sont remis.
--- Mets 3 items d'un meme type dans la tortue (case 1), ex. 3 cobblestone.
+-- essai_drawers.lua (v2) : a lancer sur une tortue FACE au Storage Controller
+-- (Drawers relies, au moins 2 sortes d'objets deja dedans).
+-- Preparation : 3 objets identiques en case 1 de la tortue (ex. 3 cobblestone),
+-- un coffre VIDE au-dessus et/ou en dessous de la tortue (et/ou derriere elle).
+-- Ne perd rien : au plus 2 objets bougent, puis sont remis dans le Controller.
+-- Resultat : un petit tableau a la fin, tient dans une capture.
+local R = {}
+local function note(cle, ok, detail)
+  R[#R + 1] = { cle, ok, detail or "" }
+end
 local function liste()
   local ok, l = pcall(peripheral.call, "front", "list")
-  return ok and l or {}
+  return ok and type(l) == "table" and l or {}
 end
+local function nbPris(s) return turtle.getItemCount(s) end
+
+print("type devant : " .. tostring(peripheral.getType("front")))
+local d = turtle.getItemDetail(1)
+if not d then print("Mets des objets dans la case 1"); return end
+local nom1 = d.name
+
+-- A : drop range-t-il dans un Drawer ? (compte avant/apres)
 local function total(nom)
   local n = 0
   for _, it in pairs(liste()) do if it.name == nom then n = n + it.count end end
   return n
 end
-local function ou(nom)   -- cases (numeros) du controleur qui contiennent nom
-  local r = {}
-  for s, it in pairs(liste()) do if it.name == nom then r[#r + 1] = s .. "=" .. it.count end end
-  return table.concat(r, " ")
+local avant = total(nom1)
+turtle.select(1)
+local okA = turtle.drop(2)
+note("A drop", okA and total(nom1) == avant + 2, "retour=" .. tostring(okA) .. " +" .. (total(nom1) - avant))
+
+-- B : suck prend-il la 1re case non vide ?
+local c0 = nbPris(1)
+local okB = turtle.suck(1)
+note("B suck", okB, "retour=" .. tostring(okB))
+
+-- C : retirer un objet precis (derniere case) via la case 1 du Controller
+local kMax, nomC = 0, nil
+for s, it in pairs(liste()) do if s > kMax then kMax, nomC = s, it.name end end
+if nomC then
+  turtle.select(2)
+  local okP, m = pcall(peripheral.call, "front", "pushItems", "front", kMax, 1, 1)
+  local got = okP and m == 1 and turtle.suck(1)
+  local it2 = turtle.getItemDetail(2)
+  note("C case1", got and it2 and it2.name == nomC,
+    "pcall=" .. tostring(okP) .. " pousse=" .. tostring(m) .. " pris=" .. tostring(it2 and it2.name))
+  if it2 then turtle.select(2); turtle.drop() end
+else
+  note("C case1", false, "controleur vide")
 end
 
-print("type devant :", peripheral.getType("front"))
-print("size :", peripheral.call("front", "size"))
-local l = liste()
-local derniere, nomDerniere = 0, nil
-for s, it in pairs(l) do if s > derniere then derniere, nomDerniere = s, it.name end end
-
-local d = turtle.getItemDetail(1)
-if not d then print("Mets des items dans la case 1"); return end
-turtle.select(1)
-
-print("--- A : turtle.drop(2) de " .. d.name)
-print("avant :", ou(d.name))
-print("retour :", turtle.drop(2))
-print("apres :", ou(d.name))
-
-print("--- B : turtle.suck(1) (prend la 1re case non vide)")
-local av = turtle.getItemCount(1)
-local ok = turtle.suck(1)
-print("retour :", ok, " item pris :", (turtle.getItemDetail(1) or {}).name, turtle.getItemCount(1) - av)
-
-print("--- C : retirer " .. tostring(nomDerniere) .. " (case " .. derniere .. ", la derniere)")
-print("pushItems front->front vers la case 1 :", pcall(peripheral.call, "front", "pushItems", "front", derniere, 1, 1))
-print("liste apres :", ou(nomDerniere))
-turtle.select(2)
-print("suck(1) en case 2 :", turtle.suck(1), (turtle.getItemDetail(2) or {}).name)
-print("--- D : on remet tout (drop de toutes les cases)")
-for s = 1, 16 do
-  if turtle.getItemCount(s) > 0 then
-    local det = turtle.getItemDetail(s)
-    if det.name == d.name or det.name == nomDerniere then turtle.select(s); turtle.drop() end
+-- D, E, F : guichet = coffre colle a une autre face (pushItems Controller -> face)
+local faces = {
+  { "D top", "top", turtle.suckUp },
+  { "E bottom", "bottom", turtle.suckDown },
+}
+for _, f in ipairs(faces) do
+  local cle, cote, aspirer = f[1], f[2], f[3]
+  local t = peripheral.getType(cote)
+  if not t then
+    note(cle, nil, "rien de branche")
+  elseif not peripheral.hasType(cote, "inventory") then
+    note(cle, nil, "pas un inventaire (" .. tostring(t) .. ")")
+  elseif kMax == 0 then
+    note(cle, false, "controleur vide")
+  else
+    local okP, m = pcall(peripheral.call, "front", "pushItems", cote, kMax, 1)
+    turtle.select(3)
+    local got = okP and m == 1 and aspirer(1)
+    local it3 = turtle.getItemDetail(3)
+    note(cle, got and it3 and it3.name == nomC,
+      "pcall=" .. tostring(okP) .. " pousse=" .. tostring(m) .. " pris=" .. tostring(it3 and it3.name))
+    if it3 then turtle.select(3); turtle.drop() end
   end
 end
-print("fini. cobble/1er item :", ou(d.name))
+-- derriere la tortue (pas de suck possible sans se retourner : on regarde seulement)
+local tb = peripheral.getType("back")
+if tb and peripheral.hasType("back", "inventory") and kMax > 0 then
+  local okP, m = pcall(peripheral.call, "front", "pushItems", "back", kMax, 1)
+  note("F back", okP and m == 1, "pcall=" .. tostring(okP) .. " pousse=" .. tostring(m) .. " (reprends-le a la main)")
+else
+  note("F back", nil, "rien de branche")
+end
+
+-- remet les objets de la case 1
+turtle.select(1)
+if turtle.getItemCount(1) > 0 and (turtle.getItemDetail(1) or {}).name == nom1 then turtle.drop() end
+turtle.select(1)
+
+term.clear(); term.setCursorPos(1, 1)
+print("=== RESULTAT (OK / KO / -) ===")
+for _, r in ipairs(R) do
+  local etat = r[2] == nil and "-  " or (r[2] and "OK " or "KO ")
+  print(etat .. r[1] .. " " .. r[3])
+end
