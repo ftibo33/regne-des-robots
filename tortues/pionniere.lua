@@ -3874,7 +3874,7 @@ end
 -- Cellule i (0, 1, 2...) du massif : x, y, z. Couche par couche.
 function K.celluleStock(i)
   local n = #K.STOCK_X
-  return K.STOCK_X[i % n + 1], i // n, K.STOCK_Z
+  return K.STOCK_X[i % n + 1], math.floor(i / n), K.STOCK_Z
 end
 
 -- Drawers deja fabriques qui attendent au Controller (kit) : jusqu'a 4 sur la tortue.
