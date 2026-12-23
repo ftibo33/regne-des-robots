@@ -83,9 +83,9 @@ local JETER = {
   ["minecraft:andesite"] = true, ["minecraft:calcite"] = true,
   ["minecraft:netherrack"] = true, ["minecraft:dripstone_block"] = true,
   ["minecraft:pointed_dripstone"] = true,
-  -- cuivre : inutile aux tortues (decision de Frank, 20 dec.)
-  ["minecraft:raw_copper"] = true, ["minecraft:copper_ore"] = true,
-  ["minecraft:deepslate_copper_ore"] = true,
+  -- cuivre : jete jusqu'au 23 dec. (decision de Frank, 20 dec.) ; garde pour
+  -- Mekanism (alliages, generateur). Le minerai n'est suivi que s'il manque
+  -- (K.estMinerai) ; le brut est garde et cuit (K.estCuivre, K.LIMITES).
   -- vegetation ramassee en surface (recolte de sable). Les pousses
   -- d'arbre (saplings) sont gardees. Pommes et graines de ble sont jetees
   -- (decision de Frank, 22 dec.) ; jamais les graines Ender Tendril, dont le
@@ -115,11 +115,16 @@ local JETER = {
 -- Plafond d'osmium (minerai brut, lingots, blocs : en items) au depot ;
 -- au-dela, le surplus va a la poubelle.
 K.LIMITE_OSMIUM = 256
+K.LIMITE_CUIVRE = 128           -- cuivre (brut + lingots) au depot
+K.CUIVRE_VOULU = 32             -- sous ce stock, la tortue creuse aussi le minerai de cuivre
+K.CUIVRE_ARRET = 64
 -- Lingots d'osmium voulus : au-dela, le brut n'est plus cuit (il reste au
 -- depot en brut) pour ne pas brûler du charbon pour rien.
 K.LIMITE_LINGOTS = 128
 K.LINGOT_OSMIUM = "mekanism:ingot_osmium"
 K.BRUT_OSMIUM = "mekanism:raw_osmium"
+K.LINGOT_DU_BRUT = { [K.BRUT_OSMIUM] = K.LINGOT_OSMIUM,
+  ["minecraft:raw_copper"] = "minecraft:copper_ingot" }
 -- Mods dont TOUS les items sont jetes (pour l'instant : Mekanism, osmium
 -- excepte : voir K.estOsmium)
 local JETER_MODS = { ["mekanism"] = true }
@@ -137,6 +142,7 @@ local CUIRE = {
   ["minecraft:sand"] = true, ["minecraft:red_sand"] = true,
   ["minecraft:redstone_block"] = true,   -- -> poudre de blaze (mod Enriching Blaze Powder)
   ["mekanism:raw_osmium"] = true,        -- -> lingot d'osmium (plafond : K.LIMITE_LINGOTS)
+  ["minecraft:raw_copper"] = true,       -- -> lingot de cuivre (plafond : K.LIMITE_LINGOTS)
 }
 -- Plafond de sable stocke (coffre de depot + coffre a cuire). Au-dela,
 -- le sable trouve va a la poubelle : une base sur une plage en trouve
@@ -212,6 +218,8 @@ local GARDER = {
   ["minecraft:ender_pearl"] = 1,    -- pour le modem du central
   ["advancedperipherals:chunk_controller"] = 1, -- Chunky Turtle, pendant l'etabli
   ["advancedperipherals:geo_scanner"] = 1,      -- Geo Scanner de la mineuse (voir K.SCANNER)
+  ["mekanism:metallurgic_infuser"] = 1,         -- machines Mekanism, pas encore posees
+  ["mekanismgenerators:heat_generator"] = 1,
   -- (les coffres Ender ne sont plus gardes : la pionniere les depose au depot,
   -- et les y reprend a la naissance de la mineuse ; voir K.sortirCoffreEnder)
 }
@@ -373,10 +381,15 @@ function K.estOsmium(nom)
   return nom:match("^mekanism:") ~= nil and nom:find("osmium", 1, true) ~= nil
 end
 
+-- Cuivre (brut et lingot) : garde pour les alliages et le generateur a chaleur.
+function K.estCuivre(nom)
+  return nom == "minecraft:raw_copper" or nom == "minecraft:copper_ingot"
+end
+
 local function estAJeter(nom)
   if JETER[nom] then return true end
   if estCombustible(nom) then return false end   -- jamais le charbon
-  if K.estOsmium(nom) then return false end      -- ni l'osmium
+  if K.estOsmium(nom) or K.estCuivre(nom) then return false end   -- ni l'osmium ni le cuivre
   local mod = nom:match("^([^:]+):")
   return mod ~= nil and JETER_MODS[mod] == true
 end
@@ -573,6 +586,9 @@ local function estProtege(x, y, z)
   if z ~= 0 then return false end
   if x == 0 and (y == 1 or y == -1) then return true end      -- carburant, poubelle
   if x == 1 and y == 0 then return true end                   -- coffre a cuire
+  local m = etat.machines
+  if m and y == 0 and ((m.generateur and x == K.X_GENERATEUR)
+      or (m.infuseur and x == K.X_INFUSEUR)) then return true end   -- machines Mekanism
   return y == 0 and x <= -2 and x >= -1 - NB_FOURS            -- fours
 end
 
@@ -898,7 +914,7 @@ local function deposer()
   turtle.select(1)
 
   if aTampon then
-    local lingots
+    local lingots = {}
     for slot = 1, 16 do
       local d = turtle.getItemDetail(slot)
       if d and estACuire(d.name) then
@@ -910,15 +926,18 @@ local function deposer()
         elseif estSable(d.name) then
           n = math.min(d.count, math.max(0, LIMITE_VERRE - verre))
           verre = verre + n             -- le reste du sable va au depot
-        elseif d.name == K.BRUT_OSMIUM then
-          if not lingots then   -- depot lu seulement si la tortue porte du brut
+        elseif K.LINGOT_DU_BRUT[d.name] then
+          -- brut d'osmium ou de cuivre : cuit jusqu'a K.LIMITE_LINGOTS lingots
+          -- (depot lu seulement si la tortue porte du brut)
+          local lingot = K.LINGOT_DU_BRUT[d.name]
+          if not lingots[lingot] then
             orienter(2)
-            lingots = compterDans("front", estNom(K.LINGOT_OSMIUM)) or 0
+            local l = compterDans("front", estNom(lingot)) or 0
             orienter(1)       -- + le brut deja au coffre a cuire
-            lingots = lingots + (compterDans("front", estNom(K.BRUT_OSMIUM)) or 0)
+            lingots[lingot] = l + (compterDans("front", estNom(d.name)) or 0)
           end
-          n = math.min(d.count, math.max(0, K.LIMITE_LINGOTS - lingots))
-          lingots = lingots + n         -- le reste du brut va au depot
+          n = math.min(d.count, math.max(0, K.LIMITE_LINGOTS - lingots[lingot]))
+          lingots[lingot] = lingots[lingot] + n   -- le reste du brut va au depot
         end
         if n > 0 then
           turtle.select(slot)
@@ -928,23 +947,27 @@ local function deposer()
     end
   end
 
-  -- Osmium au-dela du plafond : a la poubelle (ou devant). Le depot n'est
-  -- lu que si la tortue porte de l'osmium.
-  local stockO
-  for slot = 1, 16 do
-    local d = turtle.getItemDetail(slot)
-    if d and K.estOsmium(d.name) then
-      if not stockO then
-        orienter(2)
-        stockO = compterDans("front", K.estOsmium) or 0
-      end
-      local garde = math.min(d.count, math.max(0, K.LIMITE_OSMIUM - stockO))
-      if not purge then garde = d.count end   -- purges suspendues : tout au depot
-      stockO = stockO + garde
-      if d.count > garde then
-        turtle.select(slot)
-        if not (etat.poubelle and turtle.dropDown(d.count - garde)) then
-          orienter(0); turtle.drop(d.count - garde); orienter(2)
+  -- Osmium et cuivre au-dela du plafond : a la poubelle (ou devant). Le depot
+  -- n'est lu que si la tortue porte l'un des deux.
+  for _, m in ipairs({ { K.estOsmium, K.LIMITE_OSMIUM }, { K.estCuivre, K.LIMITE_CUIVRE } }) do
+    local test, limite = m[1], m[2]
+    local stockM
+    for slot = 1, 16 do
+      local d = turtle.getItemDetail(slot)
+      if d and test(d.name) then
+        if not stockM then
+          orienter(2)
+          stockM = compterDans("front", test) or 0
+        end
+        local garde = math.min(d.count, math.max(0, limite - stockM))
+        if not purge then garde = d.count end   -- purges suspendues : tout au depot
+        stockM = stockM + garde
+        if test == K.estCuivre then K.cuivreSuffit(stockM) end
+        if d.count > garde then
+          turtle.select(slot)
+          if not (etat.poubelle and turtle.dropDown(d.count - garde)) then
+            orienter(0); turtle.drop(d.count - garde); orienter(2)
+          end
         end
       end
     end
@@ -3688,6 +3711,219 @@ end
 
 -- Passage a la base : depot, sable si le stock est bas, puis atelier
 -- s'il existe.
+-- ---------------------------------------------------------------------
+-- Mekanism, tier 1 : infuseur metallurgique + generateur a chaleur.
+-- Fabriques et poses a l'extremite de l'atelier, sur la couche des fours :
+-- le generateur en x = K.X_GENERATEUR, l'infuseur en x = K.X_INFUSEUR.
+-- L'energie sort du generateur par sa FACE AVANT seulement : posee de face
+-- (la tortue regarde l'ouest depuis la case de l'infuseur), elle regarde vers
+-- l'infuseur. Le journal note l'orientation lue (a verifier en jeu).
+-- ---------------------------------------------------------------------
+K.MACHINES = true               -- false : jamais de machines Mekanism
+K.INFUSEUR = "mekanism:metallurgic_infuser"
+K.GENERATEUR = "mekanismgenerators:heat_generator"
+K.LINGOT_CUIVRE = "minecraft:copper_ingot"
+K.X_INFUSEUR, K.X_GENERATEUR = -7, -8
+
+-- Cuivre : le minerai n'est creuse (et suivi) que tant que le stock est sous
+-- K.CUIVRE_ARRET (inconnu au depart = on ne creuse pas). Mis a jour quand la tortue
+-- depose du cuivre (stock lu au depot) et quand les machines comptent leurs
+-- ingredients ; redescend sous K.CUIVRE_VOULU = on creuse de nouveau.
+function K.cuivreSuffit(stock)
+  local actuel = etat.cuivreManque == true
+  local manque = stock < (actuel and K.CUIVRE_ARRET or K.CUIVRE_VOULU)
+  if manque ~= actuel then
+    etat.cuivreManque = manque
+    sauver()
+    journal(manque and ("Cuivre : %d, je creuse aussi le minerai de cuivre"):format(stock)
+      or ("Cuivre : %d, j'ai ce qu'il faut"):format(stock))
+  end
+end
+function K.machinesFaites()
+  local m = etat.machines or {}
+  return m.generateur and m.infuseur
+end
+
+-- Ressources, fabrication (infuseur d'abord) ; renvoie ok ou false, raison.
+function K.avoirMachines()
+  orienter(2)
+  local function stock(nom)
+    return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+  end
+  local aInfuseur = stock(K.INFUSEUR) > 0
+  local aGenerateur = stock(K.GENERATEUR) > 0
+  -- une buche d'une espece du depot (pour les 2 planches du generateur)
+  local buche
+  if not aGenerateur then
+    local ok, contenu = pcall(peripheral.call, "front", "list")
+    if ok and type(contenu) == "table" then
+      for _, it in pairs(contenu) do
+        if estBuche(it.name) and (not buche or it.count > buche.count) then buche = it end
+      end
+    end
+    if not buche then
+      for slot = 1, 16 do
+        local d = turtle.getItemDetail(slot)
+        if d and estBuche(d.name) then buche = d; break end
+      end
+    end
+  end
+  local planche = buche and buche.name:gsub("_log$", "_planks"):gsub("_stem$", "_planks") or nil
+  local F, O, C, R = K.FER, K.LINGOT_OSMIUM, K.LINGOT_CUIVRE, K.REDSTONE
+  K.cuivreSuffit(stock(C) + stock("minecraft:raw_copper"))
+  local fours = (aInfuseur and 0 or 2) + (aGenerateur and 0 or 1)
+  local besoin = {
+    { F, (aInfuseur and 0 or 4) + (aGenerateur and 0 or 3), "lingots de fer" },
+    { O, (aInfuseur and 0 or 1) + (aGenerateur and 0 or 1), "lingots d'osmium" },
+    { C, aGenerateur and 0 or 2, "lingots de cuivre" },
+    { R, aInfuseur and 0 or 2 + K.RESERVE_REDSTONE, "redstone (reserve de " .. K.RESERVE_REDSTONE .. " comprise)" },
+    { K.COBBLE, 8 * fours, "cobblestone" },
+  }
+  local manque = {}
+  for _, b in ipairs(besoin) do
+    if b[2] > 0 and stock(b[1]) < b[2] then
+      manque[#manque + 1] = ("%d %s (%d)"):format(b[2], b[3], stock(b[1]))
+    end
+  end
+  if not aGenerateur and not buche then manque[#manque + 1] = "1 buche" end
+  if #manque > 0 then return false, "il me manque " .. table.concat(manque, ", ") end
+
+  local function faire(grille, nb, quoi)
+    local need = {}
+    for _, nom in pairs(grille) do need[nom] = (need[nom] or 0) + nb end
+    for nom, n in pairs(need) do
+      if not avoir(nom, n) then return false, "introuvable au depot : " .. nom end
+    end
+    return fabriquer(grille, nb, quoi)
+  end
+  local function four(nb)
+    local g = {}
+    for _, c in ipairs(K.GRILLE_FOUR) do g[c] = K.COBBLE end
+    return faire(g, nb, "four(s)")
+  end
+  local ok, err
+  if not aInfuseur then
+    ok, err = four(2)
+    if not ok then return false, err end
+    local U = K.FOUR
+    ok, err = faire({ [1] = F, [2] = U, [3] = F, [5] = R, [6] = O, [7] = R,
+      [9] = F, [10] = U, [11] = F }, 1, "infuseur metallurgique")
+    if not ok then return false, err end
+  end
+  if not aGenerateur then
+    ok, err = faire({ [1] = buche.name }, 1, "planches")
+    if not ok then return false, err end
+    ok, err = four(1)
+    if not ok then return false, err end
+    local W = planche
+    ok, err = faire({ [1] = F, [2] = F, [3] = F, [5] = W, [6] = O, [7] = W,
+      [9] = C, [10] = K.FOUR, [11] = C }, 1, "generateur a chaleur")
+    if not ok then return false, err end
+  end
+  return true
+end
+
+function K.machines(force)
+  if not K.MACHINES or K.machinesFaites() then return end
+  if not atelierActif() then return end
+  if not force then
+    if not etat.base or not centralFini() then return end
+    local u = lireUsine()
+    for _, r in ipairs(K.ROLES_BASE) do
+      if not (u.roles and u.roles[r]) then return end   -- les tortues d'abord
+    end
+    if K.GPS and not K.gpsFini() then return end         -- puis le GPS (or, fer)
+  end
+  etat.machines = etat.machines or {}
+  local m = etat.machines
+  local ok0, raison0 = K.avoirMachines()
+  if not ok0 then
+    if raison0 ~= etat.raisonMachines then
+      etat.raisonMachines = raison0
+      sauver()
+      journal("Machines Mekanism : " .. tostring(raison0))
+    end
+    return
+  end
+  etat.raisonMachines = nil
+  sauver()
+
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  -- generateur : pose depuis la case de l'infuseur, face a l'ouest ; sa face
+  -- avant regarde alors vers cette case, ou l'infuseur viendra
+  if ok and not m.generateur then
+    ok, err = allerAxe("x", K.X_INFUSEUR)
+    if ok then ok, err = allerAxe("y", 0) end
+    if ok then
+      orienter(3)
+      local vu, bloc = turtle.inspect()
+      if vu and bloc.name == K.GENERATEUR then
+        m.generateur = true
+      else
+        if vu then turtle.dig() end
+        local slot = trouverItem(K.GENERATEUR)
+        if not slot then
+          ok, err = false, "plus de generateur sur moi"
+        else
+          turtle.select(slot)
+          local pose, raison = turtle.place()
+          turtle.select(1)
+          if not pose then
+            ok, err = false, "pose du generateur refusee : " .. tostring(raison)
+          else
+            m.generateur = true
+            local _, bloc2 = turtle.inspect()
+            local face = bloc2 and bloc2.state and bloc2.state.facing
+            journal("Generateur a chaleur pose en x=" .. K.X_GENERATEUR
+              .. ", orientation lue : " .. tostring(face) .. " (attendu : face a l'est)")
+          end
+        end
+      end
+    end
+    if ok then ok, err = allerAxe("y", 1) end
+    sauver()
+  end
+  if ok and m.generateur and not m.infuseur then
+    ok, err = allerAxe("x", K.X_INFUSEUR)
+    if ok then
+      local vu, bloc = turtle.inspectDown()
+      if vu and bloc.name == K.INFUSEUR then
+        m.infuseur = true
+      else
+        if vu then turtle.digDown() end
+        local slot = trouverItem(K.INFUSEUR)
+        if not slot then
+          ok, err = false, "plus d'infuseur sur moi"
+        else
+          turtle.select(slot)
+          local pose, raison = turtle.placeDown()
+          turtle.select(1)
+          if not pose then
+            ok, err = false, "pose de l'infuseur refusee : " .. tostring(raison)
+          else
+            m.infuseur = true
+            journal("Infuseur metallurgique pose en x=" .. K.X_INFUSEUR .. " contre le generateur")
+          end
+        end
+      end
+    end
+    sauver()
+  end
+  if not finSortie(ok, err) then return false end
+  if not ok then
+    local raison = tostring(err)
+    if raison ~= etat.raisonMachines then
+      etat.raisonMachines = raison
+      sauver()
+      journal("Machines Mekanism : " .. raison)
+    end
+    return
+  end
+  if K.machinesFaites() then journal("Machines Mekanism en place : generateur a chaleur et infuseur") end
+  deposer()
+end
+
 local function passageBase()
   calibrer()
   minerauxDuDepot()
@@ -3715,6 +3951,7 @@ local function passageBase()
     if ok then deposer() end    -- vitres en trop, etc.
   end
   K.usineBase()
+  K.machines()
   K.modemEnder()
   K.scannerGeo()
   K.gps()
@@ -4065,6 +4302,7 @@ function K.retourBase()
 end
 
 function K.estMinerai(nom)
+  if nom:find("copper_ore", 1, true) then return etat.cuivreManque == true end
   return (nom:match("_ore$") ~= nil or nom == "minecraft:ancient_debris")
     and not estAJeter(nom)
 end
@@ -6323,6 +6561,28 @@ if args[1] == "gps" then
   installerStartup()
   installerPoubelle()
   bouclerGps()
+  return
+end
+
+if args[1] == "machines" then
+  if charger() then
+    print("Un chantier est deja en cours : les machines seront")
+    print("faites a un retour a la base. Sinon 'pionniere annuler'.")
+    return
+  end
+  etat = { x = 0, y = 0, z = 0, dir = 0, type = "machines", mode = "base" }
+  calibrer()
+  orienter(1)
+  if not inventaire("front") then
+    print("Pose un coffre a DROITE de la tortue (le coffre a cuire).")
+    return
+  end
+  sauver()
+  installerStartup()
+  installerPoubelle()
+  K.machines(true)
+  if etat.raisonMachines then print("Machines : " .. etat.raisonMachines) end
+  if K.machinesFaites() then print("Generateur a chaleur et infuseur en place.") end
   return
 end
 

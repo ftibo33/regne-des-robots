@@ -359,7 +359,7 @@ do
   verifier(not S.casse, "aucun coffre, four ou poubelle casse")
 end
 
-print("13. cuivre trouve en carriere : jete, ni cuit ni depose")
+print("13. cuivre trouve en carriere : garde et cuit en lingots (plus jete)")
 do
   local function cuivre(x, y, z)
     if y <= -3 and y >= -6 and x >= 1 and x <= 3 and z >= 2 and z <= 3 then
@@ -371,8 +371,9 @@ do
   S.reglages = { RAYON_SABLE = 4 }
   local ok, err = sim.lancer(S, PROG, "5", "5", "9")
   verifier(ok, "carriere terminee " .. tostring(err))
-  verifier(tout(S, "minecraft:raw_copper") == 0 and tout(S, "minecraft:copper_ingot") == 0,
-    ("pas de cuivre garde (brut %d, lingots %d)"):format(tout(S, "minecraft:raw_copper"), tout(S, "minecraft:copper_ingot")))
+  verifier(tout(S, "minecraft:copper_ingot") > 0,
+    ("cuivre cuit en lingots (brut %d, lingots %d)"):format(tout(S, "minecraft:raw_copper"), tout(S, "minecraft:copper_ingot")))
+  verifier(tout(S, "minecraft:raw_copper") + tout(S, "minecraft:copper_ingot") == 24, "tout le cuivre garde")
 end
 
 print("14. redstone du depot -> blocs -> poudre de blaze (plancher : 64 redstone)")

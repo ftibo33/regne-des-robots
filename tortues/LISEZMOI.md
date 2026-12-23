@@ -506,3 +506,13 @@ Son fond est à fond + 9 (la pionnière : + 5), donc ses écarts sont plus petit
 (or : y -16). `K.niveauCalcule` ; un réseau commencé à l'ancien niveau (haut à y 28)
 finit son tronc, puis `K.ajusterNiveau` creuse le puits jusqu'au bon niveau au
 premier hub neuf. La pionnière garde 24 et -16.
+
+## Machines Mekanism, tier 1 (infuseur + générateur à chaleur)
+
+Depuis le 23 déc. Quand le central est posé, que la bûcheronne, la fermière et la mineuse sont faites et que le GPS est complet (`K.gpsFini`), la pionnière fabrique, à un passage à la base (`K.machines`), un **infuseur métallurgique** (4 fers, 2 fours, 2 redstones, 1 lingot d'osmium) et un **générateur à chaleur** (3 fers, 2 planches, 1 osmium, 2 lingots de cuivre, 1 four). Il lui faut 18 redstones au dépôt (16 de réserve, `K.RESERVE_REDSTONE`) et 24 cobblestones (3 fours). Elle les pose au bout de l'atelier, sur la couche des fours : le **générateur en x = -8**, l'**infuseur en x = -7**. L'énergie ne sort du générateur que par sa face avant : il est posé depuis la case de l'infuseur en regardant l'ouest, donc sa face avant regarde l'est, vers l'infuseur. Le journal note l'orientation lue (« orientation lue : ... (attendu : face a l'est) ») : **à vérifier en jeu**, et au besoin retourner le générateur à la main. Les deux cases sont ensuite protégées (`estProtege`). `K.MACHINES = false` désactive tout.
+
+`pionniere machines` fait la même chose tout de suite, sans attendre les tortues (test, ou rattrapage dans une partie en cours : le coffre à cuire à droite est requis).
+
+**Combustible du générateur** (pas encore automatisé : l'infuseur n'a pas encore de travail) : n'importe quel objet qui brûle devient de la lave dans son réservoir (temps de combustion / 20 mB), un seau de lave en donne 1000 mB, soit 20 000 J ; un charbon seulement 1 600 J. Le seau de lave est donc le combustible économique (la pionnière en trouve en galeries). Une opération de l'infuseur demande de l'ordre de 10 000 J : le générateur solaire (50 J/t, sans combustible) sera la vraie source ; le générateur à chaleur sert à l'amorcer.
+
+**Cuivre.** Le cuivre n'est plus jeté : le brut est gardé (plafond 128 au dépôt, surplus à la poubelle quand les purges sont actives) et cuit en lingots jusqu'à 64 lingots. Le minerai de cuivre n'est creusé et suivi que tant que le stock est sous 64 (`K.CUIVRE_ARRET`, « inconnu » au départ = on ne creuse pas : le stock n'est lu qu'au moment de fabriquer les machines), puis de nouveau sous 32 (on commence sous 32, on arrête à 64) (`K.CUIVRE_VOULU`) ; le stock est relu au dépôt quand elle y apporte du cuivre et quand les machines comptent leurs ingrédients. Test : `lua tests/test_machines.lua`.

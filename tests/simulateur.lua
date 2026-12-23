@@ -500,6 +500,15 @@ function M.nouveau(opts)
       grille = { [1] = P, [2] = P, [3] = P, [5] = P, [6] = R, [7] = P, [9] = P, [10] = R, [11] = P } },
     { produit = "minecraft:redstone_block", n = 1,
       grille = { [1] = R, [2] = R, [3] = R, [5] = R, [6] = R, [7] = R, [9] = R, [10] = R, [11] = R } },
+    -- machines Mekanism (tier 1)
+    { produit = "mekanism:metallurgic_infuser", n = 1,
+      grille = { [1] = "minecraft:iron_ingot", [2] = "minecraft:furnace", [3] = "minecraft:iron_ingot",
+                 [5] = "minecraft:redstone", [6] = "mekanism:ingot_osmium", [7] = "minecraft:redstone",
+                 [9] = "minecraft:iron_ingot", [10] = "minecraft:furnace", [11] = "minecraft:iron_ingot" } },
+    { produit = "mekanismgenerators:heat_generator", n = 1,
+      grille = { [1] = "minecraft:iron_ingot", [2] = "minecraft:iron_ingot", [3] = "minecraft:iron_ingot",
+                 [5] = "minecraft:oak_planks", [6] = "mekanism:ingot_osmium", [7] = "minecraft:oak_planks",
+                 [9] = "minecraft:copper_ingot", [10] = "minecraft:furnace", [11] = "minecraft:copper_ingot" } },
     -- usine a tortues
     { produit = "minecraft:oak_planks", n = 4, grille = { [1] = "minecraft:oak_log" } },
     { produit = "minecraft:birch_planks", n = 4, grille = { [1] = "minecraft:birch_log" } },
