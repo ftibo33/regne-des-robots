@@ -80,6 +80,13 @@ function M.nouveau(opts)
     -- une fois arretee, toute action echoue jusqu'au relancement (un
     -- pcall du programme ne peut pas avaler l'arret)
     if S.arretee then error("REDEMARRAGE_SIMULE", 0) end
+    -- S.arretSi() : arret simule des que la condition est vraie (verifiee toutes
+    -- les 10 actions), pour des tests qui doivent s'arreter a un moment precis
+    if S.arretSi and S.actions % 10 == 0 and S.arretSi() then
+      S.arretSi = nil
+      S.arretee = true
+      error("REDEMARRAGE_SIMULE", 0)
+    end
     if S.limiteActions and S.actions >= S.limiteActions then
       S.limiteActions = nil
       S.arretee = true
