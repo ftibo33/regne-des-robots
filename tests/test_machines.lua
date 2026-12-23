@@ -94,6 +94,41 @@ do
   verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "retour a la base")
 end
 
+print("2d. Basic Fluid Tank de 6 seaux au depot : pose, puisage, 6 cavites remplies")
+do
+  local S = base({ { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 },
+    { "minecraft:copper_ingot", 4 }, { "minecraft:redstone", 20 },
+    { "mekanism:basic_fluid_tank", 1 }, { "minecraft:bucket", 1 } })
+  S.seauxDuTank = 6
+  local ok, err = sim.lancer(S, PROG, "machines")
+  verifier(ok, "machines sans erreur " .. tostring(err))
+  S.fin = nil
+  ok, err = sim.lancer(S, PROG, "machines")
+  verifier(ok, "2e passage sans erreur " .. tostring(err))
+  local function nom(x, y, z) local b = S.bloc(x, y, z) return b and b.name end
+  verifier(nom(-10, 1, 0) == "mekanism:basic_fluid_tank", "tank pose en (-10, 1, 0)")
+  verifier(nom(-9, -1, 0) == "minecraft:lava" and nom(-8, -1, 1) == "minecraft:lava"
+    and nom(-8, -1, -1) == "minecraft:lava", "les trois cavites pleines de lave")
+  verifier(S.bloc(-10, 1, 0).seaux == 3, "3 seaux restent dans le tank (" .. tostring(S.bloc(-10, 1, 0).seaux) .. ")")
+  verifier(tout(S, "minecraft:bucket") == 1 and tout(S, "minecraft:lava_bucket") == 0, "le seau vide est revenu")
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "retour a la base")
+end
+
+print("2e. Basic Fluid Tank vide : elle attend sans casser ni boucler")
+do
+  local S = base({ { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 },
+    { "minecraft:copper_ingot", 4 }, { "minecraft:redstone", 20 },
+    { "mekanism:basic_fluid_tank", 1 }, { "minecraft:bucket", 1 } })
+  S.seauxDuTank = 0
+  local ok, err = sim.lancer(S, PROG, "machines")
+  verifier(ok, "machines sans erreur " .. tostring(err))
+  S.fin = nil
+  ok, err = sim.lancer(S, PROG, "machines")
+  verifier(ok, "2e passage sans erreur " .. tostring(err))
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "retour a la base")
+  verifier(not S.casse, "rien de casse")
+end
+
 print("2c. machines de la PR 74 (y = 0) : reprises et reposees plus bas")
 do
   local S = base({ { "minecraft:iron_ingot", 9 } })

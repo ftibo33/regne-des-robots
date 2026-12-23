@@ -232,6 +232,7 @@ local GARDER = {
   ["advancedperipherals:geo_scanner"] = 1,      -- Geo Scanner de la mineuse (voir K.SCANNER)
   ["mekanism:metallurgic_infuser"] = 1,         -- machines Mekanism, pas encore posees
   ["mekanismgenerators:heat_generator"] = 1,
+  ["mekanism:basic_fluid_tank"] = 1,            -- reserve de lave, pas encore posee
   -- (les coffres Ender ne sont plus gardes : la pionniere les depose au depot,
   -- et les y reprend a la naissance de la mineuse ; voir K.sortirCoffreEnder)
 }
@@ -4204,7 +4205,8 @@ function K.machines1(force)
     for _, r in ipairs(K.ROLES_BASE) do
       if not (u.roles and u.roles[r]) then return end   -- les tortues d'abord
     end
-    if K.GPS and not K.gpsFini() then return end         -- puis le GPS (or, fer)
+    -- Plus d'attente du GPS (decision de Frank, 23 dec.) : il ne consomme que de
+    -- l'or ; les machines, du fer, de l'osmium, du cuivre et de la redstone.
   end
   etat.machines = etat.machines or {}
   local m = etat.machines
@@ -4567,6 +4569,44 @@ end
 -- sous les cases x -9 / (-8, +1) / (-8, -1) de la couche y = 0). Une fois, et
 -- seulement quand le generateur est en place et les murs verifies.
 K.LAVE_VOULUE = 3
+-- Reserve de lave (decision de Frank, 23 dec.) : un Basic Fluid Tank rempli de 6
+-- seaux par Frank a l'installation, dans le kit. La tortue le pose en
+-- (K.X_TANK, 1, 0), face a l'ouest depuis la case voisine du couloir, et puise
+-- un seau a la fois : `turtle.place()` face au tank avec un seau vide donne un
+-- Lava Bucket (valide en jeu).
+K.TANK = "mekanism:basic_fluid_tank"
+K.X_TANK = K.X_GENERATEUR - 2
+
+-- Va au tank (le pose s'il est sur elle) et y remplit un seau vide. Depuis le
+-- couloir (y = 1). Renvoie true, ou false et la raison.
+function K.puiserLave()
+  local M = etat.machines
+  local ok, err = allerAxe("y", 1)
+  if ok then ok, err = allerAxe("z", 0) end
+  if ok then ok, err = allerAxe("x", K.X_TANK + 1) end
+  if not ok then return false, err end
+  orienter(3)
+  if not M.reservoir then
+    local slot = trouverItem(K.TANK)
+    if not slot then return false, "pas de Basic Fluid Tank sur moi" end
+    if turtle.detect() then creuser("avant") end
+    turtle.select(slot)
+    local pose, raison = turtle.place()
+    turtle.select(1)
+    if not pose then return false, "pose du Basic Fluid Tank refusee : " .. tostring(raison) end
+    M.reservoir = true
+    sauver()
+    journal("Basic Fluid Tank de lave pose en x=" .. K.X_TANK)
+  end
+  local seau = trouverItem("minecraft:bucket")
+  if not seau then return false, "pas de seau vide pour puiser la lave" end
+  turtle.select(seau)
+  local plein, raison = turtle.place()
+  turtle.select(1)
+  if not plein then return false, "le Basic Fluid Tank ne donne rien (vide ?) : " .. tostring(raison) end
+  return true
+end
+
 function K.laveGenerateur(u2)
   local m = etat.machines
   local dz = 0
@@ -4580,24 +4620,34 @@ function K.laveGenerateur(u2)
     return compterInventaire(estNom(K.LAVE_BUCKET)) + (compterDans("front", estNom(K.LAVE_BUCKET)) or 0)
   end
   local manque = K.LAVE_VOULUE - m.lave
-  if stock() < 1 then
-    local raison = ("il me faut %d seau(x) de lave au depot pour le Heat Generator"):format(manque)
+  local aTank = etat.machines.reservoir
+    or compterInventaire(estNom(K.TANK)) + (compterDans("front", estNom(K.TANK)) or 0) > 0
+  if stock() < 1 and not aTank then
+    local raison = ("il me faut %d seau(x) de lave au depot, ou un Basic Fluid Tank rempli, pour le Heat Generator"):format(manque)
     if raison ~= etat.raisonLave then etat.raisonLave = raison; sauver(); journal("Lave : " .. raison) end
     return
   end
   etat.raisonLave = nil
   avoir(K.LAVE_BUCKET, math.min(manque, stock()))
+  if not etat.machines.reservoir then avoir(K.TANK, 1) end
+  -- un seau vide pour puiser (celui de la lave versee revient de lui-meme)
+  if aTank and not trouverItem("minecraft:bucket") then avoir("minecraft:bucket", 1) end
   avoir(K.COBBLE, 4)     -- un bloc sur chaque cavite
   sortieAtelier()
   local ok, err = allerAtelier(1)
   -- Tout se fait depuis le couloir (y = 1) : on descend sur la case qui
   -- recouvre la cavite, on verse le seau, on remonte et on couvre la case de
   -- cobblestone (la lave allume ce qui est inflammable au-dessus d'elle).
-  while ok and m.lave < K.LAVE_VOULUE and compterInventaire(estNom(K.LAVE_BUCKET)) > 0 do
+  while ok and m.lave < K.LAVE_VOULUE
+      and (compterInventaire(estNom(K.LAVE_BUCKET)) > 0 or aTank) do
     local p = K.POCHES[m.lave + 1]
     if trouverItem(K.COBBLE) == nil then
       ok, err = false, "il me faut de la cobblestone pour couvrir la lave"
       break
+    end
+    if not trouverItem(K.LAVE_BUCKET) then
+      ok, err = K.puiserLave()
+      if not ok then break end
     end
     ok, err = allerAxe("x", K.X_GENERATEUR + p.dx)
     if ok then ok, err = allerAxe("z", dz + p.dz) end
@@ -4672,7 +4722,7 @@ function K.choisirRecette(stock)
     local r = R[nom]
     local n = math.min(manque, K.LOT_INFUSEUR, stock(r.entree), math.floor(64 / r.dose))
     if r.genre == "redstone" then
-      n = math.min(n, math.floor((stock(K.REDSTONE) - K.RESERVE_REDSTONE) / r.dose))
+      n = math.min(n, math.floor((stock(K.REDSTONE) - K.reserveRedstone()) / r.dose))
     else
       n = math.min(n, math.floor(carbones() / r.dose))
     end
@@ -6013,6 +6063,9 @@ function K.reseauVoulu(actif)
   end
   -- les tortues de base sont toutes faites : la reserve de fer n'attend rien
   -- de precis, l'or du GPS passe avant elle
+  -- Geo Scanner pas encore fait : sa redstone ne se trouve qu'au fond, donc le
+  -- fond passe avant l'or (decision de Frank, 23 dec. : pas de redstone au kit)
+  if K.redstoneScannerManque(n) then return "profond", "redstone" end
   if restant == 0 and K.orManque(n) then return "or", "or" end
   if fer < seuil then
     -- d'abord les 3 diamants de la pioche (fond), puis aussitot le fer (haut).
@@ -6029,6 +6082,14 @@ function K.reseauVoulu(actif)
   -- GPS n'est pas complete et que l'or manque, on va au niveau de l'or.
   if K.orManque(n) then return "or", "or" end
   return "profond"
+end
+
+-- Vrai si la gardienne attend de la redstone pour fabriquer le Geo Scanner
+-- (K.reserveRedstone : 30 + reserve) et que le stock (n : compteur) n'en a pas assez.
+function K.redstoneScannerManque(n)
+  if not (K.GEO_FABRIQUER and etat.gardienne) or etat.scannerFait then return false end
+  local rouge = n(estNom(K.REDSTONE)) + 9 * n(estNom(K.BLOC_REDSTONE))
+  return rouge < K.reserveRedstone()
 end
 
 -- Vrai si le GPS attend de l'or que le stock (n : compteur du stock) n'a pas.
@@ -7329,7 +7390,7 @@ function K.bilanKit()
   if not inventaire("front") then manque[#manque + 1] = "coffre de depot DERRIERE moi" end
   local lot = {}                          -- comptes faits tant qu'elle regarde le depot
   for _, k in ipairs({ "redstone", "disquette", "perle", "buches", "sable", "pousses", "terre",
-      "tendril", "seau", "poubelle", "modem", "ender", "chunk", "table" }) do lot[k] = 0 end
+      "tendril", "seau", "poubelle", "modem", "ender", "chunk", "table", "tank" }) do lot[k] = 0 end
   lot.redstone = avecDepot(estNom("minecraft:redstone"))
   lot.disquette = avecDepot(estNom("computercraft:disk"))
   lot.perle = avecDepot(contient("pearl"))
@@ -7344,6 +7405,7 @@ function K.bilanKit()
   lot.ender = avecDepot(contient("ender_chest"))
   lot.chunk = avecDepot(contient("chunk"))
   lot.table = avecDepot(estNom("minecraft:crafting_table"))
+  lot.tank = avecDepot(contient("fluid_tank")) + avecDepot(estNom("minecraft:lava_bucket"))
   orienter(1)
   local charbon = compterInventaire(estCombustible)
   if inventaire("top") then
@@ -7380,6 +7442,9 @@ function K.bilanKit()
   end
   if lot.chunk < 1 and not nomEquipe(contient("chunk")) then
     avert[#avert + 1] = "chunk controller (Chunky)"
+  end
+  if lot.tank < 1 then
+    avert[#avert + 1] = "Basic Fluid Tank avec 6 seaux de lave (sinon 6 Lava Bucket)"
   end
   return manque, avert
 end

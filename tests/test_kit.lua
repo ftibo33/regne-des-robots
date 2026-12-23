@@ -24,6 +24,7 @@ local KIT = {
   { "minecraft:oak_sapling", 16 }, { "minecraft:dirt", 8 },
   { "advancedperipherals:chunk_controller", 1 },
   { "enderstorage:ender_chest", 2 },
+  { "mekanism:basic_fluid_tank", 1 },
 }
 
 -- manquants : { nom = quantite } ; remplace la quantite du kit (0 = absent)
@@ -118,7 +119,7 @@ end
 print("3. facultatif manquant : simple avertissement, elle continue")
 do
   local S = base({ ["trashcans:item_trash_can"] = 0, ["advancedperipherals:chunk_controller"] = 0,
-    ["minecraft:sand"] = 0, ["minecraft:redstone"] = 4 })
+    ["minecraft:sand"] = 0, ["minecraft:redstone"] = 4, ["mekanism:basic_fluid_tank"] = 0 })
   S.limiteActions = S.actions + 300
   sim.lancer(S, "tortues/pionniere.lua", "base")
   local o = sortie(S)
@@ -126,6 +127,7 @@ do
   verifier(o:find("poubelle") ~= nil and o:find("chunk controller") ~= nil and o:find("sable 0/64") ~= nil,
     "poubelle, chunk controller, sable signales")
   verifier(o:find("redstone 4/5") ~= nil, "redstone 4/5 (facultatif au-dessus de 3)")
+  verifier(o:find("Basic Fluid Tank") ~= nil, "Basic Fluid Tank de lave signale (facultatif)")
   verifier(o:find("INDISPENSABLE") == nil, "pas d'attente")
   verifier(existe(S, "etat_pionniere"), "le chantier demarre")
 end

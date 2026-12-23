@@ -336,7 +336,16 @@ function M.nouveau(opts)
       local it = T.inv[T.sel]
       if not it then return false, "No items to place" end
       local b = S.bloc(x, y, z)
-      if it.name == "minecraft:bucket" then return false end
+      if it.name == "minecraft:bucket" then
+        -- Basic Fluid Tank : un seau vide devient un Lava Bucket tant qu'il reste de la lave
+        if b and b.name == "mekanism:basic_fluid_tank" and (b.seaux or 0) > 0 then
+          b.seaux = b.seaux - 1
+          retirer(T.sel, 1)
+          ajouter("minecraft:lava_bucket", 1)
+          return true
+        end
+        return false
+      end
       -- Linking Tool (Functional Storage) : utilise sur le Controller puis sur un Drawer
       if it.name == "functionalstorage:linking_tool" then
         if not b then return false, "Nothing to use the tool on" end
@@ -362,6 +371,7 @@ function M.nouveau(opts)
       if it.name == "mekanism:metallurgic_infuser" then nb.mek = { mode = "NONE", quantite = 0 } end
       if it.name == "mekanism:enrichment_chamber" then nb.mek = { mode = "NONE", quantite = 0, chambre = true } end
       if it.name == "minecraft:furnace" then nb.inv = {} end
+      if it.name == "mekanism:basic_fluid_tank" then nb.seaux = S.seauxDuTank or 0 end
       if it.name == "computercraft:disk_drive" then nb.inv = {}; nb.taille = 1 end
       if it.name == "computercraft:turtle_normal" then nb.inv = {}; nb.taille = 16 end
       -- coffres Ender de meme couleur : un seul contenu, partage (S.ender)
