@@ -85,6 +85,41 @@ do
 end
 
 -- ---------------------------------------------------------------------
+print("1b. central : une tortue muette avec un ordre en attente reste marquee MUETTE")
+do
+  local S = sim.nouveau({})
+  local lignes = {}
+  local t = 0
+  local ev = {
+    { "rednet_message", 12, { type = "etat", role = "pionniere", label = "pionniere-12", message = "je mine" }, "regne" },
+    { "char", "m" }, { "char", "a" }, { "char", "j" }, { "char", " " }, { "char", "1" }, { "char", "2" }, { "key", 28 },
+    { "timer", 1 },   -- 20 min plus tard : muette
+  }
+  local i = 0
+  local env = setmetatable({
+    fs = S.fs, textutils = S.textutils, print = function(l) lignes[#lignes + 1] = l end,
+    keys = { enter = 28, numPadEnter = 156, backspace = 14 },
+    term = { clear = function() lignes = {} end, setCursorPos = function() end,
+             getSize = function() return 51, 19 end, write = function() end },
+    peripheral = { find = function() return nil end, getName = function() return "top" end },
+    rednet = { open = function() end, host = function() end, unhost = function() end, send = function() end },
+    os = { epoch = function() return t end, getComputerID = function() return 7 end,
+      startTimer = function() return 1 end,
+      pullEvent = function()
+        i = i + 1
+        if i > #ev then error("FIN", 0) end
+        if i == #ev then t = t + 1200 * 1000 end
+        return table.unpack(ev[i])
+      end },
+  }, { __index = _G })
+  local f = assert(load(lireFichier("tortues/central.lua"), "@central.lua", "t", env))
+  pcall(f)
+  local texte = table.concat(lignes, "\n")
+  verifier(texte:find("MUETTE", 1, true) and texte:find("MAJ en attente", 1, true),
+    "MUETTE et MAJ en attente sur la meme ligne")
+end
+
+-- ---------------------------------------------------------------------
 print("2. radio : ordre recu, maj, compte rendu, redemarrage au point sur")
 do
   local function monRadio(S)
@@ -219,6 +254,38 @@ do
     "meme position finale qu'un chantier sans mise a jour")
   verifier(S.t.gauche == MODEM or S.t.droite == MODEM, "modem equipe a la fin")
   verifier(not S.casse, "rien de casse")
+end
+
+-- ---------------------------------------------------------------------
+print("4. modem retire puis remis du meme cote (fabrication a l'etabli) : rednet rouvert")
+do
+  local S = sim.nouveau({})
+  S.ajouter(MODEM, 1)
+  S.ajouter("minecraft:crafting_table", 1)
+  S.ajouter("minecraft:diamond_pickaxe", 1)
+  os.execute(("cp tortues/radio.lua %s/"):format(S.dossier))
+  local prog = S.dossier .. "/scenario.lua"
+  local h = io.open(prog, "w")
+  h:write([[
+local radio = dofile("/radio.lua")
+local function slotDe(nom)
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d and d.name == nom then return s end
+  end
+end
+radio.equiper()
+radio.etat({ role = "pionniere" }, true)           -- 1er etat : modem equipe
+turtle.select(slotDe("minecraft:crafting_table"))
+turtle.equipLeft()                                 -- l'etabli prend la place du modem
+turtle.select(slotDe("computercraft:wireless_modem_normal"))
+turtle.equipLeft()                                 -- le modem revient du meme cote
+radio.etat({ role = "pionniere" }, true)           -- 2e etat : doit partir
+]])
+  h:close()
+  local ok, err = sim.lancer(S, prog)
+  verifier(ok, "scenario sans erreur " .. tostring(err))
+  verifier(#(S.radio or {}) == 2, ("les deux etats sont partis (%d, %d perdu(s))"):format(#(S.radio or {}), S.radioPerdu or 0))
 end
 
 if echecs > 0 then

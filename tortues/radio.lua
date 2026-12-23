@@ -60,7 +60,15 @@ function R.ouvrir()
   local m = modemSansFil()
   if not m then ouvert = nil; return false end
   local nom = peripheral.getName(m)
-  if ouvert ~= nom then
+  -- Un modem retire puis remis du meme cote (echange avec l'etabli ou le
+  -- controleur de chunks) a le meme nom mais des canaux fermes : rednet.send
+  -- ne dit rien et n'envoie rien. On demande donc au modem lui-meme.
+  local deja = ouvert == nom
+  if deja and rednet.isOpen then
+    local ok, o = pcall(rednet.isOpen, nom)
+    deja = ok and o == true
+  end
+  if not deja then
     if not pcall(rednet.open, nom) then return false end
     ouvert = nom
   end

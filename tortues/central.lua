@@ -141,13 +141,16 @@ local function afficher()
       local pos = t.x and ("[%d,%d,%d]"):format(t.x, t.y or 0, t.z or 0) or ""
       local carb = t.carburant and (" carb " .. tostring(t.carburant)) or ""
       print(("#%d %s %s %s%s"):format(id, t.label or t.role or "?", t.mode or "", pos, carb):sub(1, larg))
-      local suite = muette and ("  MUETTE depuis " .. duree(age))
-        or ("  il y a " .. duree(age) .. (t.message and (" : " .. t.message) or ""))
+      -- l'ordre en attente s'ajoute juste apres l'anciennete : il ne cache
+      -- ni « MUETTE » ni le dernier message (coupe en fin de ligne)
+      local ordre = ""
       if ordres[id] then
-        suite = "  MAJ demandee" .. (ordres[id].erreur and (" (echec : " .. ordres[id].erreur .. ")") or ", en attente")
+        ordre = " | MAJ " .. (ordres[id].erreur and ("echec : " .. ordres[id].erreur) or "en attente")
       elseif t.majInfo then
-        suite = suite .. " | " .. t.majInfo
+        ordre = " | " .. t.majInfo
       end
+      local suite = muette and ("  MUETTE depuis " .. duree(age) .. ordre)
+        or ("  il y a " .. duree(age) .. ordre .. (t.message and (" : " .. t.message) or ""))
       print(suite:sub(1, larg))
     end
   end
