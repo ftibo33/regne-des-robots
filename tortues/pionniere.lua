@@ -61,6 +61,10 @@ local CIBLE_CARBURANT = 2000    -- niveau vise quand on fait le plein a la base
 local RESERVE_FOURS = 32
 local PAROIS = true             -- regarde aussi les parois du haut et du bas des galeries
                                 -- (4 pas de carburant de plus par case ; voir K.parois)
+-- Purges du depot (terre et lapis au-dela de 64, batons brules, surplus de
+-- sable et de quartz jetes) : suspendues le 23 dec. (decision de Frank).
+-- true : les purges reprennent. Voir K.purgesActives.
+local PURGES = false            -- true : les purges reprennent
 local ESSAIS_MAX = 30           -- essais avant de declarer un bloc infranchissable
 local SLOTS_LIBRES_MIN = 3      -- rentre quand il reste moins de cases libres
                                 -- (une case creuse jusqu'a 3 blocs)
@@ -814,6 +818,7 @@ local function compterDans(cote, test)
 end
 
 local function deposer()
+  local purge = K.purgesActives()   -- surplus de sable et de quartz jetes ?
   if installerPoubelle() then
     -- dans la poubelle ; si elle refuse (filtre), devant, vers la carriere
     jeterInutiles(function(n)
@@ -863,6 +868,7 @@ local function deposer()
     local d = turtle.getItemDetail(slot)
     if d and estSable(d.name) then
       local garde = math.min(d.count, math.max(0, LIMITE_SABLE - sable))
+      if not purge then garde = d.count end   -- purges suspendues : tout au depot
       sable = sable + garde
       if d.count > garde then
         turtle.select(slot)
@@ -908,6 +914,7 @@ local function deposer()
       end
       local poids = d.name == K.QUARTZ and 4 or 1
       local garde = math.min(d.count, math.max(0, math.floor((4 * K.LIMITE_QUARTZ - stockQ) / poids)))
+      if not purge then garde = d.count end   -- purges suspendues : tout au depot
       stockQ = stockQ + garde * poids
       if d.count > garde then
         turtle.select(slot)
@@ -1949,9 +1956,40 @@ end
 K.PLAFOND_DEPOT = {
   ["minecraft:dirt"] = 64,
   ["minecraft:lapis_lazuli"] = 64,
+}
+-- Toujours jetes, purges suspendues ou non (decision de Frank, 22 dec.)
+K.PLAFOND_TOUJOURS = {
   ["minecraft:apple"] = 0,
   ["minecraft:wheat_seeds"] = 0,
 }
+-- PURGES SUSPENDUES (decision de Frank, 23 dec., le temps de son nouveau plan) :
+-- terre, lapis, batons, surplus de sable et de quartz restent au depot. Le
+-- regroupement des piles continue, et les plafonds de sable (recolte) et de
+-- verre (cuisson) restent des limites de production. `PURGES = true`
+-- (reglage `PURGES` en haut du fichier) rend les purges. Garde-fou : un depot qui n'a plus que
+-- K.DEPOT_CASES_MIN cases libres les reprend d'office (un depot plein
+-- bloque toutes les tortues).
+K.DEPOT_CASES_MIN = 4
+function K.purgesActives()
+  if PURGES then return true end
+  orienter(2)
+  local okT, taille = pcall(peripheral.call, "front", "size")
+  local okL, contenu = pcall(peripheral.call, "front", "list")
+  if not (okT and okL and type(taille) == "number" and type(contenu) == "table") then return false end
+  local utilisees = 0
+  for _ in pairs(contenu) do utilisees = utilisees + 1 end
+  local plein = taille - utilisees <= K.DEPOT_CASES_MIN
+  if plein ~= (etat.depotPlein == true) then
+    etat.depotPlein = plein or nil
+    sauver()
+    if plein then
+      journal(("Depot presque plein (%d cases libres sur %d) : les purges reprennent"):format(taille - utilisees, taille))
+    else
+      journal("Depot desengorge : purges de nouveau suspendues")
+    end
+  end
+  return plein
+end
 K.BATON_GARDES = 8        -- batons gardes au depot (2 par pioche de tortue neuve)
 K.CARBURANT_BATON = 5     -- carburant par baton, verifie apres coup (mesure reelle)
 
@@ -1965,7 +2003,12 @@ function K.jeterDuBase(slot, n)
 end
 
 function K.plafonnerDepot()
-  for nom, plafond in pairs(K.PLAFOND_DEPOT) do
+  local tous = {}
+  for nom, p in pairs(K.PLAFOND_TOUJOURS) do tous[nom] = p end
+  if K.purgesActives() then
+    for nom, p in pairs(K.PLAFOND_DEPOT) do tous[nom] = p end
+  end
+  for nom, plafond in pairs(tous) do
     orienter(2)
     local stock = compterDans("front", estNom(nom))
     local excedent = stock and stock - plafond or 0
@@ -1991,7 +2034,7 @@ end
 -- de la place dans son reservoir ; un item qui n'est pas un carburant reste
 -- sur elle et deposer() le remet au depot.
 function K.bruleBatons()
-  if carburantIllimite() then return end
+  if carburantIllimite() or not K.purgesActives() then return end
   orienter(2)
   local stock = compterDans("front", estNom(K.BATON))
   if not stock or stock <= K.BATON_GARDES then return end
@@ -2232,6 +2275,8 @@ K.GRILLE_BLOC = { 1, 2, 3, 5, 6, 7, 9, 10, 11 }
 -- Redstone gardee au depot : la reserve des ordinateurs, plus (tant que la
 -- gardienne attend de fabriquer le Geo Scanner) de quoi le faire : sans cela,
 -- tout ce qui depasse la reserve devient poudre de blaze.
+K.RATIO_REDSTONE = 2        -- redstone restante >= 2 x la poudre (decision de Frank, 23 dec.)
+K.PLANCHER_REDSTONE = 64    -- et jamais sous 64 apres conversion
 K.REDSTONE_SCANNER = 30     -- 3 blocs (27) + modem filaire (1) + observateur (2)
 function K.reserveRedstone()
   if K.GEO_FABRIQUER and etat.gardienne and not etat.scannerFait then
@@ -2253,7 +2298,12 @@ local function poudreDeBlaze()
     orienter(1)
     enRoute = enRoute + (compterDans("front", estNom(K.BLOC_REDSTONE)) or 0)
     -- 7 blocs au plus par fabrication : 9 x 7 redstone tiennent en une pile
-    local nb = math.min(7, math.floor((redstone - K.reserveRedstone()) / 9),
+    -- la redstone revient bien plus souvent que la poudre dans les recettes :
+    -- apres conversion, il en reste au moins RATIO fois la poudre (blocs en
+    -- route compris), et au moins le plancher
+    local plancher = math.max(K.reserveRedstone(), K.PLANCHER_REDSTONE)
+    local nb = math.min(7, math.floor((redstone - plancher) / 9),
+      math.floor((redstone - K.RATIO_REDSTONE * enRoute) / (9 + K.RATIO_REDSTONE)),
       K.LIMITE_POUDRE - enRoute)
     if nb <= 0 then return end
     if not avoir(K.REDSTONE, 9 * nb) then return end
@@ -2659,7 +2709,7 @@ function K.avoirModemEnder()
     if stock(K.POUDRE) == 0 then
       local rs = stock(K.REDSTONE)
       return false, ("il me manque 1 poudre de blaze pour l'oeil (redstone %d : il en faut plus de %d pour un premier bloc, cuit ensuite au four)")
-        :format(rs, K.RESERVE_REDSTONE + 9 - 1)
+        :format(rs, math.max(K.RESERVE_REDSTONE, K.PLANCHER_REDSTONE) + 9 - 1)
     end
   end
   if perle then

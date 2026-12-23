@@ -182,6 +182,7 @@ do
   local S = base({ kit = { { "trashcans:item_trash_can", 1 }, { "minecraft:bucket", 1 },
     { "minecraft:crafting_table", 1 } }, charbon = 0, fuel = 20000 })
   S.carbu.inv[1] = nil
+  S.reglages = { PURGES = true }   -- le rejet du surplus est suspendu par defaut
   local ok, err = sim.lancer(S, PROG, "10", "10", "6")
   verifier(ok, "carriere terminee " .. tostring(err))
   local stocke = compte(S.tampon.inv, "minecraft:sand") + compte(S.depot.inv, "minecraft:sand")
@@ -374,14 +375,14 @@ do
     ("pas de cuivre garde (brut %d, lingots %d)"):format(tout(S, "minecraft:raw_copper"), tout(S, "minecraft:copper_ingot")))
 end
 
-print("14. redstone du depot -> blocs -> poudre de blaze (reserve : 16 redstone)")
+print("14. redstone du depot -> blocs -> poudre de blaze (plancher : 64 redstone)")
 do
   local S = base({ kit = KIT, monde = prairie, charbon = 64 })
   S.reglages = { RAYON_SABLE = 4 }
-  S.depot.inv[5] = { name = "minecraft:redstone", count = 16 + 9 * 5 + 4 }
+  S.depot.inv[5] = { name = "minecraft:redstone", count = 64 + 9 * 5 + 4 }
   local ok, err = sim.lancer(S, PROG, "atelier")
   verifier(ok, "atelier termine " .. tostring(err))
-  verifier(tout(S, "minecraft:redstone") == 16 + 4, ("reste 16 + 4 redstone (%d)"):format(tout(S, "minecraft:redstone")))
+  verifier(tout(S, "minecraft:redstone") == 64 + 4, ("reste 64 + 4 redstone (%d)"):format(tout(S, "minecraft:redstone")))
   verifier(compte(S.depot.inv, "minecraft:blaze_powder") == 5,
     ("5 poudres de blaze au depot (%d)"):format(compte(S.depot.inv, "minecraft:blaze_powder")))
   verifier(tout(S, "minecraft:redstone_block") == 0, "plus de bloc de redstone en route")
@@ -395,6 +396,26 @@ do
   local ok, err = sim.lancer(S, PROG, "atelier")
   verifier(ok, "atelier termine " .. tostring(err))
   verifier(tout(S, "minecraft:redstone") == 16 and tout(S, "minecraft:blaze_powder") == 0, "redstone intacte")
+end
+
+print("15a. ratio : il reste au moins 2 fois plus de redstone que de poudre")
+do
+  local S = base({ kit = KIT, monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  S.depot.inv[5] = { name = "minecraft:redstone", count = 200 }
+  S.depot.inv[6] = { name = "minecraft:blaze_powder", count = 120 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "atelier termine " .. tostring(err))
+  verifier(tout(S, "minecraft:redstone") == 200 and tout(S, "minecraft:blaze_powder") == 120,
+    ("rien converti (redstone %d, poudre %d)"):format(tout(S, "minecraft:redstone"), tout(S, "minecraft:blaze_powder")))
+  local S2 = base({ kit = KIT, monde = prairie, charbon = 64 })
+  S2.reglages = { RAYON_SABLE = 4 }
+  S2.depot.inv[5] = { name = "minecraft:redstone", count = 100 }
+  S2.depot.inv[6] = { name = "minecraft:blaze_powder", count = 20 }
+  ok, err = sim.lancer(S2, PROG, "atelier")
+  verifier(ok, "atelier termine " .. tostring(err))
+  local r, p = tout(S2, "minecraft:redstone"), tout(S2, "minecraft:blaze_powder")
+  verifier(p > 20 and r >= 64 and r >= 2 * p, ("converti jusqu'au ratio (redstone %d, poudre %d)"):format(r, p))
 end
 
 print("15b. fragments de quartz du depot -> quartz (plafond 64, surplus jete)")
