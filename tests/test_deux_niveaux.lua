@@ -30,6 +30,8 @@ do
   sub("K%.GALERIE_BRANCHE = 24", "K.GALERIE_BRANCHE = 2")
   sub("K%.ECART_HAUT = 81", "K.ECART_HAUT = 10")
   sub("K%.ECART_OR = 41", "K.ECART_OR = 5")
+  sub("K%.ECART_HAUT_NOMADE = 69", "K.ECART_HAUT_NOMADE = 10")
+  sub("K%.ECART_OR_NOMADE = 37", "K.ECART_OR_NOMADE = 5")
   sub("K%.GPS = true", "K.GPS = false")   -- l'or du GPS a son propre test
   sub("K%.ETAPES_MIN = 150", "K.ETAPES_MIN = 3")
   sub("K%.ETAPES_ALTERNE = 600", "K.ETAPES_ALTERNE = 12")

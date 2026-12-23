@@ -494,3 +494,11 @@ réessaie quand même si le message « on cooldown » revient (`K.geoScanSur`).
   avant (branches, flancs).
 
 Tests : `lua tests/test_geo.lua`.
+
+### Niveaux de la mineuse (haut y 16, or y -16)
+
+Son fond est à fond + 9 (la pionnière : + 5), donc ses écarts sont plus petits :
+`K.ECART_HAUT_NOMADE` = 69 (haut : y 16, pic du fer) et `K.ECART_OR_NOMADE` = 37
+(or : y -16). `K.niveauCalcule` ; un réseau commencé à l'ancien niveau (haut à y 28)
+finit son tronc, puis `K.ajusterNiveau` creuse le puits jusqu'au bon niveau au
+premier hub neuf. La pionnière garde 24 et -16.

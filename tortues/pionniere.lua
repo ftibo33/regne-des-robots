@@ -4624,8 +4624,11 @@ end
 --   est deja creuse jusque-la) : pas de GPS.
 -- ---------------------------------------------------------------------
 K.ECART_HAUT = 81            -- niveau haut = niveau profond + 81 (y -57 -> 24)
+K.ECART_HAUT_NOMADE = 69     -- mineuse nomade : son fond est a fond + 9 (la pionniere : + 5),
+                             -- donc 12 de moins : y -53 -> 16 (pic du fer)
 K.ECART_OR = 41              -- niveau « or » = niveau profond + 41 (y -57 -> -16,
                              -- pic de l'or) : les 32 lingots des 4 hotes GPS
+K.ECART_OR_NOMADE = 37       -- mineuse nomade : 4 de moins (y -53 -> -16)
 K.OR_PAR_HOTE = 8            -- lingots d'or par modem Ender (un par hote GPS)
 K.ETAPES_MIN = 150           -- etapes minimum dans un reseau avant d'en changer
 K.ETAPES_ALTERNE = 600       -- tranche d'alternance quand seul le charbon manque
@@ -4728,8 +4731,39 @@ function K.niveauReseau(nom)
   if r then return r.niveau end
   local profond = (K.reseauActif() == "profond") and etat.niveau
     or (K.reseauxRanges().profond or {}).niveau or etat.niveau
-  local ecart = (nom == "or") and K.ECART_OR or K.ECART_HAUT
-  return nom == "profond" and profond or math.min(profond + ecart, -3)
+  return nom == "profond" and profond or K.niveauCalcule(nom, profond)
+end
+
+-- Niveau d'un reseau qui n'est pas le profond, d'apres le niveau profond.
+function K.niveauCalcule(nom, profond)
+  local ecart
+  if etat.nomade then ecart = (nom == "or") and K.ECART_OR_NOMADE or K.ECART_HAUT_NOMADE
+  else ecart = (nom == "or") and K.ECART_OR or K.ECART_HAUT end
+  return math.min(profond + ecart, -3)
+end
+
+-- Le reseau actif (haut ou or) d'une mineuse est-il au bon niveau ? Un reseau
+-- commence avant la correction des ecarts (haut a y 28 au lieu de 16) garde son
+-- tronc en cours (elle le finit) ; au premier hub NEUF, le puits descend (ou
+-- monte) jusqu'au bon niveau, ce qui ne coute que quelques blocs.
+function K.ajusterNiveau()
+  if not etat.nomade then return end
+  local nom = K.reseauActif()
+  if nom == "profond" then return end
+  local p = (K.reseauxRanges().profond or {}).niveau
+  if not p then return end
+  local cible = K.niveauCalcule(nom, p)
+  if cible == etat.niveau then return end
+  local ok, err = allerAxe("y", cible)
+  if not ok then
+    journal("Reglage du niveau impossible : " .. tostring(err))
+    return
+  end
+  journal(("Niveau du reseau %s corrige : y = %d -> %d"):format(nom, etat.niveau, cible))
+  etat.niveau = cible
+  etat.pasReseau = 0
+  etat.geo = nil
+  sauver()
 end
 
 function K.changerReseau(nom, raison)
@@ -5019,6 +5053,7 @@ function K.allerHub()
   etat.tunnel = K.limiteBras(1)
   etat.etape = 0
   sauver()
+  K.ajusterNiveau()
   journal(("Nouveau tronc : hub %d en x=%d z=%d, niveau y=%d"):format(etat.hub, etat.hx, etat.hz, etat.niveau))
   return true
 end

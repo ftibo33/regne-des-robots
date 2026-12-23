@@ -31,6 +31,8 @@ do
   sub("K%.NIVEAU_MAX_ARRIERE = %-16", "K.NIVEAU_MAX_ARRIERE = -2")
   sub("K%.ECART_HAUT = 81", "K.ECART_HAUT = 10")
   sub("K%.ECART_OR = 41", "K.ECART_OR = 5")
+  sub("K%.ECART_HAUT_NOMADE = 69", "K.ECART_HAUT_NOMADE = 10")
+  sub("K%.ECART_OR_NOMADE = 37", "K.ECART_OR_NOMADE = 5")
   sub("K%.ETAPES_ALTERNE = 600", "K.ETAPES_ALTERNE = 100000")
   sub("K%.ETAPES_MIN = 150", "K.ETAPES_MIN = 3")
   local f = assert(io.open(PROG, "w")); f:write(t); f:close()
@@ -356,6 +358,33 @@ do
   end
   verifier(nbItems(S.ender, "advancedperipherals:geo_scanner") == 0, "plus de scanner dans le coffre apres livraison")
   verifier(nbItems(S.depot.inv, "minecraft:diamond") + nbItems(S.tortue.inv, "minecraft:diamond") >= 4, "il reste des diamants")
+end
+
+print("8. niveau haut trop haut : le premier hub neuf se creuse au bon niveau, le tronc en cours est fini")
+do
+  SPECIAL = {}
+  local S = nomade(false, 0)
+  local profond = etat(S).niveau
+  S.ender = { [1] = { name = "minecraft:coal", count = 60 }, [2] = { name = "minecraft:cobblestone", count = 1 } }
+  local e, ok = jusqua(S, function(x) return x.reseau == "haut" and x.etape >= 2 end, 80, 3000)
+  verifier(ok and e.niveau == profond + 10, "reseau haut a l'ancien niveau (" .. tostring(e and e.niveau) .. ")")
+  -- le programme corrige : le niveau haut de la mineuse est 4 plus bas
+  local PROG0 = PROG
+  PROG = os.tmpname() .. "_pionniere2.lua"
+  local t = lireFichier(PROG0)
+  local n
+  t, n = t:gsub("K%.ECART_HAUT_NOMADE = 10", "K.ECART_HAUT_NOMADE = 6")
+  assert(n == 1)
+  local f = assert(io.open(PROG, "w")); f:write(t); f:close()
+  S.ender = { [1] = { name = "minecraft:coal", count = 60 }, [2] = { name = "minecraft:cobblestone", count = 1 } }
+  local e1, ok1 = jusqua(S, function(x) return x.reseau == "haut" and (x.hub or 0) >= 1 and x.etape >= 1 end, 120, 3000)
+  verifier(ok1 and e1.niveau == profond + 6, "au hub neuf : niveau corrige (" .. tostring(e1 and e1.niveau) .. ")")
+  verifier(ok1 and e1.ranges.profond.niveau == profond, "le reseau profond est intact")
+  local puits = true
+  for y = profond + 6, profond + 10 do if not libre(S, e1.hx, y, e1.hz) then puits = false end end
+  verifier(puits, "puits creuse entre l'ancien et le nouveau niveau")
+  os.remove(PROG)
+  PROG = PROG0
 end
 
 os.remove(PROG)
