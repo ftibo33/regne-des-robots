@@ -150,7 +150,17 @@ function M.nouveau(opts)
   end
 
   -- Inventaire de la tortue
-  local function ajouter(nom, n)
+  local function ajouter(nom, n, selFirst)
+    -- comme CC:Tweaked pour suck : la case choisie d'abord (vide ou meme objet)
+    if selFirst then
+      local it = T.inv[T.sel]
+      if not it then
+        local k = math.min(n, pile(nom)); T.inv[T.sel] = { name = nom, count = k }; n = n - k
+      elseif it.name == nom and it.count < pile(nom) then
+        local k = math.min(n, pile(nom) - it.count); it.count = it.count + k; n = n - k
+      end
+      if n == 0 then return 0 end
+    end
     for s = 1, 16 do
       local it = T.inv[s]
       if it and it.name == nom and it.count < pile(nom) then
@@ -373,7 +383,7 @@ function M.nouveau(opts)
       if not libre then return false, "No space for items" end
       local nom, k = extraire(b, face, n)
       if not nom or k == 0 then return false, "No items to take" end
-      local reste = ajouter(nom, k)
+      local reste = ajouter(nom, k, true)
       if reste > 0 then inserer(b, face, nom, reste) end
       return true
     end

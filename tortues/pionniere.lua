@@ -4552,6 +4552,23 @@ end
 
 -- Un service du jumeau (pose au premier passage). Renvoie true, ou false et la
 -- raison.
+-- Depose exactement n cobblestones sous elle (coffre jumeau), en plusieurs
+-- piles au besoin : une ancienne cobblestone seule dans une case ne suffit
+-- pas pour un voeu de 2. Renvoie le nombre pose.
+function K.poserVoeu(n)
+  local pose = 0
+  for i = 1, 16 do
+    local d = turtle.getItemDetail(i)
+    if pose < n and d and d.name == K.MARQUEUR_HAUT then
+      turtle.select(i)
+      local k = math.min(n - pose, d.count)
+      if turtle.dropDown(k) then pose = pose + k end
+    end
+  end
+  turtle.select(1)
+  return pose
+end
+
 function K.jumeauService()
   if not etat.jumeau and not K.slotCoffreEnder() then K.sortirCoffreEnder(1) end
   if not etat.jumeau and not K.slotCoffreEnder() then
@@ -4611,8 +4628,12 @@ function K.jumeauService()
         end
       end
       -- le voeu : une cobblestone du coffre veut dire « niveau haut »
-      local c = (voulu ~= "profond") and trouverItem(K.MARQUEUR_HAUT)
-      if c then turtle.select(c); turtle.dropDown(voulu == "or" and 2 or 1) end
+      if voulu ~= "profond" then
+        local pose = K.poserVoeu(voulu == "or" and 2 or 1)
+        if pose ~= (voulu == "or" and 2 or 1) then
+          journal(("Voeu : %d cobblestone(s) posee(s) dans le jumeau"):format(pose))
+        end
+      end
       turtle.select(1)
     end
   end
