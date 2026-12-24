@@ -2111,6 +2111,11 @@ function K.purgesActives()
   local utilisees = 0
   for _ in pairs(contenu) do utilisees = utilisees + 1 end
   local plein = taille - utilisees <= K.DEPOT_CASES_MIN
+  -- Storage Controller : une case = un type d'objet, et jeter le surplus d'un
+  -- type ne libere pas sa case. Tant que le massif peut s'agrandir (decision de
+  -- Frank : ne rien purger), pas de purge ; plein, c'est le dernier recours
+  -- (les piles au-dela d'une case de Drawer occupent plusieurs cases).
+  if plein and K.depotControleur() and not (etat.stock and etat.stock.plein) then plein = false end
   if plein ~= (etat.depotPlein == true) then
     etat.depotPlein = plein or nil
     sauver()

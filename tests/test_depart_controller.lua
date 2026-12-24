@@ -66,7 +66,7 @@ local function base(buches, sansOutil)
   for _, n in ipairs({ "central.lua", "maj.lua", "radio.lua", "fermiere.lua", "bucheronne.lua", "mineuse.lua" }) do
     os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
   end
-  S.reglages = { RAYON_SABLE = 6, PAROIS = false }
+  S.reglages = { RAYON_SABLE = 6, PAROIS = false, PURGES = false }
   return S
 end
 local function types(S)
@@ -115,6 +115,7 @@ local function jouer(titre, buches, attendu)
   verifier(not table.concat(S.sortie, "\n"):find("Linking Tool dans mon inventaire", 1, true), "le controle du kit ne se plaint pas du Linking Tool (dans la tortue)")
   verifier(not S.casse, "rien de casse")
   local e = S.textutils.unserialize(lire(S.dossier .. "/etat_pionniere") or "nil") or {}
+  verifier(not e.depotPlein, "Controller : pas de purge tant que le massif peut s'agrandir")
   verifier(e.plan == "galeries" and (e.etape or 0) > 0, "elle mine toujours (etape " .. tostring(e.etape) .. ")")
   verifier(ordre ~= nil and ordre.bucheronne ~= nil, "la bucheronne est fabriquee avec le fer et les diamants du Controller")
   return S, j
@@ -133,6 +134,7 @@ do
   S.limiteActions = S.actions + 3000
   sim.lancer(S, PROG, "atelier")
   local j = lire(S.dossier .. "/journal") or ""
+  verifier(j:find("Depot presque plein", 1, true) == nil, "Controller sans case libre mais massif extensible : pas de purge")
   verifier(j:find("depot plein ou absent", 1, true) == nil, "pas d'attente « depot plein »")
   verifier(j:find("n'a plus de case pour", 1, true) ~= nil, "objet refuse signale au journal")
   local garde = 0
@@ -154,6 +156,25 @@ do
   local o = table.concat(S.sortie, "\n")
   verifier(o:find("Linking Tool", 1, true) ~= nil and o:find("Facultatif", 1, true) ~= nil, "avertissement Linking Tool")
   verifier(o:find("INDISPENSABLE", 1, true) == nil, "pas d'attente")
+end
+
+print("4. massif plein et Controller sans case libre : les purges reprennent (dernier recours)")
+do
+  local S = base(16)
+  S.depot.inv[16] = { name = "minecraft:flint", count = 1 }
+  S.ajouter("minecraft:diamond", 3)
+  S.limiteActions = S.actions + 3000
+  sim.lancer(S, PROG, "base")
+  local f = io.open(S.dossier .. "/etat_pionniere")
+  local e = S.textutils.unserialize(f:read("a")); f:close()
+  e.stock = e.stock or {}
+  e.stock.n, e.stock.plein = 24, true
+  f = io.open(S.dossier .. "/etat_pionniere", "w"); f:write(S.textutils.serialize(e)); f:close()
+  S.tortue.dir = e.dir
+  S.limiteActions = S.actions + 3000
+  sim.lancer(S, PROG, "reprendre")
+  f = io.open(S.dossier .. "/etat_pionniere"); local e3 = S.textutils.unserialize(f:read("a")); f:close()
+  verifier(e3.depotPlein == true, "massif plein : purges actives (cases libres <= 4)")
 end
 
 if echecs > 0 then print(echecs .. " ECHEC(S)") os.exit(1) end
