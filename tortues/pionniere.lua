@@ -6720,6 +6720,29 @@ end
 
 -- Creuse jusqu'au centre du hub en cours de transit (reprenable). Le hub
 -- precedent et le suivant sont voisins dans la grille : une seule ligne droite.
+-- Ecrit au journal ce que la tortue porte a chaque redemarrage : une tortue
+-- sans controleur de chunks equipe s'arrete des que son chunk est decharge
+-- (loin de la base), et repart seulement quand un joueur s'en approche.
+function K.journalMateriel()
+  local function nom(f)
+    local ok, it = pcall(f)
+    return (ok and it and it.name or "rien"):gsub("^[%w_]+:", "")
+  end
+  local g = turtle.getEquippedLeft and nom(turtle.getEquippedLeft) or "?"
+  local d = turtle.getEquippedRight and nom(turtle.getEquippedRight) or "?"
+  local sac = false
+  for i = 1, 16 do
+    local it = turtle.getItemDetail(i)
+    if it and it.name:find("chunk", 1, true) then sac = true end
+  end
+  local chunky = (g:find("chunk", 1, true) or d:find("chunk", 1, true)) and true or false
+  journal(("Demarrage : equipe gauche=%s droite=%s, controleur de chunks %s%s, carburant %d"):format(
+    g, d, chunky and "equipe" or (sac and "dans le sac (pas equipe)" or "ABSENT"),
+    (not chunky and etat and etat.nomade and (math.abs(etat.x or 0) > 100 or math.abs(etat.z or 0) > 100))
+      and " : loin de la base, elle s'arrete des que le chunk est decharge" or "",
+    carburantIllimite() and -1 or turtle.getFuelLevel()))
+end
+
 function K.allerHub()
   local tr = etat.transit
   if not tr then return true end
@@ -6731,7 +6754,14 @@ function K.allerHub()
     local ok, err = K.allerGalerie(ancienX, etat.y, ancienZ)
     if not ok then return K.echec("Transit impossible (" .. tostring(err) .. ")") end
   end
+  local pas = 0
   while etat.x ~= tr.x or etat.z ~= tr.z do
+    pas = pas + 1
+    if pas % 50 == 1 then
+      journal(("Transit vers le hub %d : x=%d z=%d, il reste %d blocs, carburant %d"):format(
+        tr.n or 0, etat.x, etat.z, math.abs(tr.x - etat.x) + math.abs(tr.z - etat.z),
+        carburantIllimite() and -1 or turtle.getFuelLevel()))
+    end
     local axe, cible
     if etat.x ~= tr.x then axe, cible = "x", etat.x + (tr.x > etat.x and 1 or -1)
     else axe, cible = "z", etat.z + (tr.z > etat.z and 1 or -1) end
@@ -8043,6 +8073,7 @@ if args[1] == "reprendre" then
     return
   end
   journal(("Reprise a l'etape %d / %d"):format(etat.etape, nbEtapes()))
+  K.journalMateriel()
   miner()
   return
 end
