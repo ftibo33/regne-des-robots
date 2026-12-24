@@ -3610,6 +3610,15 @@ end
 function K.poserHoteGps(n, g)
   local m = K.GPS_HOTES[n]
   local mx, my, mz = m[1], m[2], m[3]
+  -- Un modem de bloc se declare a la position du bloc auquel il est colle (ici
+  -- l'ordinateur, a mx + 1), pas a la sienne : `gps host` doit recevoir celle
+  -- de l'ordinateur. Les hotes poses avant ce correctif (regle "modem") ont
+  -- ete programmes avec mx : toute la constellation est decalee de 1 en x, et
+  -- les hotes suivants gardent la meme regle pour qu'elle reste coherente.
+  if not g.regle then
+    g.regle = (next(g.hotes) or next(g.ordi) or g.porte) and "modem" or "ordi"
+  end
+  local decl = g.regle == "ordi" and mx + 1 or mx
   -- 1. ce qu'il faut, avant de partir (rien ne bouge si ca manque)
   local ok, raison, attendre = K.avoirModemEnder()
   if not ok then return false, raison, false end
@@ -3637,7 +3646,7 @@ function K.poserHoteGps(n, g)
     else
       ok, raison = ecrireDisquette()        -- startup de la disquette a jour
       if ok then
-        ok = K.fichierDisquette("gps_hote", ("%d %d %d %d"):format(mx, my, mz, n))
+        ok = K.fichierDisquette("gps_hote", ("%d %d %d %d"):format(decl, my, mz, n))
         if not ok then raison = "ecriture de gps_hote sur la disquette impossible" end
       end
     end
@@ -3787,6 +3796,7 @@ end
 -- quelques essais, jamais bloquant ; sans modem sur elle, rien a faire.
 function K.gpsVerifier()
   local g = lireGps()
+  if g.fini and not g.verifie and not g.reessai then g.reessai = true; g.essais = 0; ecrireGps(g) end
   if not g.fini or g.verifie or (g.essais or 0) >= 5 then return end   -- pas d'hotes : rien a lire
   if etat.x ~= 0 or etat.y ~= 0 or etat.z ~= 0 then return end
   if not (radio.localiser and radio.actif()) then return end
@@ -3797,6 +3807,7 @@ function K.gpsVerifier()
     journal("GPS : pas de reponse des hotes (essai " .. g.essais .. ")")
     return
   end
+  x = x + (g.regle == "ordi" and 0 or 1)   -- constellation ancienne : decalee de 1 en x
   if x == 0 and y == 0 and z == 0 then
     g.verifie = true
     journal("GPS verifie : la base se lit en (0, 0, 0)")
@@ -4288,7 +4299,10 @@ function K.avoirMachines()
     end
   end
   if not aGenerateur and not buche then manque[#manque + 1] = "1 buche" end
-  if #manque > 0 then return false, "il me manque " .. table.concat(manque, ", ") end
+  if #manque > 0 then
+    return false, "il me manque " .. table.concat(manque, ", "),
+      #manque == 1 and manque[1]:find("cobblestone", 1, true) ~= nil
+  end
 
   local function faire(grille, nb, quoi)
     local need = {}
@@ -4325,6 +4339,26 @@ function K.avoirMachines()
   return true
 end
 
+-- Il ne manque plus que de la cobblestone (fours + scellement des cavites) :
+-- personne d'autre n'en apporte (la mineuse n'en depose jamais), donc elle
+-- va la miner devant la base. Pause apres chaque sortie (5 min, 30 min si le
+-- puits ne donne plus rien) : pas de boucle de sorties inutiles.
+K.PAUSE_COBBLE = 5 * 60 * 1000
+K.PAUSE_COBBLE_VAIN = 30 * 60 * 1000
+function K.chercherCobble()
+  local maintenant = os.epoch("utc")
+  if etat.cobblePause and maintenant < etat.cobblePause then return end
+  local ok, err = minerCobble()
+  if ok then
+    deposer()
+    etat.cobblePause = maintenant + K.PAUSE_COBBLE
+  else
+    etat.cobblePause = maintenant + K.PAUSE_COBBLE_VAIN
+    journal("Cobblestone pour les machines : " .. tostring(err))
+  end
+  sauver()
+end
+
 function K.machines1(force)
   if not K.MACHINES or K.machinesFaites() then return end
   if not atelierActif() then return end
@@ -4342,14 +4376,15 @@ function K.machines1(force)
   -- agencement de la PR 74 (machines a y = 0, sans cavites de lave) : on les
   -- reprend et on les repose enfoncees, plus bas
   local ancien = m.generateur and not m.poches
-  local ok0, raison0 = true, nil
-  if not ancien then ok0, raison0 = K.avoirMachines() end
+  local ok0, raison0, cobbleSeule = true, nil, false
+  if not ancien then ok0, raison0, cobbleSeule = K.avoirMachines() end
   if not ok0 then
     if raison0 ~= etat.raisonMachines then
       etat.raisonMachines = raison0
       sauver()
       journal("Machines Mekanism : " .. tostring(raison0))
     end
+    if cobbleSeule then K.chercherCobble() end
     return
   end
   etat.raisonMachines = nil
@@ -4449,7 +4484,10 @@ function K.avoirChambre(u)
     end
   end
   if not aGen and not buche then manque[#manque + 1] = "1 buche" end
-  if #manque > 0 then return false, "il me manque " .. table.concat(manque, ", ") end
+  if #manque > 0 then
+    return false, "il me manque " .. table.concat(manque, ", "),
+      #manque == 1 and manque[1]:find("cobblestone", 1, true) ~= nil
+  end
   local ok, err
   if not aChambre then
     if not aCasing then
@@ -4526,8 +4564,12 @@ function K.chambre()
       journal("Enrichment Chamber : " .. tostring(raison))
     end
   end
-  local ok0, raison0 = K.avoirChambre(u)
-  if not ok0 then return dire(raison0) end
+  local ok0, raison0, cobbleSeule = K.avoirChambre(u)
+  if not ok0 then
+    dire(raison0)
+    if cobbleSeule then K.chercherCobble() end
+    return
+  end
   etat.raisonChambre = nil
   sauver()
   if not u.poches then avoir(K.COBBLE, 16) end

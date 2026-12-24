@@ -76,7 +76,7 @@ do
       ("hote %d : ordinateur allume en (%d,%d,%d)"):format(n, m[1] + 1, m[2], m[3]))
     verifier(mo and mo.name == "computercraft:wireless_modem_advanced",
       ("hote %d : modem Ender en (%d,%d,%d)"):format(n, m[1], m[2], m[3]))
-    verifier(S.hotes and S.hotes[n] == ("%d %d %d %d"):format(m[1], m[2], m[3], n),
+    verifier(S.hotes and S.hotes[n] == ("%d %d %d %d"):format(m[1] + 1, m[2], m[3], n),
       ("hote %d : programme avec ses coordonnees (%s)"):format(n, tostring(S.hotes and S.hotes[n])))
   end
   verifier(not S.bloc(0, 0, -4), "berceau libre")
@@ -143,6 +143,20 @@ do
   verifier(compte(S.depot.inv, "minecraft:gold_ingot") == 8, "le modem equipe a servi : 8 lingots d'or gardes")
   local tout = table.concat(S.sortie, " | ")
   verifier(tout:find("plus de modem Ender") == nil, "pas de panne de modem Ender")
+end
+
+print("5b. constellation commencee avant le correctif : les hotes suivants gardent la regle ancienne")
+do
+  local S = base({ or_ = 40, yeux = 5 })
+  sim.lancer(S, PROG, "central")
+  S.poser(-4, 4, -6, { name = "computercraft:computer_normal", allume = true })
+  S.poser(-5, 4, -6, { name = "computercraft:wireless_modem_advanced" })
+  local f = io.open(S.dossier .. "/base_gps", "w")
+  f:write('{ hotes = { { -5, 4, -6 } }, ordi = { true } }'); f:close()
+  local ok, err = sim.lancer(S, PROG, "gps")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(S.hotes and S.hotes[2] == "5 4 -6 2", "hote 2 programme comme l'hote 1 (" .. tostring(S.hotes and S.hotes[2]) .. ")")
+  verifier((lireFichier(S.dossier .. "/base_gps") or ""):find('["regle"] = "modem"', 1, true) ~= nil, "regle ancienne notee")
 end
 
 print("6. reprise : ordinateurs deja poses (avec ou sans modem), rien note dans base_gps")

@@ -76,6 +76,20 @@ do
   verifier(tout(S, "minecraft:iron_ingot") == 2, "rien de refabrique")
 end
 
+print("2a. il ne manque que la cobblestone : elle la mine devant la base, puis fabrique")
+do
+  local S = base({ { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 },
+    { "minecraft:copper_ingot", 4 }, { "minecraft:redstone", 20 } })
+  for i, it in pairs(S.t.inv) do if it.name == "minecraft:cobblestone" then S.t.inv[i] = nil end end
+  local ok, err = sim.lancer(S, PROG, "machines")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  local tout_ = table.concat(S.sortie, " | ")
+  local g = S.bloc(-8, -1, 0)
+  verifier(g and g.name == "mekanismgenerators:heat_generator", "machines finalement posees (cobblestone minee)")
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "retour a la base")
+  verifier(not S.casse, "rien de casse")
+end
+
 print("2b. avec 3 seaux de lave au depot : lave dans les cavites, dessus couvert")
 do
   local S = base({ { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 },
