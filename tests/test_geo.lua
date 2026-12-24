@@ -201,6 +201,40 @@ do
   verifier((S.scans or 0) == 0, "aucun scan")
 end
 
+print("3b. le controleur de chunks arrive par le coffre Ender, a l'echange, et s'equipe")
+do
+  SPECIAL = {}
+  local S = nomade(false, 2)
+  S.ender = { [1] = { name = "minecraft:coal", count = 20 }, [2] = { name = "minecraft:flint", count = 3 },
+    [3] = { name = "advancedperipherals:chunk_controller", count = 1 } }
+  S.tortue.fuel = 3
+  S.limiteActions = S.actions + 1500
+  sim.lancer(S, PROG, "reprendre")
+  local porte = S.tortue.gauche == "advancedperipherals:chunk_controller" or S.tortue.droite == "advancedperipherals:chunk_controller"
+  verifier(porte or nbItems(S.tortue.inv, "advancedperipherals:chunk_controller") == 1, "la mineuse porte le controleur")
+  verifier(nbItems(S.ender, "advancedperipherals:chunk_controller") == 0, "il n'est plus dans le coffre")
+end
+
+print("3c. sans controleur de chunks, la mineuse le demande (une cobbled deepslate dans le coffre)")
+do
+  SPECIAL = {}
+  local S = nomade(false, 2)
+  -- la mineuse n'a plus de controleur (equipe ou dans le sac)
+  for i = 1, 16 do
+    local it = S.tortue.inv[i]
+    if it and it.name == "advancedperipherals:chunk_controller" then S.tortue.inv[i] = nil end
+  end
+  if S.tortue.gauche == "advancedperipherals:chunk_controller" then S.tortue.gauche = nil end
+  if S.tortue.droite == "advancedperipherals:chunk_controller" then S.tortue.droite = nil end
+  S.ajouter("minecraft:cobbled_deepslate", 1)
+  S.ender = { [1] = { name = "minecraft:coal", count = 20 } }
+  S.tortue.fuel = 3
+  S.limiteActions = S.actions + 1500
+  sim.lancer(S, PROG, "reprendre")
+  verifier(nbItems(S.ender, "minecraft:cobbled_deepslate") == 1, "la demande est dans le coffre")
+  verifier(nbItems(S.tortue.inv, "minecraft:cobbled_deepslate") == 0, "elle n'en garde plus")
+end
+
 print("4. le scanner arrive par le coffre Ender, a l'echange")
 do
   SPECIAL = {}
