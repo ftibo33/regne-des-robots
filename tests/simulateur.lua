@@ -625,6 +625,22 @@ function M.nouveau(opts)
       grille = { [1] = "minecraft:redstone", [2] = "mekanism:basic_control_circuit", [3] = "minecraft:redstone",
                  [5] = "minecraft:iron_ingot", [6] = "mekanism:steel_casing", [7] = "minecraft:iron_ingot",
                  [9] = "minecraft:redstone", [10] = "mekanism:basic_control_circuit", [11] = "minecraft:redstone" } },
+    -- Solar Generator (Mekanism Generators 10.7.20)
+    { produit = "mekanismgenerators:solar_panel", n = 1,
+      grille = { [1] = "minecraft:glass_pane", [2] = "minecraft:glass_pane", [3] = "minecraft:glass_pane",
+                 [5] = R, [6] = "mekanism:alloy_infused", [7] = R,
+                 [9] = "mekanism:ingot_osmium", [10] = "mekanism:ingot_osmium", [11] = "mekanism:ingot_osmium" } },
+    { produit = "mekanism:energy_tablet", n = 1,
+      grille = { [1] = R, [2] = "minecraft:gold_ingot", [3] = R,
+                 [5] = "mekanism:alloy_infused", [6] = "minecraft:gold_ingot", [7] = "mekanism:alloy_infused",
+                 [9] = R, [10] = "minecraft:gold_ingot", [11] = R } },
+    { produit = "mekanism:basic_universal_cable", n = 8,
+      grille = { [1] = "mekanism:ingot_steel", [2] = R, [3] = "mekanism:ingot_steel" } },
+    { produit = "mekanismgenerators:solar_generator", n = 1,
+      grille = { [1] = "mekanismgenerators:solar_panel", [2] = "mekanismgenerators:solar_panel",
+                 [3] = "mekanismgenerators:solar_panel", [5] = "mekanism:alloy_infused",
+                 [6] = "minecraft:iron_ingot", [7] = "mekanism:alloy_infused", [9] = "mekanism:ingot_osmium",
+                 [10] = "mekanism:energy_tablet", [11] = "mekanism:ingot_osmium" } },
     -- usine a tortues
     { produit = "minecraft:oak_planks", n = 4, grille = { [1] = "minecraft:oak_log" } },
     { produit = "functionalstorage:oak_4", n = 4, grille = { [1] = "minecraft:chest",
@@ -781,6 +797,18 @@ function M.nouveau(opts)
         isDiskPresent = function() return b.inv[1] ~= nil end,
         getMountPath = function() return b.inv[1] and "disk" or nil end,
         setDiskLabel = function(l) b.etiquette = l end }
+    end
+    if b and b.name == "mekanismgenerators:solar_generator" then
+      -- voit le soleil de jour, si rien (tortue comprise) n'est au-dessus
+      local x, y, z = T.x, T.y - 1, T.z
+      if cote ~= "bottom" then x, y, z = T.x + DX[T.dir], T.y, T.z + DZ[T.dir] end   -- "front"
+      local function soleil()
+        if (S.heure or 12) < 6 or (S.heure or 12) > 18 or cote == "bottom" then return false end
+        for h = 1, 40 do if S.bloc(x, y + h, z) then return false end end
+        return true
+      end
+      return { types = { "solarGenerator" }, canSeeSun = soleil,
+        getProductionRate = function() return soleil() and 50 or 0 end }
     end
     if b and b.mek then
       local M = b.mek
@@ -973,6 +1001,7 @@ function M.lancer(S, fichier, ...)
         if m == "ingame" and S.jeuFige then return 0 end   -- doDaylightCycle false
         return math.floor(S.temps * (m == "ingame" and 72000 or 1000))
       end,
+      time = function() return S.heure or 12 end,
       day = function() return 1 + math.floor(S.temps / 1200) end,
       getComputerID = function() return S.id or 1 end,
       -- maj.lua simule : un fichier change (S.majResultat pour autre chose)
