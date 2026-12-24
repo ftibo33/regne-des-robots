@@ -1044,9 +1044,29 @@ local function deposer()
       garde[d.name] = deja + (d.count - aDeposer)
       if aDeposer > 0 then
         turtle.select(slot)
+        local refus = false
         while not turtle.drop(aDeposer) do
+          if K.depotControleur() then
+            -- Storage Controller : plus une case (un type d'objet) de libre. Ne
+            -- jamais attendre ici : elle garde l'objet sur elle et K.stockage
+            -- agrandira le massif des qu'il y a des buches (cases libres <= 4).
+            refus = true
+            break
+          end
           journal("Coffre de depot plein ou absent, j'attends...")
           sleep(30)
+        end
+        if refus and turtle.getItemCount(slot) > 0 then
+          etat.refuses = etat.refuses or {}
+          if not etat.refuses[d.name] then
+            etat.refuses[d.name] = true
+            sauver()
+            journal(("Depot : le Controller n'a plus de case pour %s, je le garde sur moi (Drawers a agrandir)")
+              :format(d.name))
+          end
+        elseif etat.refuses and etat.refuses[d.name] then
+          etat.refuses[d.name] = nil
+          sauver()
         end
       end
     end
@@ -2091,6 +2111,11 @@ function K.purgesActives()
   local utilisees = 0
   for _ in pairs(contenu) do utilisees = utilisees + 1 end
   local plein = taille - utilisees <= K.DEPOT_CASES_MIN
+  -- Storage Controller : une case = un type d'objet, et jeter le surplus d'un
+  -- type ne libere pas sa case. Tant que le massif peut s'agrandir (decision de
+  -- Frank : ne rien purger), pas de purge ; plein, c'est le dernier recours
+  -- (les piles au-dela d'une case de Drawer occupent plusieurs cases).
+  if plein and K.depotControleur() and not (etat.stock and etat.stock.plein) then plein = false end
   if plein ~= (etat.depotPlein == true) then
     etat.depotPlein = plein or nil
     sauver()
@@ -2234,6 +2259,11 @@ local function buchesDuDepot()
   local total, reste = 0, 0
   for _, n in pairs(compte) do reste = reste + n end
   reste = reste - BUCHES_A_GARDER           -- le depot en garde toujours
+  -- Storage Controller : de quoi fabriquer 4 Drawers 2x2 en plus (K.STOCK_BUCHES),
+  -- tant que le massif n'est pas plein : le kit n'a que 16 cases au depart
+  if K.depotControleur() and not (etat.stock and etat.stock.plein) then
+    reste = reste - K.STOCK_BUCHES
+  end
   for nom, n in pairs(compte) do
     local a = math.min(n, reste, voulu - total)
     while a > 0 and slotsLibres() > CASES_LIBRES_BUCHES do
@@ -7485,6 +7515,9 @@ function K.bilanKit()
   end
   if lot.chunk < 1 and not nomEquipe(contient("chunk")) then
     avert[#avert + 1] = "chunk controller (Chunky)"
+  end
+  if K.depotControleur() and compterInventaire(estNom(K.LINKING_TOOL)) + (compterDans("front", estNom(K.LINKING_TOOL)) or 0) < 1 then
+    avert[#avert + 1] = "Linking Tool dans mon inventaire (pour les Drawers)"
   end
   if lot.tank < 1 then
     avert[#avert + 1] = "Basic Fluid Tank avec 6 seaux de lave (sinon 6 Lava Bucket)"
