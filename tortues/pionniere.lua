@@ -1146,6 +1146,7 @@ end
 -- ---------------------------------------------------------------------
 K.FOUR = "minecraft:furnace"
 K.COBBLE = "minecraft:cobblestone"
+K.COBBLE_MACHINES = 40   -- reserve pour les machines Mekanism (fours + cavites)
 K.GRILLE_FOUR = { 1, 2, 3, 5, 7, 9, 10, 11 }   -- tout sauf le centre (6)
 
 local function compterInventaire(test)
@@ -1449,7 +1450,15 @@ K.PIERRE = "minecraft:stone"
 -- Cobblestone a garder pour les fours qui restent a fabriquer.
 local function reserveCobble()
   local manque = NB_FOURS - (etat.fours or 0) - compterInventaire(estNom(K.FOUR))
-  return 8 * math.max(0, manque)
+  local r = 8 * math.max(0, manque)
+  -- Machines Mekanism pas encore faites : leurs fours et le scellement des
+  -- cavites demandent 40 cobblestone, qu'on ne cuit pas en stone. Le GPS
+  -- passe avant (ses ordinateurs demandent de la stone) : tant qu'il n'est
+  -- pas fini, pas de reserve pour les machines.
+  if K.MACHINES and not K.machinesFaites() and K.gpsFini() then
+    r = r + K.COBBLE_MACHINES
+  end
+  return r
 end
 
 -- Stone qui manque au depot (la tortue doit etre a la base).
