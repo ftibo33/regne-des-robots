@@ -220,6 +220,7 @@ local PUITS_MAX = 48            -- sans cobblestone, elle en mine dans un puits
 local GARDER = {
   ["minecraft:cobblestone"] = 64,   -- une pile pour construire plus tard
   ["minecraft:bucket"] = 1,         -- pour recolter la lave
+  ["minecraft:cobbled_deepslate"] = 1, -- mineuse : sa demande de controleur de chunks (K.MARQUEUR_CONTROLEUR)
   ["minecraft:lava_bucket"] = 16,   -- carburant de secours
   ["minecraft:furnace"] = NB_FOURS, -- fours fabriques, pas encore poses
   ["minecraft:crafting_table"] = 1, -- etabli, s'il n'est pas encore equipe
@@ -2963,6 +2964,66 @@ function K.avoirModemEnder()
   local ok, err = fabriquer(K.GRILLE_MODEM_ENDER, 1, "modem Ender")
   if not ok then return false, tostring(err) end
   return true
+end
+
+-- Oeil de l'Ender sur la tortue (au depot, sinon fabrique : perle + poudre de
+-- blaze). Renvoie true, ou false et la raison.
+function K.avoirOeil()
+  orienter(2)
+  local function stock(nom)
+    return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+  end
+  if stock(K.OEIL) > 0 then
+    if avoir(K.OEIL, 1) then return true end
+    return false, "je n'arrive pas a prendre l'oeil de l'Ender au depot"
+  end
+  local perle = K.chercherPerle()
+  if not perle or stock(perle) == 0 then return false, "il me manque 1 perle de l'Ender pour l'oeil" end
+  if stock(K.POUDRE) == 0 then return false, "il me manque 1 poudre de blaze pour l'oeil" end
+  if not (avoir(perle, 1) and avoir(K.POUDRE, 1)) then return false, "poudre ou perle introuvable au depot" end
+  local ok, err = fabriquer({ [1] = perle, [2] = K.POUDRE }, 1, "oeil de l'Ender")
+  if not ok then return false, tostring(err) end
+  return true
+end
+
+-- Controleur de chunks (Advanced Peripherals) : 4 lingots de fer, 4 redstone
+-- et 1 oeil de l'Ender. La disposition exacte n'est pas verifiee en jeu : fer
+-- aux coins puis, si l'etabli la refuse, fer sur les cotes.
+function K.grillesControleur()
+  local F, R, E = K.FER, K.REDSTONE, K.OEIL
+  return {
+    { [1] = F, [2] = R, [3] = F, [5] = R, [6] = E, [7] = R, [9] = F, [10] = R, [11] = F },
+    { [1] = R, [2] = F, [3] = R, [5] = F, [6] = E, [7] = F, [9] = R, [10] = F, [11] = R },
+  }
+end
+function K.fabriquerControleur()
+  orienter(2)
+  local function stock(nom)
+    return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+  end
+  if trouverItem(K.CONTROLEUR) then return true end
+  if stock(K.CONTROLEUR) > 0 then
+    if avoir(K.CONTROLEUR, 1) then return true end
+    return false, "je n'arrive pas a prendre le controleur de chunks au depot"
+  end
+  if stock(K.FER) < 4 then
+    return false, ("il me manque du fer pour le controleur de chunks (%d / 4 lingots)"):format(stock(K.FER))
+  end
+  if stock(K.REDSTONE) < 4 then
+    return false, ("il me manque de la redstone pour le controleur de chunks (%d / 4)"):format(stock(K.REDSTONE))
+  end
+  local ok, raison = K.avoirOeil()
+  if not ok then return false, raison end
+  local derniere
+  for _, grille in ipairs(K.grillesControleur()) do
+    if not (avoir(K.FER, 4) and avoir(K.REDSTONE, 4) and avoir(K.OEIL, 1)) then
+      return false, "fer, redstone ou oeil introuvables au depot"
+    end
+    local okF, err = fabriquer(grille, 1, "controleur de chunks")
+    if okF and trouverItem(K.CONTROLEUR) then return true end
+    derniere = err
+  end
+  return false, tostring(derniere or "fabrication du controleur de chunks refusee")
 end
 
 function K.modemEnder()
@@ -6910,6 +6971,26 @@ end
 
 -- Controleur de chunks equipe ou dans l'inventaire ?
 K.CONTROLEUR = "advancedperipherals:chunk_controller"
+-- La mineuse sans controleur le demande a la gardienne : elle depose une
+-- cobbled deepslate (qu'elle garde une de cote, GARDER) dans le coffre Ender.
+K.MARQUEUR_CONTROLEUR = "minecraft:cobbled_deepslate"
+function K.demanderControleur()
+  if K.aControleur() then return end
+  local ok, liste = pcall(peripheral.call, "top", "list")
+  if ok and type(liste) == "table" then
+    for _, it in pairs(liste) do
+      if it.name == K.MARQUEUR_CONTROLEUR then return end    -- deja demande
+    end
+  end
+  local slot = trouverItem(K.MARQUEUR_CONTROLEUR)
+  if not slot then return end
+  turtle.select(slot)
+  if turtle.dropUp(1) then
+    journal("Pas de controleur de chunks : j'en demande un a la gardienne (coffre Ender)")
+    signaler("sans controleur de chunks : demande a la gardienne", true)   -- le central le voit
+  end
+  turtle.select(1)
+end
 function K.aControleur()
   for _, c in ipairs({ "Left", "Right" }) do
     local n = K.nomEquipe(c)
@@ -6995,7 +7076,10 @@ function K.echangeEnder(raison)
       reste = K.deposerDansEnder()            -- autres piles sorties, charbon en trop
       local libre = slotsLibres() >= SLOTS_LIBRES_MIN + 1
       local carburantOk = carburantIllimite() or turtle.getFuelLevel() >= (etat.besoinCarburant or 0)
-      if libre and carburantOk and reste == 0 then break end
+      if libre and carburantOk and reste == 0 then
+        K.demanderControleur()
+        break
+      end
       -- rien a faire : le coffre est plein ou sans charbon. Elle attend.
       etat.echange = "attente"
       sauver()
@@ -7104,7 +7188,9 @@ function K.sortirControleur()
       if d and d.name:find("chunk", 1, true) then return i end
     end
   end
-  if not slot() then
+  -- le controleur equipe (le sien, ou un neuf que l'etabli vient de remettre)
+  local function retirer()
+    if slot() then return end
     for _, c in ipairs({ "left", "right" }) do
       local f = (c == "left") and turtle.getEquippedLeft or turtle.getEquippedRight
       local ok, it = pcall(f)
@@ -7120,7 +7206,19 @@ function K.sortirControleur()
       end
     end
   end
+  retirer()
   if not slot() then avoir(K.CONTROLEUR, 1) end
+  if not slot() then
+    local ok, raison = K.fabriquerControleur()
+    if not ok and raison ~= etat.raisonControleur then
+      etat.raisonControleur = raison
+      sauver()
+      journal("Controleur de chunks pour la mineuse : " .. tostring(raison))
+    elseif ok then
+      etat.raisonControleur = nil
+    end
+    retirer()
+  end
   turtle.select(1)
   return slot()
 end
@@ -7169,7 +7267,7 @@ function K.jumeauService()
   etat.voeuMineuse = voulu
   sauver()
   -- le controleur de chunks pour la mineuse, pris ici (le depot est a portee)
-  if etat.controleurManque then K.sortirControleur() end
+  if etat.controleurManque and not etat.controleurPose then K.sortirControleur() end
   local ok, err = K.allerJumeau()
   local raison
   if ok then
@@ -7219,6 +7317,7 @@ function K.jumeauService()
         end
       end
     end
+    local marqueurAvant = compterInventaire(estNom(K.MARQUEUR_CONTROLEUR))
     -- tout sortir (tant qu'il reste de la place)
     while slotsLibres() >= 3 do
       local s
@@ -7227,6 +7326,13 @@ function K.jumeauService()
       if not turtle.suckDown() then break end
     end
     turtle.select(1)
+    -- la mineuse a-t-elle demande un controleur de chunks ?
+    local demande = compterInventaire(estNom(K.MARQUEUR_CONTROLEUR)) > marqueurAvant
+    if demande and not etat.controleurManque then
+      etat.controleurManque = true
+      sauver()
+      journal("La mineuse n'a pas de controleur de chunks : je lui en envoie un")
+    end
     -- vide : le scanner (s'il n'est pas encore parti), puis le charbon
     -- (en tete du coffre)
     if (compterDans("bottom", function() return true end) or 1) == 0 then

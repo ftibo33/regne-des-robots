@@ -195,21 +195,26 @@ do
   S.limiteActions = S.actions + 3000
   sim.lancer(S, PROG, "reprendre")
   verifier(nb(S.ender, "minecraft:cobblestone") == 0, "voeu retire quand ni fer ni or ne manquent")
-  -- la mineuse est partie sans controleur de chunks : la gardienne lui en envoie un
+  -- la mineuse est partie sans controleur de chunks et le demande (une cobbled
+  -- deepslate dans le coffre) : la gardienne n'en a plus, elle en fabrique un
   do
-    local fe = S.dossier .. "/etat_pionniere"
-    local et = S.textutils.unserialize(lireFichier(fe) or "nil")
-    et.controleurManque = true
-    local f = io.open(fe, "w"); f:write(S.textutils.serialize(et)); f:close()
-    S.depot.inv[3] = { name = "advancedperipherals:chunk_controller", count = 1 }
-    for _ = 1, 3 do
+    for i = 1, 3 do S.carbu.inv[i] = { name = "minecraft:coal", count = 64 } end
+    S.ender[20] = { name = "minecraft:cobbled_deepslate", count = 1 }
+    local function mettre(nom, n)
+      for i = 1, 27 do
+        if not S.depot.inv[i] then S.depot.inv[i] = { name = nom, count = n }; return end
+      end
+      error("depot plein")
+    end
+    mettre("minecraft:ender_eye", 16)
+    for _ = 1, 30 do
       if nb(S.ender, "advancedperipherals:chunk_controller") == 1 then break end
       S.limiteActions = S.actions + 3000
       sim.lancer(S, PROG, "reprendre")
     end
-    if os.getenv("DBG") then print(lireFichier(S.dossier .. "/journal"):sub(-900)); for i,it in pairs(S.tortue.inv) do print("INV",i,it.name,it.count) end; print(S.textutils.serialize(S.depot.inv)) end
-    verifier(nb(S.ender, "advancedperipherals:chunk_controller") == 1, "le controleur de chunks est dans le coffre jumeau")
-    verifier(nb(S.depot.inv, "advancedperipherals:chunk_controller") == 0, "pris au depot")
+    -- un seul controleur fabrique (4 fer, 4 redstone, 1 oeil) : pas un par service
+    verifier(nb(S.ender, "advancedperipherals:chunk_controller") + nb(S.tortue.inv, "advancedperipherals:chunk_controller") <= 1, "un seul controleur fabrique")
+    verifier(nb(S.ender, "advancedperipherals:chunk_controller") == 1, "le controleur de chunks fabrique est dans le coffre jumeau")
   end
   -- elle ne mine plus et reste a la base
   local etape = e.etape
