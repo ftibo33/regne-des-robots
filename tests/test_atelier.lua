@@ -312,6 +312,24 @@ do
   verifier(avec - sans == 1, ("1 charbon de plus pour 6 minerais (%d -> %d)"):format(sans, avec))
 end
 
+print("12b2. reserve de cobblestone pour les machines Mekanism (apres le GPS seulement)")
+do
+  local function pierre(gpsFini)
+    local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 64 } },
+      monde = prairie, charbon = 64 })
+    S.reglages = { RAYON_SABLE = 4 }
+    if gpsFini then
+      local f = io.open(S.dossier .. "/base_gps", "w"); f:write('{ fini = true }'); f:close()
+    end
+    local ok, err = sim.lancer(S, PROG, "atelier")
+    verifier(ok, "atelier termine " .. tostring(err))
+    return compte(S.depot.inv, "minecraft:stone")
+  end
+  local avant, apres = pierre(false), pierre(true)
+  verifier(avant > 0, ("GPS pas fini : la cobblestone est cuite (%d stone)"):format(avant))
+  verifier(apres < avant, ("GPS fini, machines a faire : cobblestone gardee (%d -> %d stone)"):format(avant, apres))
+end
+
 print("12c. buches de la bucheronne au depot : cuites en charbon de bois, 16 gardees")
 do
   local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
