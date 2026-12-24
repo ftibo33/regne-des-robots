@@ -24,8 +24,8 @@ local function prairie(x, y, z)
   if y <= -41 then return { name = "minecraft:bedrock" } end
   return { name = "minecraft:stone" }
 end
-local function base(depot)
-  local S = sim.nouveau({ fuel = 3000, monde = prairie })
+local function base(depot, monde)
+  local S = sim.nouveau({ fuel = 3000, monde = monde or prairie })
   S.depot = S.coffre(0, 0, -1); S.depot.taille = 54
   S.carbu = S.coffre(0, 1, 0)
   S.tampon = S.coffre(1, 0, 0)
@@ -86,6 +86,26 @@ do
   local tout_ = table.concat(S.sortie, " | ")
   local g = S.bloc(-8, -1, 0)
   verifier(g and g.name == "mekanismgenerators:heat_generator", "machines finalement posees (cobblestone minee)")
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "retour a la base")
+  verifier(not S.casse, "rien de casse")
+end
+
+print("2a2. puits de cobblestone deja vide : galerie horizontale, 40 cobblestone en une sortie")
+do
+  -- les parois du puits (0, y, 1) ont deja ete minees
+  local function monde(x, y, z)
+    if y < 0 and ((x == 0 and (z == 0 or z == 1 or z == 2)) or (z == 1 and (x == 1 or x == -1))) then return nil end
+    return prairie(x, y, z)
+  end
+  local S = base({ { "minecraft:iron_ingot", 9 }, { "mekanism:ingot_osmium", 3 },
+    { "minecraft:copper_ingot", 4 }, { "minecraft:redstone", 20 } }, monde)
+  for i, it in pairs(S.t.inv) do if it.name == "minecraft:cobblestone" then S.t.inv[i] = nil end end
+  local ok, err = sim.lancer(S, PROG, "machines")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  local tout_ = table.concat(S.sortie, " | ")
+  verifier(tout_:find("Puits de cobblestone epuise", 1, true) ~= nil, "constate que le puits est epuise")
+  local g = S.bloc(-8, -1, 0)
+  verifier(g and g.name == "mekanismgenerators:heat_generator", "machines posees grace a la galerie")
   verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "retour a la base")
   verifier(not S.casse, "rien de casse")
 end

@@ -2579,11 +2579,68 @@ local function ecrireDisquette(role)
   return true
 end
 
+-- Galerie de secours, quand le puits est epuise : un tunnel horizontal part
+-- du puits (0, y, 1) vers l'avant (+z), a K.GALERIE_COBBLE_Y, et la tortue
+-- mine en passant la stone de gauche, de droite et de devant (3 cobblestone
+-- par case). La longueur creusee est gardee (etat.cobbleGalerie) : d'une
+-- sortie a l'autre elle repart du bout. Quand un niveau est fini (K.GALERIE_
+-- COBBLE_LONG cases, pour rester dans la zone chargee) ou bloque, elle passe
+-- au niveau suivant (K.GALERIE_COBBLE_ECART plus bas). z >= 1 : jamais sous
+-- la base ni la ferme (z <= 0) ; x = 0 + les cotes : loin des cavites (y = -1).
+K.GALERIE_COBBLE_Y = -8
+K.GALERIE_COBBLE_LONG = 20
+K.GALERIE_COBBLE_ECART = 4
+K.GALERIE_COBBLE_NIVEAUX = 4
+function K.galerieCobble()
+  local g = etat.cobbleGalerie or { k = 0, n = 0 }
+  etat.cobbleGalerie = g
+  local function plein()
+    return compterInventaire(estNom(K.COBBLE)) >= 64 or slotsLibres() < 2
+  end
+  local function carburantOk()
+    return carburantIllimite()
+      or turtle.getFuelLevel() > (-etat.y) + etat.z + MARGE_CARBURANT
+  end
+  while g.k < K.GALERIE_COBBLE_NIVEAUX and not plein() and carburantOk() do
+    local y = K.GALERIE_COBBLE_Y - K.GALERIE_COBBLE_ECART * g.k
+    local atteint = allerAxe("y", y)
+    if atteint then atteint = allerAxe("z", 1 + g.n) end
+    local bloque = not atteint     -- niveau inaccessible : on passe au suivant
+    while atteint and not bloque and g.n < K.GALERIE_COBBLE_LONG and not plein() and carburantOk() do
+      local okP, errP = allerAxe("z", etat.z + 1)
+      if not okP then
+        bloque = true       -- niveau abandonne, pas la sortie
+      else
+        g.n = g.n + 1
+        sauver()
+        for _, d in ipairs({ 1, 3 }) do
+          orienter(d)
+          local x, z = etat.x + K.DX[etat.dir], etat.z + K.DZ[etat.dir]
+          local vu, bloc = turtle.inspect()
+          if vu and bloc.name == K.PIERRE and not estProtege(x, etat.y, z) then turtle.dig() end
+        end
+        orienter(0)
+        local vu, bloc = turtle.inspect()
+        if vu and bloc.name == K.PIERRE then turtle.dig() end
+      end
+    end
+    if bloque or g.n >= K.GALERIE_COBBLE_LONG then
+      g.k, g.n = g.k + 1, 0
+      sauver()
+    end
+    -- retour au puits par le tunnel (deja creuse), jamais par un nouveau trou
+    if etat.z ~= 1 and not allerAxe("z", 1) then break end
+  end
+  return true
+end
+
 -- Sans cobblestone : creuse un puits juste devant la base (0, y, 1), dans
 -- l'emprise de la carriere, et mine la stone autour de lui (les 4 cotes,
 -- stone seulement : rien qui s'effondre) jusqu'a une pile de cobblestone,
 -- PUITS_MAX blocs de profondeur, la roche-mere ou un inventaire plein.
--- Le puits reste ouvert : il sert de nouveau a la sortie suivante.
+-- Le puits reste ouvert : il sert de nouveau a la sortie suivante. Quand
+-- ses parois sont toutes minees (etat.puitsVide), elle continue par une
+-- galerie horizontale (K.galerieCobble).
 local function minerCobble()
   local besoin = 2 * PUITS_MAX + MARGE_CARBURANT + 50
   refaireLePleinBase(besoin, CARBURANT_SABLE)
@@ -2591,9 +2648,11 @@ local function minerCobble()
     return false, ("carburant trop bas pour miner (%d / %d)"):format(turtle.getFuelLevel(), besoin)
   end
   journal("Pas de cobblestone : je vais en miner devant la base")
+  local n0 = compterInventaire(estNom(K.COBBLE))
   sortieAtelier()
   local ok, err = allerAxe("z", 1)
-  local fini = false
+  local fini = etat.puitsVide == true
+  local auFond = false
   while ok and not fini do
     if etat.y <= -2 then
       for _ = 1, 4 do
@@ -2605,15 +2664,26 @@ local function minerCobble()
     end
     fini = compterInventaire(estNom(K.COBBLE)) >= 64 or slotsLibres() < 2
       or etat.y <= -PUITS_MAX
+    auFond = etat.y <= -PUITS_MAX
     if not fini then
       ok, err = allerAxe("y", etat.y - 1)
-      if not ok and err == "roche-mere" then ok, err, fini = true, nil, true end
+      if not ok and err == "roche-mere" then ok, err, fini, auFond = true, nil, true, true end
     end
   end
+  -- le puits est descendu jusqu'au bout et n'a presque rien donne : epuise
+  if ok and not etat.puitsVide and auFond
+      and compterInventaire(estNom(K.COBBLE)) - n0 < 8 then
+    etat.puitsVide = true
+    sauver()
+    journal("Puits de cobblestone epuise : galerie horizontale")
+  end
+  if ok and etat.puitsVide and compterInventaire(estNom(K.COBBLE)) < 64 and slotsLibres() >= 2 then
+    ok, err = K.galerieCobble()
+  end
   local n = compterInventaire(estNom(K.COBBLE))
-  journal(("Cobblestone : %d, retour a la base"):format(n))
+  journal(("Cobblestone : %d (+%d), retour a la base"):format(n, n - n0))
   if not finSortie(ok, err) then return false, "retour du puits impossible" end
-  if n == 0 then return false, "pas de stone dans le puits (" .. tostring(err or "rien") .. ")" end
+  if n - n0 <= 0 then return false, "pas de stone dans le puits (" .. tostring(err or "rien") .. ")" end
   return true
 end
 
