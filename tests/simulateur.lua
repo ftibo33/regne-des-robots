@@ -73,6 +73,18 @@ function M.nouveau(opts)
     if h == 1 then return { name = "minecraft:coal_ore" } end
     return { name = "minecraft:stone" }
   end
+  -- Sugar Cane : sur une autre canne, ou sur terre / sable / herbe touchant de l'eau
+  function S.canneTient(x, y, z)
+    local d = S.bloc(x, y - 1, z)
+    if not d then return false end
+    if d.name == "minecraft:sugar_cane" then return true end
+    if not ({ ["minecraft:sand"] = 1, ["minecraft:dirt"] = 1, ["minecraft:grass_block"] = 1 })[d.name] then return false end
+    for i = 0, 3 do
+      local v = S.bloc(x + DX[i], y - 1, z + DZ[i])
+      if v and v.name == "minecraft:water" then return true end
+    end
+    return false
+  end
   function S.poser(x, y, z, b) S.blocs[cle(x, y, z)] = b or false end
   function S.coffre(x, y, z, taille)
     S.poser(x, y, z, { name = "minecraft:chest", inv = {}, taille = taille or 27 })
@@ -391,6 +403,9 @@ function M.nouveau(opts)
         return true
       end
       if b and not liquide(b) then return false, "Cannot place block here" end
+      if it.name == "minecraft:sugar_cane" and not S.canneTient(x, y, z) then
+        return false, "Cannot place block here"
+      end
       if it.name == "minecraft:lava_bucket" then
         if b and not liquide(b) then return false, "Cannot place block here" end
         S.poser(x, y, z, { name = "minecraft:lava" })
@@ -625,6 +640,13 @@ function M.nouveau(opts)
       grille = { [1] = "minecraft:redstone", [2] = "mekanism:basic_control_circuit", [3] = "minecraft:redstone",
                  [5] = "minecraft:iron_ingot", [6] = "mekanism:steel_casing", [7] = "minecraft:iron_ingot",
                  [9] = "minecraft:redstone", [10] = "mekanism:basic_control_circuit", [11] = "minecraft:redstone" } },
+    -- papier et Linking Tool (Functional Storage 1.5.7)
+    { produit = "minecraft:paper", n = 3, grille = { [1] = "minecraft:sugar_cane",
+      [2] = "minecraft:sugar_cane", [3] = "minecraft:sugar_cane" } },
+    { produit = "functionalstorage:linking_tool", n = 1,
+      grille = { [1] = "minecraft:paper", [2] = "minecraft:paper", [3] = "minecraft:gold_ingot",
+                 [5] = "minecraft:paper", [6] = "functionalstorage:oak_4", [7] = "minecraft:gold_ingot",
+                 [9] = "minecraft:paper", [10] = "minecraft:diamond", [11] = "minecraft:paper" } },
     -- usine a tortues
     { produit = "minecraft:oak_planks", n = 4, grille = { [1] = "minecraft:oak_log" } },
     { produit = "functionalstorage:oak_4", n = 4, grille = { [1] = "minecraft:chest",

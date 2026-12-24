@@ -29,6 +29,7 @@
 --      pionniere atelier                             fours + cuisson seule
 --      pionniere sable [oublier]                     recolte de sable seule
 --                     (oublier : revisite aussi les colonnes deja vides)
+--      pionniere cannes                              sortie Sugar Cane seule
 --      pionniere central                             fabrique et pose
 --                                                    l'ordinateur central
 --      pionniere tortue [role]                       fabrique une Mining
@@ -1808,6 +1809,10 @@ end
 -- Rentre a la base depuis n'importe quelle case de la recolte, puis
 -- verifie qu'elle est bien a la base (coffre de depot derriere).
 local function rentrerSable()
+  if etat.canneVol then              -- sortie Sugar Cane : elle vole plus haut
+    local ok, err = K.canneRetour()
+    if not ok then return false, err end
+  end
   if not (etat.x == 0 and etat.y == 0 and etat.z == 0) then
     local ok, err = true, nil
     if not (etat.x == 0 and etat.y == 0 and etat.z == 1) then
@@ -1866,9 +1871,10 @@ local function recolterSable(force, oublier)
   -- la fosse de la carriere (en cours ou passee) : rien a y chercher
   local cl, cL = (sab.carriere or {})[1] or 0, (sab.carriere or {})[2] or 0
   if etat.largeur then cl, cL = math.max(cl, etat.largeur), math.max(cL, etat.longueur) end
+  local cannes = K.lireCannes()
   for _, c in ipairs(colonnesSable()) do
     local fosse = c[1] >= 0 and c[1] < cl and c[2] >= 1 and c[2] <= cL
-    if not fosse and not sab.vides[c[1] .. "," .. c[2]] then cols[#cols + 1] = c end
+    if not fosse and not sab.vides[c[1] .. "," .. c[2]] and not K.presDesCannes(cannes, c[1], c[2]) then cols[#cols + 1] = c end
   end
   if #cols == 0 then
     return false, ("plus de sable connu dans un rayon de %d"):format(RAYON_SABLE)
@@ -5291,6 +5297,387 @@ function K.chambreService()
   deposer()
 end
 
+-- ---------------------------------------------------------------------
+-- Sugar Cane -> papier -> Linking Tool (Functional Storage)
+--
+-- La gardienne plante quelques pieds de Sugar Cane au bord de l'eau
+-- naturelle la plus proche (ni seau, ni terre, ni bassin a creuser), puis
+-- les coupe de temps en temps en laissant toujours le pied. Objectif : un
+-- Linking Tool de rechange au depot (le kit d'une colonie) et
+-- K.CANNE_RESERVE cannes pour replanter ailleurs. Objectif atteint : plus
+-- aucune sortie.
+--
+--   3 cannes -> 3 papier ;  Linking Tool = 5 papier + 2 lingots d'or
+--   + 1 diamant + 1 Drawer vide (recette lue dans le jar 1.5.7)
+--
+-- Premiere canne : au depot (kit, ou ramassee pendant la recolte de sable),
+-- sinon cherchee sur la rive. Elle vole a y = K.CANNE_VOL, au-dessus du
+-- massif de Drawers (y 3) et des hotes GPS (y 4), et ne descend que hors de
+-- la base et de la plantation de la bucheronne.
+-- Fichier « cannes » : pieds = { {x, y, z} } (y du pied), eau = colonne d'eau
+-- trouvee, ligne = prochaine ligne de rive a essayer, vues = sondages faits.
+-- ---------------------------------------------------------------------
+K.CANNES = true
+K.CANNE = "minecraft:sugar_cane"
+K.PAPIER = "minecraft:paper"
+K.CANNE_PIEDS = 3            -- pieds plantes
+K.CANNE_RESERVE = 4          -- cannes gardees au depot
+K.CANNE_VOL = 5              -- altitude de vol
+K.CANNE_RAYON = 24           -- comme le /forceload autour de la base
+K.CANNE_PAS = 6              -- un sondage du sol toutes les 6 cases
+K.CANNE_FOND = -12           -- ne descend jamais plus bas
+K.CANNE_LIGNES = 16          -- lignes de rive essayees autour d'un point d'eau
+K.CANNE_LARGEUR = 14         -- cases d'eau suivies vers la base, au plus
+K.CANNE_BUDGET = 3000        -- carburant total pour trouver l'eau et planter
+K.CANNE_CHARBON = 64         -- charbons au coffre du haut exiges avant de sortir
+K.CANNE_PERIODE = 7200       -- s entre deux coupes (doublee si rien n'a pousse)
+K.CANNE_PERIODE_MAX = 86400
+K.CANNE_OR = 8               -- or et diamants laisses au depot apres l'outil
+K.CANNE_DIAMANTS = 4
+
+function K.lireCannes()
+  local d
+  if fs.exists("cannes") then
+    local f = fs.open("cannes", "r")
+    d = textutils.unserialize(f.readAll())
+    f.close()
+  end
+  if type(d) ~= "table" then d = {} end
+  d.pieds, d.vues, d.depense = d.pieds or {}, d.vues or {}, d.depense or 0
+  return d
+end
+
+function K.ecrireCannes(d)
+  local f = fs.open("cannes", "w")
+  f.write(textutils.serialize(d))
+  f.close()
+end
+
+-- Colonne ou elle ne descend jamais : base, machines, hotes GPS, puits,
+-- entree de la ferme, plantation de la bucheronne.
+function K.canneInterdit(x, z)
+  if math.max(math.abs(x), math.abs(z)) > K.CANNE_RAYON then return true end
+  if x >= -12 and x <= 6 and z >= -8 and z <= 7 then return true end
+  return x >= 3 and z <= -6
+end
+
+-- Une colonne de sable touchant un de nos pieds : la recolte de sable l'evite.
+function K.presDesCannes(d, x, z)
+  for _, p in ipairs(d.pieds) do
+    if math.abs(p.x - x) <= 1 and math.abs(p.z - z) <= 1 then return true end
+  end
+  return false
+end
+
+-- Vole jusqu'au-dessus de (x, z). Le trajet direct est evite s'il longe la
+-- plantation (x >= 3, z <= -6) : elle repasse alors par z = 1.
+function K.canneVers(x, z)
+  local ok, err = allerAxe("y", K.CANNE_VOL)
+  if ok and math.max(etat.x, x) >= 3 and math.min(etat.z, z) <= -6 then
+    ok, err = allerAxe("z", 1)
+  end
+  if ok then ok, err = allerAxe("x", x) end
+  if ok then ok, err = allerAxe("z", z) end
+  return ok, err
+end
+
+-- Retour a l'entree de la base, en (0, 0, 1) ; rentrerSable finit.
+function K.canneRetour()
+  local ok, err
+  for _ = 1, 20 do                 -- une autre tortue sur le chemin : elle va passer
+    ok, err = K.canneRentrer()
+    if ok then return true end
+    sleep(15)
+  end
+  return false, err
+end
+
+function K.canneRentrer()
+  local ok, err = true, nil
+  if not (etat.x == 0 and etat.z == 1) then
+    if etat.x == 0 and etat.z == 0 and etat.y == 0 then etat.canneVol = nil; sauver(); return true end
+    ok, err = allerAxe("y", K.CANNE_VOL)
+    if ok then ok, err = allerAxe("z", 1) end
+    if ok then ok, err = allerAxe("x", 0) end
+  end
+  if ok then ok, err = allerAxe("y", 0) end
+  if ok then etat.canneVol = nil; sauver() end
+  return ok, err
+end
+
+-- Assez de carburant pour encore `n` pas, puis rentrer ?
+function K.canneCarburant(n)
+  if carburantIllimite() then return true end
+  return turtle.getFuelLevel() >= n + math.abs(etat.x) + math.abs(etat.z)
+    + 2 * K.CANNE_VOL + math.abs(etat.y) + MARGE_CARBURANT
+end
+
+-- Descend jusqu'au sol de la colonne : nom du bloc dessous (nil si trop bas).
+function K.canneSol()
+  while etat.y > K.CANNE_FOND do
+    local vu, b = turtle.inspectDown()
+    -- l'eau et la lave ont aussi le tag « replaceable » : a tester d'abord
+    if vu and (estLiquide(b.name) or b.name:find("lava", 1, true)) then return b.name end
+    if vu and not estPlante(b) and not b.name:find("leaves", 1, true)
+        and not b.name:find("vine", 1, true) and not b.name:find("lily_pad", 1, true) then
+      return b.name
+    end
+    local ok = descendre()
+    if not ok then return nil end
+  end
+  return nil
+end
+
+-- Sonde le sol, du plus pres au plus loin, jusqu'a trouver de l'eau.
+function K.chercherEau(d)
+  local cols = {}
+  local r = K.CANNE_RAYON - K.CANNE_RAYON % K.CANNE_PAS
+  for x = -r, r, K.CANNE_PAS do
+    for z = -r, r, K.CANNE_PAS do
+      if not K.canneInterdit(x, z) and not d.vues[x .. "," .. z] then cols[#cols + 1] = { x, z } end
+    end
+  end
+  while #cols > 0 do
+    -- la plus proche d'elle, a egalite de detour avec la base
+    local k, mieux
+    for i, c in ipairs(cols) do
+      local cout = math.abs(c[1] - etat.x) + math.abs(c[2] - etat.z) + math.abs(c[1]) + math.abs(c[2])
+      if not mieux or cout < mieux then k, mieux = i, cout end
+    end
+    local c = table.remove(cols, k)
+    if not K.canneCarburant(120) then return false, "carburant" end
+    local ok, err = K.canneVers(c[1], c[2])
+    if not ok then return false, err end
+    local nom = K.canneSol()
+    d.vues[c[1] .. "," .. c[2]] = true
+    if nom and estLiquide(nom) then
+      d.eau = { x = c[1], y = etat.y - 1, z = c[2] }
+      d.ligne = 0
+      K.ecrireCannes(d)
+      return true
+    end
+    K.ecrireCannes(d)
+  end
+  d.epuise = true
+  K.ecrireCannes(d)
+  return false, "pas d'eau dans un rayon de " .. K.CANNE_RAYON
+end
+
+-- Suit la ligne k depuis le point d'eau vers la base, au ras de l'eau ;
+-- sur la premiere case de rive, plante une canne (depuis le dessus). Une
+-- canne sauvage au bout de la ligne est cueillie puis replantee.
+function K.canneLigne(d, k)
+  local e = d.eau
+  local decale = (k % 2 == 0) and -(k / 2) or (k + 1) / 2     -- 0, 1, -1, 2, -2...
+  local dx, dz = 0, 0
+  if math.abs(e.x) >= math.abs(e.z) then dx = e.x > 0 and -1 or 1 else dz = e.z > 0 and -1 or 1 end
+  local x, z = e.x + (dx == 0 and decale or 0), e.z + (dz == 0 and decale or 0)
+  if K.canneInterdit(x, z) then return true end
+  local ok, err = K.canneVers(x, z)
+  if not ok then return false, err end
+  local nom = K.canneSol()
+  if not (nom and estLiquide(nom)) or etat.y ~= e.y + 1 then return true end
+  for _ = 1, K.CANNE_LARGEUR do
+    local nx, nz = etat.x + dx, etat.z + dz
+    if K.canneInterdit(nx, nz) or K.presDesCannes(d, nx, nz) then return true end
+    orienter(dx == 1 and 1 or dx == -1 and 3 or dz == 1 and 0 or 2)
+    local vu, b = turtle.inspect()
+    local sauvage = vu and b.name == K.CANNE
+    -- sans canne a planter, inutile d'entamer la rive
+    if vu and not sauvage and not estPlante(b) and not trouverItem(K.CANNE) then return true end
+    ok, err = avancer()
+    if not ok then return false, err end
+    local vuB, bas = turtle.inspectDown()
+    if vuB and not estLiquide(bas.name) and not estPlante(bas) then
+      local slot = trouverItem(K.CANNE)
+      if not slot then return true end
+      ok, err = monter()
+      if not ok then return false, err end
+      turtle.select(slot)
+      local pose = turtle.placeDown()
+      turtle.select(1)
+      if pose then
+        d.pieds[#d.pieds + 1] = { x = etat.x, y = etat.y - 1, z = etat.z }
+        K.ecrireCannes(d)
+        journal(("Sugar Cane %s en x=%d z=%d"):format(sauvage and "sauvage trouvee, replantee" or "plantee",
+          etat.x, etat.z))
+      end
+      return true
+    elseif not vuB then
+      return true                       -- un trou : ni eau ni rive
+    end
+  end
+  return true
+end
+
+-- Coupe chaque pied en laissant sa case du bas ; replante un pied disparu.
+function K.couperCannes(d)
+  local i = 1
+  while i <= #d.pieds do
+    local p = d.pieds[i]
+    if not K.canneCarburant(120) then return true end
+    local ok, err = K.canneVers(p.x, p.z)
+    if ok then ok, err = allerAxe("y", p.y + 1) end
+    if not ok then return false, err end
+    local vu, b = turtle.inspectDown()
+    local la = vu and b.name == K.CANNE
+    if not la then
+      local slot = trouverItem(K.CANNE)
+      if slot then
+        turtle.select(slot)
+        la = turtle.placeDown()
+        turtle.select(1)
+        if not la then
+          -- l'emplacement ne va plus (rive modifiee) : elle en cherchera un autre
+          journal(("Sugar Cane perdue en x=%d z=%d"):format(p.x, p.z))
+          table.remove(d.pieds, i)
+          K.ecrireCannes(d)
+          i = i - 1
+        end
+      end
+    end
+    i = i + 1
+  end
+  return true
+end
+
+-- Fabrique le Linking Tool de rechange. true, ou false et ce qui manque.
+function K.fabriquerLinkingTool()
+  local stock = contenuDepot()
+  local function n(nom) return stock[nom] or 0 end      -- inventaire compris
+  local OR, DI = "minecraft:gold_ingot", "minecraft:diamond"
+  local aPapier = n(K.PAPIER)
+  if aPapier < 5 then
+    local lots = math.ceil((5 - aPapier) / 3)
+    if n(K.CANNE) < 3 * lots then
+      return false, "pas encore assez de cannes pour le papier du Linking Tool"
+    end
+    if not avoir(K.CANNE, 3 * lots) then return false, "je n'arrive pas a prendre les cannes" end
+    local ok, err = fabriquer({ [1] = K.CANNE, [2] = K.CANNE, [3] = K.CANNE }, lots, "x 3 papier")
+    if not ok then return false, err end
+  end
+  if n(OR) < 2 + K.CANNE_OR or n(DI) < 1 + K.CANNE_DIAMANTS then
+    return false, ("papier pret ; le Linking Tool attend %d lingots d'or et %d diamants au depot (reserve comprise)"):format(
+      2 + K.CANNE_OR, 1 + K.CANNE_DIAMANTS)
+  end
+  if not K.drawerSurMoi() then K.drawersDuDepot() end
+  if not K.drawerSurMoi() then
+    local ok, err = K.fabriquerDrawers()
+    if not ok then return false, err end
+  end
+  local _, D = K.drawerSurMoi()
+  if not D then return false, "pas de Drawer" end
+  if not (avoir(K.PAPIER, 5) and avoir(OR, 2) and avoir(DI, 1)) then
+    return false, "je n'arrive pas a prendre les ingredients au depot"
+  end
+  local P = K.PAPIER
+  local ok, err = fabriquer({ [1] = P, [2] = P, [3] = OR, [5] = P, [6] = D, [7] = OR,
+    [9] = P, [10] = DI, [11] = P }, 1, "Linking Tool")
+  if not ok then return false, err end
+  -- deux outils identiques en main : on ne sait plus lequel est lie au
+  -- Controller. Elle refera la liaison (gratuite) avant le prochain Drawer.
+  if etat.stock then etat.stock.outilLie = nil end
+  sauver()
+  return true
+end
+
+-- Sortie : coupe les pieds, puis plante ce qui manque.
+function K.sortieCannes(d)
+  local avant, fuel = compterInventaire(estNom(K.CANNE)), turtle.getFuelLevel()
+  etat.modeAvantSable = etat.mode
+  etat.mode, etat.canneVol = "sable", true      -- reprise apres un arret : finSable
+  sauver()
+  local ok, err = allerAxe("z", 1)
+  if ok and #d.pieds > 0 then ok, err = K.couperCannes(d) end
+  local coupe = compterInventaire(estNom(K.CANNE)) - avant
+  if not carburantIllimite() then fuel = turtle.getFuelLevel() end
+  while ok and #d.pieds < K.CANNE_PIEDS and not d.epuise and K.canneCarburant(120)
+      and (carburantIllimite() or d.depense + fuel - turtle.getFuelLevel() < K.CANNE_BUDGET) do
+    if not d.eau then
+      local trouve, raison = K.chercherEau(d)
+      if not trouve then
+        if raison ~= "carburant" and not d.epuise then ok, err = false, raison end
+        break
+      end
+    end
+    -- rive en vue, au moins un pied plante, plus de canne : la suite apres la pousse
+    if #d.pieds > 0 and not trouverItem(K.CANNE) then break end
+    local k = d.ligne or 0
+    if k >= K.CANNE_LIGNES then
+      d.eau, d.ligne = nil, nil         -- rive epuisee : un autre point d'eau
+    else
+      d.ligne = k + 1
+      K.ecrireCannes(d)
+      ok, err = K.canneLigne(d, k)
+    end
+  end
+  if not carburantIllimite() then d.depense = d.depense + math.max(0, fuel - turtle.getFuelLevel()) end
+  K.ecrireCannes(d)
+  if not ok then journal("Sugar Cane : " .. tostring(err)) end
+  finSable(true)
+  return coupe
+end
+
+-- Service de la gardienne, a chaque passage a la base.
+function K.cannes(force)
+  if not K.CANNES or not (etat.gardienne or force) or not atelierActif() or etat.cuisson then return end
+  local stock = contenuDepot()
+  local function n(nom) return stock[nom] or 0 end      -- inventaire compris
+  local function dire(raison)
+    if raison ~= etat.raisonCannes then
+      etat.raisonCannes = raison
+      sauver()
+      if raison then journal("Sugar Cane : " .. raison) end
+    end
+  end
+  local rechange = n(K.LINKING_TOOL) >= 2 or not K.depotControleur()
+  if not rechange and n(K.CANNE) + n(K.PAPIER) >= 5 then
+    local ok, raison = K.fabriquerLinkingTool()
+    if ok then journal("Linking Tool de rechange pret, au depot") end
+    deposer()
+    dire(raison)
+    if ok then return end
+    stock = contenuDepot()
+  end
+  local voulues = K.CANNE_RESERVE + (rechange and 0 or math.max(0, 6 - n(K.PAPIER)))
+  local d = K.lireCannes()
+  if n(K.CANNE) >= voulues and #d.pieds > 0 then return end
+  local maintenant = math.floor(os.epoch("utc") / 1000)
+  if maintenant < (d.prochaine or 0) and not force then return end
+  if #d.pieds == 0 then
+    if n(K.CANNE) > 0 and d.sansCanne then
+      -- une canne est arrivee au depot depuis l'abandon : on recommence
+      d = { pieds = {}, vues = {}, depense = 0 }
+    elseif d.epuise or d.depense >= K.CANNE_BUDGET then
+      d.sansCanne = n(K.CANNE) == 0
+      K.ecrireCannes(d)
+      dire(d.sansCanne and "aucune trouvee sur la rive. Mets-en une au depot et je la plante"
+        or "aucune rive ou planter dans un rayon de " .. K.CANNE_RAYON)
+      return
+    end
+  end
+  if slotsLibres() < 5 then return end
+  if not carburantIllimite() then
+    orienter(2)
+    local charbon = compterDans("top", estCombustible) or 0
+    if charbon < K.CANNE_CHARBON then return end   -- le charbon va d'abord a la base
+    refaireLePleinBase(0, #d.pieds > 0 and 600 or 1500)
+    if turtle.getFuelLevel() < 500 then return end
+  end
+  local aPlanter = math.min(K.CANNE_PIEDS - #d.pieds, n(K.CANNE))
+  if aPlanter > 0 then avoir(K.CANNE, aPlanter) end
+  local avaitPieds = #d.pieds > 0
+  local coupe = K.sortieCannes(d)
+  d.periode = K.CANNE_PERIODE
+  if avaitPieds then
+    journal(("Sugar Cane : %d coupee(s)"):format(coupe))
+    if coupe <= 0 then d.periode = math.min(K.CANNE_PERIODE_MAX, 2 * (d.dernierePeriode or K.CANNE_PERIODE)) end
+  end
+  d.dernierePeriode = d.periode
+  d.prochaine = math.floor(os.epoch("utc") / 1000) + (#d.pieds > 0 and d.periode or 0)
+  K.ecrireCannes(d)
+end
+
 local function passageBase()
   calibrer()
   K.stockage()
@@ -5328,6 +5715,7 @@ local function passageBase()
   K.scannerGeo()
   K.gps()
   K.gpsVerifier()
+  K.cannes()
   -- sans modem equipe (central deja equipe du sien) : en prend un au depot
   if radioPermise and not radio.actif() then
     orienter(2)
@@ -8170,6 +8558,12 @@ if args[1] == "reprendre" then
     bouclerGps()
     return
   end
+  if etat.type == "cannes" then
+    journal("Reprise de la sortie Sugar Cane")
+    if etat.mode == "sable" then finSable(true) end
+    fs.delete(FICHIER_ETAT)
+    return
+  end
   if etat.type == "tortue" then
     journal("Reprise de l'usine a tortues")
     bouclerTortue()
@@ -8368,6 +8762,31 @@ if args[1] == "tortue" then
   installerStartup()
   installerPoubelle()
   bouclerTortue()
+  return
+end
+
+-- pionniere cannes : une sortie Sugar Cane tout de suite (la gardienne le fait
+-- toute seule a ses passages a la base).
+if args[1] == "cannes" then
+  if charger() then
+    print("Un chantier est deja en cours : la gardienne s'occupe")
+    print("des cannes toute seule. Sinon 'pionniere annuler'.")
+    return
+  end
+  if not aUnePioche() then print("Il me faut une pioche !") return end
+  etat = { x = 0, y = 0, z = 0, dir = 0, type = "cannes", mode = "base" }
+  calibrer()
+  orienter(2)
+  if not inventaire("front") then print("Pas de depot derriere moi.") return end
+  sauver()
+  installerStartup()
+  installerPoubelle()
+  deposer()
+  K.cannes(true)
+  orienter(0)
+  print(("Sugar Cane : %d pied(s) plante(s)."):format(#K.lireCannes().pieds))
+  if etat.raisonCannes then print(etat.raisonCannes) end
+  fs.delete(FICHIER_ETAT)
   return
 end
 
