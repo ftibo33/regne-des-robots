@@ -201,6 +201,20 @@ do
   verifier((S.scans or 0) == 0, "aucun scan")
 end
 
+print("3b. le controleur de chunks arrive par le coffre Ender, a l'echange, et s'equipe")
+do
+  SPECIAL = {}
+  local S = nomade(false, 2)
+  S.ender = { [1] = { name = "minecraft:coal", count = 20 }, [2] = { name = "minecraft:flint", count = 3 },
+    [3] = { name = "advancedperipherals:chunk_controller", count = 1 } }
+  S.tortue.fuel = 3
+  S.limiteActions = S.actions + 1500
+  sim.lancer(S, PROG, "reprendre")
+  local porte = S.tortue.gauche == "advancedperipherals:chunk_controller" or S.tortue.droite == "advancedperipherals:chunk_controller"
+  verifier(porte or nbItems(S.tortue.inv, "advancedperipherals:chunk_controller") == 1, "la mineuse porte le controleur")
+  verifier(nbItems(S.ender, "advancedperipherals:chunk_controller") == 0, "il n'est plus dans le coffre")
+end
+
 print("4. le scanner arrive par le coffre Ender, a l'echange")
 do
   SPECIAL = {}

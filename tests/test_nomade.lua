@@ -121,6 +121,12 @@ local function jusqua(S, cond, tranches, taille)
   return e, false
 end
 
+local function nb(inv, nom)
+  local n = 0
+  for _, it in pairs(inv or {}) do if it and it.name == nom then n = n + it.count end end
+  return n
+end
+
 print("1. `pionniere nomade` sans coffre Ender : refuse")
 do
   local S = auMinage()

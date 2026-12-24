@@ -6835,13 +6835,12 @@ end
 -- sort du coffre (au-dessus) a l'echange. turtle.suckUp prend la 1re case :
 -- on y amene d'abord le scanner (pushItems du coffre vers lui-meme, comme
 -- prendreDuDepot). Sans effet si elle en a deja un. Renvoie true si recu.
-function K.prendreScannerEnder()
-  if K.aScanner() then return false end
+function K.prendreObjetEnder(nom, message)
   local ok, liste = pcall(peripheral.call, "top", "list")
   if not ok or type(liste) ~= "table" then return false end
   local k
   for s, it in pairs(liste) do
-    if it.name == K.SCANNER and (not k or s < k) then k = s end
+    if it.name == nom and (not k or s < k) then k = s end
   end
   if not k then return false end
   if k ~= 1 then
@@ -6864,8 +6863,35 @@ function K.prendreScannerEnder()
   turtle.select(slot)
   local pris = turtle.suckUp(1)
   turtle.select(1)
-  if pris then journal("Geo Scanner recu par le coffre Ender") end
+  if pris then journal(message) end
   return pris
+end
+
+function K.prendreScannerEnder()
+  if K.aScanner() then return false end
+  return K.prendreObjetEnder(K.SCANNER, "Geo Scanner recu par le coffre Ender")
+end
+
+-- Controleur de chunks equipe ou dans l'inventaire ?
+K.CONTROLEUR = "advancedperipherals:chunk_controller"
+function K.aControleur()
+  for _, c in ipairs({ "Left", "Right" }) do
+    local n = K.nomEquipe(c)
+    if n and n:find("chunk", 1, true) then return true end
+  end
+  return trouverItem(K.CONTROLEUR) ~= nil
+end
+
+-- Mineuse sans controleur de chunks : en prend un dans le coffre Ender (envoye
+-- par la gardienne) et l'equipe. Sans lui, elle s'arrete des que son chunk est
+-- decharge (loin de la base).
+function K.prendreControleurEnder()
+  if K.aControleur() then return false end
+  if not K.prendreObjetEnder(K.CONTROLEUR, "Controleur de chunks recu par le coffre Ender") then
+    return false
+  end
+  radio.restaurer()
+  return true
 end
 
 -- Le voeu de la gardienne : des cobblestones dans le coffre. 1 = « il faut du
@@ -6928,6 +6954,7 @@ function K.echangeEnder(raison)
     while true do
      K.deposerDansEnder()
       K.prendreScannerEnder()
+      K.prendreControleurEnder()
       K.prendreDansEnder(K.CIBLE_NOMADE)
       reste = K.deposerDansEnder()            -- autres piles sorties, charbon en trop
       local libre = slotsLibres() >= SLOTS_LIBRES_MIN + 1
@@ -7016,14 +7043,50 @@ function K.dotationMineuse()
       end
     end
   end
+  if not slotControleur() then avoir(K.CONTROLEUR, 1) end   -- sinon, celui du depot
   local c = slotControleur()
   if c then
     turtle.select(c)
     turtle.dropDown(1)
     journal("Controleur de chunks cede a la mineuse")
+  else
+    -- la mineuse part sans : la gardienne lui en enverra un par le coffre Ender
+    etat.controleurManque = true
+    sauver()
+    journal("ALERTE : pas de controleur de chunks pour la mineuse (ni sur moi ni au depot) : elle s'arretera loin de la base")
   end
   turtle.select(1)
   radio.equiper()          -- le modem reprend la place libre
+end
+
+-- Sort un controleur de chunks (le sien, equipe ou non, sinon celui du depot)
+-- pour le coffre jumeau. Renvoie l'emplacement, ou nil.
+function K.sortirControleur()
+  local function slot()
+    for i = 1, 16 do
+      local d = turtle.getItemDetail(i)
+      if d and d.name:find("chunk", 1, true) then return i end
+    end
+  end
+  if not slot() then
+    for _, c in ipairs({ "left", "right" }) do
+      local f = (c == "left") and turtle.getEquippedLeft or turtle.getEquippedRight
+      local ok, it = pcall(f)
+      if ok and it and it.name and it.name:find("chunk", 1, true) then
+        for i = 1, 16 do
+          if turtle.getItemCount(i) == 0 then
+            turtle.select(i)
+            if c == "left" then turtle.equipLeft() else turtle.equipRight() end
+            break
+          end
+        end
+        break
+      end
+    end
+  end
+  if not slot() then avoir(K.CONTROLEUR, 1) end
+  turtle.select(1)
+  return slot()
 end
 
 function K.allerJumeau()
@@ -7069,6 +7132,8 @@ function K.jumeauService()
   end
   etat.voeuMineuse = voulu
   sauver()
+  -- le controleur de chunks pour la mineuse, pris ici (le depot est a portee)
+  if etat.controleurManque then K.sortirControleur() end
   local ok, err = K.allerJumeau()
   local raison
   if ok then
@@ -7102,6 +7167,22 @@ function K.jumeauService()
         journal("Geo Scanner livre : la mineuse l'a pris dans le coffre Ender")
       end
     end
+    -- le controleur de chunks pose au service precedent a-t-il ete pris ?
+    if etat.controleurPose then
+      local reste = compterDans("bottom", estNom(K.CONTROLEUR))
+      if reste == 0 then
+        if K.aControleur() then
+          -- un service coupe l'a ressorti du coffre (il est sur elle, parfois
+          -- re-equipe) : il sera renvoye
+          etat.controleurPose = nil
+          sauver()
+        else
+          etat.controleurManque, etat.controleurPose = nil, nil
+          sauver()
+          journal("Controleur de chunks livre : la mineuse l'a pris dans le coffre Ender")
+        end
+      end
+    end
     -- tout sortir (tant qu'il reste de la place)
     while slotsLibres() >= 3 do
       local s
@@ -7123,6 +7204,21 @@ function K.jumeauService()
             journal("Geo Scanner pose dans le coffre jumeau")
           end
           turtle.select(1)
+        end
+      end
+      if etat.controleurManque then
+        local cs = trouverItem(K.CONTROLEUR)
+        if cs then
+          turtle.select(cs)
+          if turtle.dropDown(1) then
+            etat.controleurPose = true
+            sauver()
+            journal("Controleur de chunks pose dans le coffre jumeau pour la mineuse")
+          end
+          turtle.select(1)
+          radio.equiper()
+        else
+          journal("Controleur de chunks : aucun a envoyer (ni sur moi ni au depot)")
         end
       end
       local reste = K.CHARBON_JUMEAU
@@ -7890,6 +7986,17 @@ function K.lancerMineuse()
   return
 end
 if args[1] == "mineuse" then K.lancerMineuse() return end
+if args[1] == "controleur" then
+  -- a lancer sur la gardienne (Ctrl+T, puis `pionniere reprendre`) : la
+  -- mineuse n'a pas de controleur de chunks, la gardienne lui en envoie un
+  etat = charger()
+  if not etat then print("Aucun chantier en cours.") return end
+  etat.controleurManque, etat.controleurPose = true, nil
+  sauver()
+  print("Controleur de chunks a envoyer a la mineuse au prochain service du coffre jumeau.")
+  print("Relance : pionniere reprendre")
+  return
+end
 
 if args[1] == "reprendre" then
   etat = charger()
