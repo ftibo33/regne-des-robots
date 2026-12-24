@@ -557,8 +557,14 @@ local function creuser(sens)
   local vu, bloc = K.INSPECTER[sens]()
   if vu and bloc.name:find("^computercraft:") then sleep(1) return true end
   recolterLave(sens)
+  -- minerai sous la pioche : la galerie n'est pas sterile (voir K.ETAPES_STERILE)
+  if vu and K.estMinerai and K.estMinerai(bloc.name) then etat.sansMinerai = 0 end
   local n = 0
   while K.DETECTER[sens]() do
+    if sens == "avant" and n == 0 then
+      etat.creuses = (etat.creuses or 0) + 1       -- sauve : survit a un redemarrage
+      sauver()
+    end
     if estIndestructible(sens) then return false, "roche-mere" end
     local ok, raison = K.CREUSER[sens]()
     if not ok and K.DETECTER[sens]() then
@@ -5531,6 +5537,7 @@ end
 -- continue la ou il en etait, puis on revient.
 function K.suivreFilon(graines, racine, reprise)
   local f
+  etat.sansMinerai = 0
   if reprise then
     f = etat.filon
     if not f then return end
@@ -6100,6 +6107,15 @@ K.ECART_OR_NOMADE = 37       -- mineuse nomade : 4 de moins (y -53 -> -16)
 K.OR_PAR_HOTE = 8            -- lingots d'or par modem Ender (un par hote GPS)
 K.ETAPES_MIN = 150           -- etapes minimum dans un reseau avant d'en changer
 K.ETAPES_ALTERNE = 600       -- tranche d'alternance quand seul le charbon manque
+-- Grottes : une galerie qui avance dans le vide ne trouve rien et coute du
+-- carburant (une branche = 2 x 24 pas pour rien). Trois cases de tunnel d'un
+-- noeud sans un seul bloc a creuser devant -> on saute les branches du noeud ;
+-- une branche qui s'ouvre sur VIDE_BRANCHE cases vides de suite est laissee.
+-- Et un reseau haut / or qui n'a rien donne en ETAPES_STERILE etapes cede la
+-- place au reseau profond (comme l'alternance, sans attendre ETAPES_ALTERNE).
+K.VIDE_NOEUD = 3
+K.VIDE_BRANCHE = 5
+K.ETAPES_STERILE = 200
 K.FER_PAR_TORTUE = 7         -- lingots de fer par tortue fabriquee
 K.FER_RESERVE = 32           -- reserve de fer gardee apres les tortues de base :
                              -- sous ce seuil, retour au reseau haut
@@ -6271,6 +6287,8 @@ function K.changerReseau(nom, raison)
   K.normaliserBras()
   etat.reseau = nom
   etat.pasReseau = 0
+  etat.sansMinerai = 0
+  etat.vides = 0
   sauver()
   journal(("Reseau %s (niveau y = %d, etape %d / %d) : %s"):format(
     nom, etat.niveau, etat.etape, nbEtapes(), tostring(raison)))
@@ -6344,6 +6362,9 @@ function K.choisirReseau()
   end
   if actif == "or" and voulu == "or" and depuis >= K.ETAPES_ALTERNE then
     voulu, raison = "profond", "alternance (or rare, retour au fond)"
+  end
+  if actif ~= "profond" and voulu == actif and (etat.sansMinerai or 0) >= K.ETAPES_STERILE then
+    voulu, raison = "profond", "rien trouve en " .. (etat.sansMinerai or 0) .. " etapes (grotte ?)"
   end
   -- 3 diamants trouves au fond et fer a chercher : on monte tout de suite
   -- (sans attendre ETAPES_MIN, qui ne sert qu'a eviter les allers-retours)
@@ -7020,6 +7041,33 @@ function K.creuserPuits()
   return true
 end
 
+-- Apres l'etape i : la case a-t-elle ete avancee sans creuser (vide) ? Une
+-- suite de cases vides = grotte : on saute les branches du noeud, ou le reste
+-- de la branche. Les parois, le sol et le plafond restent regardes par
+-- K.flancs / K.sondeParois a chaque case.
+function K.suiteGrotte(i, genre, j, creuses0)
+  local debut = (genre == "tunnel" and j == 0)
+    or (genre == "branche" and (j == 3 or j == 3 + etat.branche))
+  if debut then etat.vides = 0 end
+  if (etat.creuses or 0) ~= creuses0 then
+    etat.vides = 0
+    etat.grotteDite = nil
+    return
+  end
+  etat.vides = (etat.vides or 0) + 1
+  if etat.etape ~= i then return end      -- deja saute (Geo Scanner)
+  if genre == "noeud" and etat.vides >= K.VIDE_NOEUD then
+    etat.etape = i + 2 * etat.branche
+    if not etat.grotteDite then
+      journal(("Grotte : branches sautees (x=%d z=%d)"):format(etat.x, etat.z))
+      etat.grotteDite = true
+    end
+  elseif genre == "branche" and etat.vides >= K.VIDE_BRANCHE then
+    etat.etape = K.finBranche(i, j)
+    journal(("Grotte : branche laissee (x=%d z=%d)"):format(etat.x, etat.z))
+  end
+end
+
 function K.minerGaleries()
   if etat.mode == "sable" then
     finSable(true)
@@ -7070,6 +7118,13 @@ function K.minerGaleries()
           K.echec("Retour impossible (" .. tostring(err) .. ")")
         end
       end
+      -- repere de l'etape, sauve : une etape reprise apres un redemarrage garde
+      -- le sien (la case est deja creusee, ce n'est pas du vide)
+      if not (etat.repere and etat.repere[1] == i) then
+        etat.repere = { i, etat.creuses or 0 }
+        sauver()
+      end
+      local creuses0 = etat.repere[2]
       if pret then
         local ok, err = K.allerGalerie(x, y, z)
         if not ok then
@@ -7096,6 +7151,8 @@ function K.minerGaleries()
             etat.etape = i + 2 * etat.branche
           end
           etat.pasReseau = (etat.pasReseau or 0) + 1
+          etat.sansMinerai = (etat.sansMinerai or 0) + 1
+          K.suiteGrotte(i, genre, j, creuses0)
           sauver()
           if i % 50 == 0 then
             journal(("Etape %d / %d, carburant %s"):format(i, nbEtapes(), tostring(turtle.getFuelLevel())))

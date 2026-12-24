@@ -134,5 +134,28 @@ do
   verifier(libre(S, -4, -35, 4) and libre(S, 4, -35, 7), "autres branches creusees")
 end
 
+print("6. grotte : branches sautees, branches laissees")
+do
+  -- couloir vide x=0, z=2..9 (comme une grotte traversee par le tunnel)
+  local function essai(grotte)
+    local S = base({ fuel = 5000 })
+    if grotte then
+      for z = 2, 9 do for y = -36, -34 do S.poser(0, y, z, nil) end end
+    end
+    local f0 = S.actions
+    local ok, err = sim.lancer(S, PROG, "galeries", "9", "4")
+    return S, ok, err, S.actions - f0
+  end
+  local S0, ok0, _, cout0 = essai(false)
+  local S1, ok1, err1, cout1 = essai(true)
+  verifier(ok0 and ok1, "termine " .. tostring(err1))
+  verifier(libre(S0, 1, -35, 4) and libre(S0, 1, -35, 7), "sans grotte : branches creusees")
+  verifier(not libre(S1, 1, -35, 4) and not libre(S1, -1, -35, 5), "grotte : branches du 1er noeud sautees")
+  verifier(cout1 < cout0, "moins de deplacements dans la grotte (" .. cout1 .. " < " .. cout0 .. ")")
+  local dit = false
+  for _, l in ipairs(S1.sortie) do if tostring(l):find("Grotte") then dit = true end end
+  verifier(dit, "le journal parle de la grotte")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
