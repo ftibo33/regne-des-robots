@@ -221,6 +221,19 @@ function M.nouveau(opts)
       -- Storage Controller : une case = un type d'objet, jusqu'a 512 (2x2 : 8 piles)
       local CAP = 512
       local reste = n
+      if b.ordre then
+        -- comme CC:Tweaked + NeoForge : premiere case qui accepte, dans l'ordre (vide ou meme objet)
+        for s = 1, b.taille do
+          if reste == 0 then break end
+          local it = b.inv[s]
+          if not it then
+            local k = math.min(reste, CAP); b.inv[s] = { name = nom, count = k }; reste = reste - k
+          elseif it.name == nom and it.count < CAP then
+            local k = math.min(reste, CAP - it.count); it.count = it.count + k; reste = reste - k
+          end
+        end
+        return n - reste
+      end
       for s = 1, b.taille do
         local it = b.inv[s]
         if it and it.name == nom and it.count < CAP then
@@ -805,6 +818,28 @@ function M.nouveau(opts)
           if cible then cible.count = cible.count + k else b2.inv[aCase] = { name = it.name, count = k } end
           it.count = it.count - k
           if it.count == 0 then b.inv[de] = nil end
+          return k
+        end,
+        pullItems = function(de, deCase, limite, aCase)
+          local b2 = blocCote(de)
+          if not (b2 and b2.inv) then error("Source '" .. de .. "' does not exist") end
+          local it = b2.inv[deCase]
+          if not it then return 0 end
+          local cap = b.tiroirs and 512 or pile(it.name)
+          local k = math.min(limite or 64, it.count, pile(it.name))
+          if aCase then
+            if aCase < 1 or aCase > taille then error("To slot is out of range") end
+            local cible = b.inv[aCase]
+            if cible and cible.name ~= it.name then return 0 end
+            k = math.min(k, cap - (cible and cible.count or 0))
+            if k <= 0 then return 0 end
+            if cible then cible.count = cible.count + k else b.inv[aCase] = { name = it.name, count = k } end
+          else
+            k = inserer(b, nil, it.name, k)
+            if k <= 0 then return 0 end
+          end
+          it.count = it.count - k
+          if it.count == 0 then b2.inv[deCase] = nil end
           return k
         end,
         list = function()
