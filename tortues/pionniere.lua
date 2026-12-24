@@ -6736,6 +6736,12 @@ function K.journalMateriel()
     if it and it.name:find("chunk", 1, true) then sac = true end
   end
   local chunky = (g:find("chunk", 1, true) or d:find("chunk", 1, true)) and true or false
+  if etat and etat.nomade and etat.sansBase then
+    -- le repere de la mineuse n'est pas celui de la base : origine au berceau
+    -- (0, 0, -4 de la base), avant a l'oppose de la base, droite = gauche de la base
+    journal(("Repere : le mien (origine au berceau, avant a l'oppose de la base). Repere de la base : x=%d y=%d z=%d"):format(
+      -(etat.x or 0), etat.y or 0, -4 - (etat.z or 0)))
+  end
   journal(("Demarrage : equipe gauche=%s droite=%s, controleur de chunks %s%s, carburant %d"):format(
     g, d, chunky and "equipe" or (sac and "dans le sac (pas equipe)" or "ABSENT"),
     (not chunky and etat and etat.nomade and (math.abs(etat.x or 0) > 100 or math.abs(etat.z or 0) > 100))
