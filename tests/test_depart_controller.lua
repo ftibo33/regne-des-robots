@@ -46,10 +46,10 @@ local KIT = {
   { "enderstorage:ender_chest", 2 }, { "mekanism:basic_fluid_tank", 1 },
   { "minecraft:oak_sapling", 16 }, { "minecraft:dirt", 8 },
   { "advancedperipherals:chunk_controller", 1 },
-  { "functionalstorage:linking_tool", 1 },
 }
-local function base(buches)
+local function base(buches, sansOutil)
   local S = sim.nouveau({ fuel = 3000, monde = monde })
+  if not sansOutil then S.ajouter("functionalstorage:linking_tool", 1) end   -- a la main : seulement dans la tortue
   S.poser(0, 0, -1, { name = "functionalstorage:storage_controller", inv = {}, taille = 16, tiroirs = true })
   S.depot = S.bloc(0, 0, -1)
   for i, it in ipairs(KIT) do
@@ -111,6 +111,8 @@ local function jouer(titre, buches, attendu)
   local j = lire(S.dossier .. "/journal") or ""
   if os.getenv("DBG") == "2" then print(j) end
   verifier(bloque == 0, "jamais bloquee sur « Coffre de depot plein »")
+  if os.getenv("DBG3") then for _, l in ipairs(S.sortie) do if l:find("Linking", 1, true) then print("SORTIE: " .. l) end end end
+  verifier(not table.concat(S.sortie, "\n"):find("Linking Tool dans mon inventaire", 1, true), "le controle du kit ne se plaint pas du Linking Tool (dans la tortue)")
   verifier(not S.casse, "rien de casse")
   local e = S.textutils.unserialize(lire(S.dossier .. "/etat_pionniere") or "nil") or {}
   verifier(e.plan == "galeries" and (e.etape or 0) > 0, "elle mine toujours (etape " .. tostring(e.etape) .. ")")
@@ -124,6 +126,7 @@ verifier(S.depot.taille == 32, "Controller : 32 cases (" .. S.depot.taille .. ")
 print("2. 16 buches seulement : Controller plein, objets neufs refuses -> gardes sur elle, sans attente")
 do
   local S = base(16)
+  S.depot.inv[16] = { name = "minecraft:flint", count = 1 }     -- la derniere case est prise : Controller plein
   S.ajouter("minecraft:diamond", 3)
   S.ajouter("minecraft:gold_ingot", 4)
   S.ajouter("minecraft:lapis_lazuli", 5)
@@ -138,8 +141,19 @@ do
       garde = garde + it.count
     end
   end
+  if os.getenv("DBG3") then for _, it in pairs(S.t.inv) do print("INV", it.name, it.count) end end
   verifier(garde == 12, "rien de perdu : les 12 objets refuses sont sur elle (" .. garde .. ")")
   verifier(not S.casse, "rien de casse")
+end
+
+print("3. sans Linking Tool dans la tortue : avertissement facultatif, elle continue")
+do
+  local S = base(nil, true)
+  S.limiteActions = S.actions + 400
+  sim.lancer(S, PROG, "base")
+  local o = table.concat(S.sortie, "\n")
+  verifier(o:find("Linking Tool", 1, true) ~= nil and o:find("Facultatif", 1, true) ~= nil, "avertissement Linking Tool")
+  verifier(o:find("INDISPENSABLE", 1, true) == nil, "pas d'attente")
 end
 
 if echecs > 0 then print(echecs .. " ECHEC(S)") os.exit(1) end

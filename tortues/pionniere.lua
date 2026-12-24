@@ -7511,6 +7511,9 @@ function K.bilanKit()
   if lot.chunk < 1 and not nomEquipe(contient("chunk")) then
     avert[#avert + 1] = "chunk controller (Chunky)"
   end
+  if K.depotControleur() and compterInventaire(estNom(K.LINKING_TOOL)) + (compterDans("front", estNom(K.LINKING_TOOL)) or 0) < 1 then
+    avert[#avert + 1] = "Linking Tool dans mon inventaire (pour les Drawers)"
+  end
   if lot.tank < 1 then
     avert[#avert + 1] = "Basic Fluid Tank avec 6 seaux de lave (sinon 6 Lava Bucket)"
   end
