@@ -151,5 +151,48 @@ do
   verifier(drawers(S) == 2 and S.depot.taille == 2, "liaison refaite (" .. S.depot.taille .. " cases)")
 end
 
+local function controleurOrdre(inv, taille)
+  return { name = "functionalstorage:storage_controller", inv = inv, taille = taille, tiroirs = true, ordre = true }
+end
+local function pop(inv, nom)
+  local l = {}
+  for s, it in pairs(inv) do if it.name == nom then l[#l + 1] = s .. ":" .. it.count end end
+  table.sort(l)
+  return table.concat(l, " ")
+end
+
+print("9. doublons deja dans le Controller : regroupes, coffre du haut intact")
+do
+  local S = base(false)
+  S.poser(0, 0, -1, controleurOrdre({
+    [1] = { name = "minecraft:cobblestone", count = 10 },
+    [2] = { name = "minecraft:redstone", count = 204 },
+    [3] = { name = "minecraft:glass", count = 3 },
+    [4] = { name = "minecraft:redstone", count = 2 },
+    [5] = { name = "minecraft:glass", count = 242 } }, 8))
+  S.depot = S.bloc(0, 0, -1)
+  local ok, err = sim.lancer(S, PROG, "stockage")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(pop(S.depot.inv, "minecraft:redstone") == "2:206", "redstone : une seule case (" .. pop(S.depot.inv, "minecraft:redstone") .. ")")
+  verifier(pop(S.depot.inv, "minecraft:glass") == "3:245", "verre : une seule case, la plus proche du debut (" .. pop(S.depot.inv, "minecraft:glass") .. ")")
+  verifier(S.depot.inv[1].count == 10, "cobblestone intacte")
+  local n = 0
+  for _ in pairs(S.carbu.inv) do n = n + 1 end
+  verifier(n == 1 and S.carbu.inv[1].count == 64, "coffre du haut : charbon seul, tampon vide")
+end
+
+print("10. depot en case vide plus tot : le doublon est regroupe aussitot")
+do
+  local S = base(false)
+  S.poser(0, 0, -1, controleurOrdre({ [3] = { name = "minecraft:redstone", count = 200 } }, 4))
+  S.depot = S.bloc(0, 0, -1)
+  S.ajouter("functionalstorage:oak_1", 1)
+  S.ajouter("functionalstorage:linking_tool", 1)
+  S.ajouter("minecraft:redstone", 5)
+  local ok, err = sim.lancer(S, PROG, "stockage")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(pop(S.depot.inv, "minecraft:redstone") == "1:205", "redstone : une seule case (" .. pop(S.depot.inv, "minecraft:redstone") .. ")")
+end
+
 if echecs > 0 then print(echecs .. " ECHEC(S)") os.exit(1) end
 print("TOUT EST BON")

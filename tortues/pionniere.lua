@@ -2217,7 +2217,7 @@ end
 -- prendreDuDepot), un redemarrage au milieu ne laisse rien en route.
 function K.regrouperDepot()
   orienter(2)
-  if K.depotControleur() then return 0 end      -- les Drawers regroupent seuls
+  if K.depotControleur() then return K.regrouperControleur() end
   local ok, contenu = pcall(peripheral.call, "front", "list")
   if not ok or type(contenu) ~= "table" then return 0 end
   local parNom = {}
@@ -3932,6 +3932,77 @@ function K.retirerDuControleur(nom, n)
   return pris
 end
 
+-- Un meme objet dans plusieurs cases du Controller : turtle.drop (CC:Tweaked,
+-- ForgeItemContainer.move) insere dans la PREMIERE case qui accepte, dans l'ordre
+-- de liaison des Drawers, sans chercher avant la case qui contient deja cet
+-- objet. Une case videe plus tot (un stock tombe a 0) recoit donc le depot suivant.
+-- On regroupe : chaque doublon passe par un tampon du coffre du haut
+-- (pushItems du Controller vers le coffre, puis pullItems vers la case voulue
+-- du Controller), dans la case la plus proche du debut. Rend le nombre de cases liberees.
+function K.regrouperControleur()
+  orienter(2)
+  if not (peripheral.hasType and peripheral.hasType("top", "inventory")) then return 0 end
+  local ok, contenu = pcall(peripheral.call, "front", "list")
+  if not ok or type(contenu) ~= "table" then return 0 end
+  local parNom = {}
+  for slot, it in pairs(contenu) do
+    local l = parNom[it.name] or {}
+    parNom[it.name] = l
+    l[#l + 1] = { slot = slot, n = it.count }
+  end
+  local doublons = false
+  for _, piles in pairs(parNom) do if #piles > 1 then doublons = true end end
+  if not doublons then return 0 end
+  -- une case libre du coffre du haut sert de tampon
+  local okS, taille = pcall(peripheral.call, "top", "size")
+  local okH, haut = pcall(peripheral.call, "top", "list")
+  if not (okS and okH and type(taille) == "number" and type(haut) == "table") then return 0 end
+  local tampon
+  for s = taille, 1, -1 do
+    if not haut[s] then tampon = s; break end
+  end
+  if not tampon then return 0 end
+  local function appel(cote, methode, ...)
+    local okA, r = pcall(peripheral.call, cote, methode, ...)
+    return okA and type(r) == "number" and r or 0
+  end
+  local liberees, deplaces = 0, 0
+  for nom, piles in pairs(parNom) do
+    if #piles > 1 then
+      table.sort(piles, function(a, b) return a.slot < b.slot end)
+      local okD, det = pcall(peripheral.call, "front", "getItemDetail", piles[1].slot)
+      local max = (okD and type(det) == "table" and det.maxCount) or 64
+      if max > 1 then
+        local cible = piles[1].slot
+        for k = 2, #piles do
+          local reste, bloque = piles[k].n, false
+          for _ = 1, 40 do
+            if reste <= 0 or bloque then break end
+            local m = appel("front", "pushItems", "top", piles[k].slot, math.min(max, reste), tampon)
+            if m <= 0 then break end
+            local r = appel("front", "pullItems", "top", tampon, m, cible)
+            if r < m then
+              -- case cible pleine ou objet different : le reste retourne d'ou il vient
+              bloque = true
+              local rend = m - r
+              rend = rend - appel("front", "pullItems", "top", tampon, rend, piles[k].slot)
+              if rend > 0 then appel("front", "pullItems", "top", tampon, rend) end
+            end
+            reste = reste - r
+            deplaces = deplaces + r
+          end
+          if reste <= 0 then liberees = liberees + 1 end
+          if bloque then break end
+        end
+      end
+    end
+  end
+  if liberees > 0 then
+    journal(("Depot : %d case(s) du Controller liberee(s) en regroupant les doublons (%d objets deplaces)"):format(liberees, deplaces))
+  end
+  return liberees
+end
+
 -- Un Drawer porte par la tortue : case, nom, nombre de cases d'objets.
 function K.drawerSurMoi()
   for slot = 1, 16 do
@@ -4034,6 +4105,7 @@ function K.stockage()
   local cap = #K.STOCK_X * K.STOCK_COUCHES
   local libres, taille = K.libresDepot()
   if not libres then return end
+  if K.regrouperControleur() > 0 then libres, taille = K.libresDepot() end
   local aRelier = s.aRelier or {}
   local besoin = taille == 0 or libres <= K.STOCK_LIBRES_MIN
   if #aRelier == 0 then
