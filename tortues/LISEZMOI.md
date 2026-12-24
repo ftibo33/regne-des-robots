@@ -411,7 +411,7 @@ But : ne jamais manquer de charbon. Une tortue dédiée cultive des chênes ; la
 
 **Pousses, déchets, restes de cime** (PR « récolter plus de bois ») :
 - Les feuilles d'un arbre coupé se décomposent en 1 à 2 minutes et lâchent des pousses, des bâtons et des pommes, qui restent 5 minutes par terre. Après avoir replanté, elle attend 150 s, puis **survole à y = 1 la cime (5 x 5 sans les coins)** et ramasse ce qui est au sol (`suckDown`), environ 25 de carburant pour 2 pousses, contre 90 pour balayer les feuilles. Le balayage n'a lieu que si le stock de pousses est à 0 (`POUSSES_MIN = 1`).
-- **Restes de cime** : des feuilles qui restent en hauteur après la coupe trahissent une bûche orpheline (les feuilles ne se décomposent qu'à plus de 6 blocs de toute bûche). Elle monte la colonne en regardant les 4 côtés, puis suit les branches depuis les niveaux signalés.
+- **Restes de cime** : des feuilles qui restent en hauteur trahissent une bûche orpheline (les feuilles ne se décomposent qu'à plus de 6 blocs de toute bûche). Ce contrôle coûte environ 50 de carburant : il n'a lieu qu'**à la tournée suivante** et seulement après un gros arbre (7 bûches ou plus, ou suivi de branches inachevé), quand les feuilles sont toutes tombées. Le ramassage au sol (attente de 150 s) n'a lieu que si le stock de pousses est sous 6. Priorité de Frank : la production avant l'entretien du boisé.
 - **Arbres naturels** croisés en route : les bûches rencontrées sont notées et suivies si un de ses emplacements est proche.
 - **Déchets** : pommes et graines de blé sont jetés au parking ou en forêt, jamais face à un coffre (ils n'iront plus au dépôt). Les graines Ender Tendril ne sont jamais jetées.
 

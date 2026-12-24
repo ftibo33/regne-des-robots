@@ -62,6 +62,7 @@ local RESERVE = 60          -- carburant jamais depense en tournee (de quoi rent
 local DEPANNAGE = 150       -- sous ce niveau, sans charbon au coffre, elle brule des buches de sa recolte
 local POUSSES_MIN = 1       -- sans pousse du tout au moment de couper, elle balaie les feuilles (dernier recours : ~90 de carburant pour ~2 pousses)
 local POUSSES_CIBLE = 6     -- sous ce stock, elle ramasse au sol les pousses tombees des feuilles qui se decomposent
+local GROS_ARBRE = 7        -- buches : au-dela, branches a verifier a la tournee suivante
 local DELAI_RAMASSAGE = 150 -- s apres la coupe : ~90 % des feuilles sont tombees, les pousses restent 5 min au sol
 local RAYON_BRANCHES = 4    -- les branches d'un gros chene (a branches) se suivent jusqu'a 4 cases du tronc
 local H_RATISSAGE = 12      -- hauteur explore au-dessus d'un emplacement pour retrouver des branches laissees
@@ -1232,25 +1233,26 @@ local function tournee(permis, buches, urgence)
           local tCoupe = maintenant()
           local p, pe = planter(a, s)
           if not p then journal("Pas replante : " .. tostring(pe)) end
-          -- apres la decomposition des feuilles (attente gratuite : l'economie avant
-          -- la vitesse) : pousses tombees au sol, puis detecteur de branches oubliees
-          if not urgence and peutPayer(a, cout.ramasse + cout.ratisse) then
+          -- gros arbre (chene a branches : 7 buches ou plus) : ses branches en
+          -- diagonale peuvent etre invisibles depuis la colonne. Le detecteur de
+          -- restes de cime coute ~50 de carburant et ne trouve presque rien sur un
+          -- chene ordinaire : il passe a la tournee suivante (les feuilles sont
+          -- alors toutes tombees, donc plus de fausse alerte), seulement ici.
+          if gain >= GROS_ARBRE then s.reste = true end
+          -- pousses tombees au sol, seulement si le stock est bas (attente
+          -- gratuite apres la chute des feuilles : l'economie avant la vitesse)
+          if not urgence and compter(estLaPousse) < POUSSES_CIBLE and peutPayer(a, cout.ramasse) then
             local reste = tCoupe + DELAI_RAMASSAGE - maintenant()
             if reste > 0 then
               local info = { role = "bucheronne", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
                 mode = "attente", message = "j'attends la chute des feuilles de " .. a.cle }
               if radio and radio.dormir then radio.dormir(reste, info) else sleep(reste) end
             end
-            if compter(estLaPousse) < POUSSES_CIBLE then
-              local fp = carburant()
-              local n = ramasserPousses(a)
-              mesurer(cout, "ramasse", fp ~= math.huge and (fp - carburant()) or nil)
-              journal(("Pousses ramassees au sol autour de %s : %d (stock %d), %s de carburant"):format(
-                a.cle, n, compter(estLaPousse), tostring(fp ~= math.huge and (fp - carburant()) or "?")))
-            end
-            local fr = carburant()
-            if not ratisser(a, urgence) then s.reste = true end
-            mesurer(cout, "ratisse", fr ~= math.huge and (fr - carburant()) or nil)
+            local fp = carburant()
+            local n = ramasserPousses(a)
+            mesurer(cout, "ramasse", fp ~= math.huge and (fp - carburant()) or nil)
+            journal(("Pousses ramassees au sol autour de %s : %d (stock %d), %s de carburant"):format(
+              a.cle, n, compter(estLaPousse), tostring(fp ~= math.huge and (fp - carburant()) or "?")))
           end
         end
       else
