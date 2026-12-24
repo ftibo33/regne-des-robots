@@ -137,6 +137,11 @@ do
   S.depot.inv[25] = { name = "minecraft:oak_sapling", count = 12 }
   S.depot.inv[26] = { name = "minecraft:birch_sapling", count = 3 }
   S.depot.inv[27] = { name = "minecraft:dirt", count = 8 }
+  -- disquette deja encombree par les programmes d'autres roles
+  os.execute("mkdir -p " .. S.dossier .. "/disk")
+  for _, n in ipairs({ "fermiere", "mineuse" }) do
+    local f = io.open(S.dossier .. "/disk/" .. n .. ".lua", "w"); f:write("-- vieux"); f:close()
+  end
   local ok, err = sim.lancer(S, PROG, "tortue", "bucheronne")
   verifier(ok, "termine sans erreur " .. tostring(err))
   local t = S.bloc(0, 0, -4)
@@ -147,6 +152,9 @@ do
   verifier((lireFichier(S.dossier .. "/disk/role_tortue") or ""):find("bucheronne") ~= nil, "role bucheronne sur la disquette")
   verifier(lireFichier(S.dossier .. "/disk/bucheronne.lua") == lireFichier("tortues/bucheronne.lua"),
     "bucheronne.lua sur la disquette")
+  verifier(lireFichier(S.dossier .. "/disk/fermiere.lua") == nil
+    and lireFichier(S.dossier .. "/disk/mineuse.lua") == nil,
+    "programmes des autres roles retires de la disquette")
   verifier(not S.casse, "aucun coffre, four ou poubelle casse")
 end
 

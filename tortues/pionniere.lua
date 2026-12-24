@@ -2533,6 +2533,18 @@ local function ecrireDisquette(role)
     f.close()
     return ecrire(nom, t)
   end
+  -- La disquette (125 000 octets) ne peut pas porter tous les programmes de
+  -- role a la fois : on retire ceux des autres roles (la tortue neuve n'en
+  -- installe qu'un) avant d'ecrire, ce qui libere aussi une disquette
+  -- deja pleine.
+  for _, autre in ipairs({"pionniere", "bucheronne", "fermiere", "mineuse"}) do
+    if autre ~= role and fs.exists(chemin .. "/" .. autre .. ".lua") then
+      fs.delete(chemin .. "/" .. autre .. ".lua")
+    end
+  end
+  if not role and fs.exists(chemin .. "/role_tortue") then
+    fs.delete(chemin .. "/role_tortue")
+  end
   if not copier("central.lua") then return false, "ecriture de central.lua impossible" end
   copier("maj.lua")
   copier("radio.lua")
