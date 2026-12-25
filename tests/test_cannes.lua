@@ -150,6 +150,7 @@ do
   S.carbu.inv = { { name = "minecraft:coal", count = 40 } }
   lancer(S)
   verifier((S.pas or 0) == 0, "aucun pas")
+  verifier(S.sortie[#S.sortie]:find("charbons") ~= nil, "et dit pourquoi : " .. S.sortie[#S.sortie])
 end
 
 print("5. arrets en pleine sortie : elle rentre, rien n'est perdu")
@@ -180,6 +181,24 @@ do
   verifier(ok and rentree(S) and #pieds(S) == 1, "un pied plante, de retour " .. tostring(err))
   local e = etat()
   verifier(e.gardienne and e.mode == "base" and e.etape == 12 and e.repere == "garde" and not e.canneVol, "chantier intact")
+end
+
+print("7. gardienne avec des fours en cuisson : outil fabrique puis cannes plantees")
+do
+  local S = base(riviere, { [CANNE] = 10, ["minecraft:gold_ingot"] = 10, ["minecraft:diamond"] = 5,
+    ["functionalstorage:oak_4"] = 1 })
+  S.t.fuel = 1954
+  S.carbu.inv = {}                        -- pas de charbon, mais assez de carburant
+  local f = io.open(S.dossier .. "/etat_pionniere", "w")
+  f:write(S.textutils.serialize({ x = 0, y = 0, z = 0, dir = 0, type = "base", mode = "base", gardienne = true,
+    plan = "galeries", etape = 358, cuisson = true, fours = 4 })); f:close()
+  local ok, err = sim.lancer(S, PROG, "cannes")
+  verifier(ok and rentree(S), "de retour " .. tostring(err))
+  verifier(total(S, OUTIL) == 2, "Linking Tool de rechange fabrique")
+  verifier(#pieds(S) == 3, "3 pieds plantes dans la meme commande (" .. #pieds(S) .. ")")
+  local bilan
+  for _, l in ipairs(S.sortie) do bilan = l:match("^Bilan : .*") or bilan end
+  verifier(bilan ~= nil, "bilan affiche : " .. tostring(bilan))
 end
 
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
