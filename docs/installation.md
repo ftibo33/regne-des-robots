@@ -187,7 +187,7 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Floppy Disk | 1 | Transmettre les programmes au central et aux nouvelles tortues |
 | Wireless Modem | 1 | Le sien, pour parler au central. Il reste dans l'inventaire (voir Chunky Turtle plus bas) ; elle l'échange brièvement contre son contrôleur de chunks toutes les 5 minutes pour envoyer son état |
 | Ender Pearl | 16 (une pile) | Une perle par modem sans fil (8 pierres + 1 perle) : ordinateur central, pionnière, 4 hôtes GPS, les premières tortues, plus une réserve. Voir plus bas |
-| Ender Chest (Ender Storage) | 2, **facultatif** : sans eux, la base les fabrique (laine tondue sur un mouton sauvage, voir `tortues/LISEZMOI.md`, section « Laine et Ender Chests »), mais la mineuse naît bien plus tard | Mineuse nomade : la pionnière les dépose au dépôt dès son premier passage, puis en reprend deux à la naissance de la mineuse : le 1er va à la mineuse, le 2e (même couleur) et sert de coffre jumeau à la base (voir « Mineuse nomade » plus bas) |
+| Ender Chest (Ender Storage) | 2 | Mineuse nomade : la pionnière les dépose au dépôt dès son premier passage, puis en reprend deux à la naissance de la mineuse : le 1er va à la mineuse, le 2e (même couleur) et sert de coffre jumeau à la base (voir « Mineuse nomade » plus bas) |
 | Basic Fluid Tank (Mekanism) | 1, **rempli de 6 seaux de lave par toi** | Réserve de lave des 2 Heat Generators (3 seaux chacun). À l'installation : pose le tank, verse-y 6 Lava Bucket (clic droit), reprends-le (il garde son contenu) et mets-le au dépôt. La pionnière le pose au bord de l'atelier (x = -10, y = 1) et y puise un seau à la fois avec un Bucket vide (`turtle.place()`, validé en jeu le 23 déc.). À défaut, 6 Lava Bucket au dépôt marchent aussi |
 | Graines d'Ender Tendril | 4 | Culture de perles : la pionnière les donne à la première tortue fermière, qui les plante sous la base |
 | Oak Sapling (pousse de chêne) | 16 | `pionniere base` les dépose au coffre de dépôt dès le premier passage ; la bûcheronne les reçoit à sa naissance (voir plus bas) |
@@ -391,6 +391,8 @@ Dans `pionniere base`, une fois le central et son modem Ender posés, la pionni�
 
 
 ## Mineuse nomade (coffre Ender Storage)
+
+Les 2 Ender Chests du kit sont **facultatifs** : sans eux, la base essaie de les fabriquer (voir `tortues/LISEZMOI.md`, section « Laine et Ender Chests »), mais la mineuse naît bien plus tard.
 
 Au lieu de rentrer à la base quand son inventaire est plein ou son carburant bas, la pionnière peut porter un coffre Ender (mod Ender Storage) : elle le pose sur place (au-dessus d'elle), y vide son stock, y prend du charbon qu'elle brûle, puis le casse et le reprend. Un coffre de même couleur à la base partage son contenu : celui qui tient la base le vide dans le dépôt et y met du charbon.
 

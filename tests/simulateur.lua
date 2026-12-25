@@ -577,6 +577,14 @@ function M.nouveau(opts)
   local RECETTES = {
     { produit = "minecraft:furnace", n = 1,
       grille = { [1] = C, [2] = C, [3] = C, [5] = C, [7] = C, [9] = C, [10] = C, [11] = C } },
+    -- Ender Chests (Ender Storage)
+    { produit = "minecraft:shears", n = 1, grille = { [2] = "minecraft:iron_ingot", [5] = "minecraft:iron_ingot" } },
+    { produit = "minecraft:blaze_rod", n = 1, grille = { [1] = "minecraft:blaze_powder",
+      [5] = "minecraft:blaze_powder", [9] = "minecraft:blaze_powder" } },
+    { produit = "enderstorage:ender_chest", n = 1,
+      grille = { [1] = "minecraft:blaze_rod", [2] = "minecraft:white_wool", [3] = "minecraft:blaze_rod",
+                 [5] = "minecraft:obsidian", [6] = "minecraft:chest", [7] = "minecraft:obsidian",
+                 [9] = "minecraft:blaze_rod", [10] = "minecraft:ender_pearl", [11] = "minecraft:blaze_rod" } },
     { produit = "minecraft:glass_pane", n = 16,
       grille = { [1] = V, [2] = V, [3] = V, [5] = V, [6] = V, [7] = V } },
     { produit = "computercraft:computer_normal", n = 1,
@@ -638,14 +646,6 @@ function M.nouveau(opts)
       grille = { [1] = "minecraft:redstone", [2] = "mekanism:basic_control_circuit", [3] = "minecraft:redstone",
                  [5] = "minecraft:iron_ingot", [6] = "mekanism:steel_casing", [7] = "minecraft:iron_ingot",
                  [9] = "minecraft:redstone", [10] = "mekanism:basic_control_circuit", [11] = "minecraft:redstone" } },
-    -- Ender Chests (Ender Storage)
-    { produit = "minecraft:shears", n = 1, grille = { [2] = "minecraft:iron_ingot", [5] = "minecraft:iron_ingot" } },
-    { produit = "minecraft:blaze_rod", n = 1, grille = { [1] = "minecraft:blaze_powder",
-      [5] = "minecraft:blaze_powder", [9] = "minecraft:blaze_powder" } },
-    { produit = "enderstorage:ender_chest", n = 1,
-      grille = { [1] = "minecraft:blaze_rod", [2] = "minecraft:white_wool", [3] = "minecraft:blaze_rod",
-                 [5] = "minecraft:obsidian", [6] = "minecraft:chest", [7] = "minecraft:obsidian",
-                 [9] = "minecraft:blaze_rod", [10] = "minecraft:ender_pearl", [11] = "minecraft:blaze_rod" } },
     -- usine a tortues
     { produit = "minecraft:oak_planks", n = 4, grille = { [1] = "minecraft:oak_log" } },
     { produit = "functionalstorage:oak_4", n = 4, grille = { [1] = "minecraft:chest",
