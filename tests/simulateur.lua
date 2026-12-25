@@ -417,14 +417,28 @@ function M.nouveau(opts)
       -- a 1 ou 2 blocs dans ce sens (portee de 1,5 bloc, mouton de 1,3 de haut)
       if it.name == "minecraft:shears" then
         for _, m in ipairs(S.moutons or {}) do
+          -- S.repousse : secondes pour que la laine revienne (mouton ne d'un oeuf)
+          if m.oeuf and m.laine == 0 and S.repousse and S.temps - m.tondu >= S.repousse then m.laine = m.repousse or 1 end
           if m.x == x and m.z == z and (y == m.y or (sens == "bas" and y == m.y + 1)) and (m.laine or 0) > 0 then
             ajouter(m.nom or "minecraft:white_wool", m.laine)
-            m.laine = 0
+            m.laine, m.tondu = 0, S.temps
             S.tontes = (S.tontes or 0) + 1
             return true
           end
         end
         return false, "Cannot place item here"
+      end
+      -- oeuf de mouton : sur le bloc voisin (le mouton nait alors dans la case de
+      -- la tortue, S.moutonDansTortue) ou sur celui d'apres (il nait devant)
+      if it.name == "minecraft:sheep_spawn_egg" then
+        local cx, cy, cz = x, y, z
+        if b then cx, cy, cz = T.x, T.y, T.z; S.moutonDansTortue = true
+        elseif not S.bloc(2 * x - T.x, 2 * y - T.y, 2 * z - T.z) then return false, "Cannot place item here" end
+        S.moutons = S.moutons or {}
+        S.moutons[#S.moutons + 1] = { x = cx, y = cy, z = cz, oeuf = true, tondu = 0,
+          laine = S.laineOeuf or 2, nom = S.couleurOeuf }
+        retirer(T.sel, 1)
+        return true
       end
       -- Linking Tool (Functional Storage) : utilise sur le Controller puis sur un Drawer
       if it.name == "functionalstorage:linking_tool" then
