@@ -30,6 +30,8 @@
 --      pionniere sable [oublier]                     recolte de sable seule
 --                     (oublier : revisite aussi les colonnes deja vides)
 --      pionniere cannes                              sortie Sugar Cane seule
+--      pionniere creuset                             Porcelain Crucible et
+--                                                    une Obsidian de plus
 --      pionniere central                             fabrique et pose
 --                                                    l'ordinateur central
 --      pionniere tortue [role]                       fabrique une Mining
@@ -151,6 +153,7 @@ local CUIRE = {
   -- poudres de l'Enrichment Chamber (3 bruts -> 4 poudres) -> lingots
   ["mekanism:dust_iron"] = true, ["mekanism:dust_gold"] = true,
   ["mekanism:dust_osmium"] = true, ["mekanism:dust_copper"] = true,
+  ["exdeorum:unfired_porcelain_crucible"] = true,   -- -> Porcelain Crucible (voir K.creuset)
 }
 -- Bruts que l'Enrichment Chamber enrichit (une fois posee, ils ne vont plus
 -- aux fours en brut : 3 bruts donnent 4 poudres, cuites comme le brut).
@@ -629,6 +632,7 @@ local function estProtege(x, y, z)
     return true                                               -- Drawers deja poses
   end
   if K.caseMachine(x, y, z) then return true end                 -- machines Mekanism
+  if K.caseCreuset(x, y, z) then return true end                 -- Porcelain Crucible et Composter
   if z ~= 0 then return false end
   if x == 0 and (y == 1 or y == -1) then return true end      -- carburant, poubelle
   if x == 1 and y == 0 then return true end                   -- coffre a cuire
@@ -1626,6 +1630,7 @@ end
 -- tortue, coffres, ordinateur central et son lecteur (z = -2, -3), avec
 -- une case de marge tout autour.
 local function dansBase(x, z)
+  if K.presDuMoule(x, z) then return true end                   -- eau du moule a Obsidian
   return x >= -2 - NB_FOURS and x <= 2 and z >= -6 and z <= 1   -- avec l'entree de la ferme
 end
 
@@ -3820,6 +3825,7 @@ K.BLAZE_ROD = "minecraft:blaze_rod"
 K.LAINE_INTERDIT = {
   { -13, 3, -8, 1 },           -- base, Drawers, machines
   { 2, 24, -23, -4 },          -- bois et voie de la bucheronne
+  { -7, -4, 1, 3 },            -- eau du moule a Obsidian (K.creuset)
 }
 
 function K.estLaine(nom) return nom:match("^minecraft:.+_wool$") ~= nil end
@@ -4249,7 +4255,7 @@ function K.coffresEnder(essai)
   -- le seau d'eau pour l'obsidienne (K.obsidienne) ; un 2e seau, si le fer le
   -- permet, pour qu'elle recolte encore la lave comme carburant
   local eau = false
-  if obsidienne > 0 and K.OBSIDIENNE_FAIRE then
+  if obsidienne > 0 and K.OBSIDIENNE_FAIRE and not K.lireCreuset().creuset then
     if (stock[K.SEAU_EAU] or 0) > 0 then avoir(K.SEAU_EAU, 1)
     else
       if (stock[K.SEAU] or 0) < 2 and (stock[K.FER] or 0) >= 5 then
@@ -6324,6 +6330,7 @@ function K.lireCannes()
 end
 
 function K.ecrireCannes(d)
+  if d.sansFichier then return end       -- recherche d'eau du Crucible (K.creusetEau)
   local f = fs.open("cannes", "w")
   f.write(textutils.serialize(d))
   f.close()
@@ -6690,6 +6697,527 @@ function K.essaiCannes()
   orienter(0)
   print(("Sugar Cane : %d pied(s) plante(s)."):format(#K.lireCannes().pieds))
   print("Bilan : " .. bilan .. ".")
+end
+
+-- ---------------------------------------------------------------------
+-- Porcelain Crucible (mod Ex Deorum) : lave et Obsidian sans descendre au fond
+--
+-- La lave : 4 Cobblestone fondues au-dessus d'une Torch donnent 1 seau (500 s,
+-- le Crucible en garde 4). Fabrication, une seule fois :
+--   8 Clay Ball      = 8 Dirt + 1 Water Bucket (mod regne-recettes, mods/)
+--   7 Bone Meal      = Composter, environ 21 pousses ou feuilles chacun
+--   7 Porcelain Clay Ball = 1 Clay Ball + 1 Bone Meal
+--   Unfired Porcelain Crucible = 7 Porcelain Clay Ball, puis un four
+-- L'Obsidian : une source d'eau reste dans le « moule », deux cases creusees
+-- sous le niveau de la base. La lave versee a cote d'elle durcit aussitot, la
+-- tortue la creuse. L'eau n'est versee qu'une fois.
+--
+--   vue de dessus (la tortue travaille depuis y = 1) :
+--     z = 2   [eau -6][lave -5]                         y = -1
+--     z = 1                     [Crucible -3][Composter -2]   y = 0
+--     z = 0       fours                                 (Torch en -3, -1, 1)
+--
+-- Lu dans le code : le Crucible accepte la Cobblestone de turtle.drop() une par
+-- une, et turtle.place() avec un Bucket y puise des qu'il a 1 seau. Le Composter
+-- ne rend le Bone Meal que par dessous : elle le casse plein (il se rend avec
+-- son Bone Meal) et le repose.
+--
+-- L'avancement est dans le fichier « creuset » : il survit a un changement de
+-- chantier, comme les blocs poses.
+-- ---------------------------------------------------------------------
+K.CREUSET = true               -- false : pas de Crucible
+K.CREUSET_OBSIDIENNE = 4       -- Obsidian gardees au depot (une paire d'Ender Chests)
+K.CREUSET_X, K.COMPOSTEUR_X, K.CREUSET_Z = -3, -2, 1
+K.MOULE_X, K.MOULE_Z = -5, 2   -- case de la lave ; l'eau est en MOULE_X - 1
+K.CREUSET_SEAU = 510           -- s pour fondre un seau avec une Torch
+K.CREUSET_PAUSE = 6 * 3600     -- s d'attente si une recette de mod est refusee
+K.COMPOST_MIN = 16             -- pas de trajet au Composter pour moins d'objets
+K.COMPOST_POUSSES = 16         -- Oak Sapling laissees au depot
+K.COMPOST_CANNES = 16          -- Sugar Cane laissees au depot
+K.PORCELAIN_CRUCIBLE = "exdeorum:porcelain_crucible"
+K.CREUSET_CRU = "exdeorum:unfired_porcelain_crucible"
+K.PORCELAINE = "exdeorum:porcelain_clay_ball"
+K.ARGILE = "minecraft:clay_ball"
+K.OS = "minecraft:bone_meal"
+K.TERRE = "minecraft:dirt"
+K.COMPOSTEUR = "minecraft:composter"
+K.TORCHE = "minecraft:torch"
+K.FICHIER_CREUSET = "creuset"
+
+function K.lireCreuset()
+  if K.creusetLu then return K.creusetLu end
+  local c
+  if fs.exists(K.FICHIER_CREUSET) then
+    local f = fs.open(K.FICHIER_CREUSET, "r")
+    c = textutils.unserialize(f.readAll())
+    f.close()
+  end
+  K.creusetLu = type(c) == "table" and c or {}
+  return K.creusetLu
+end
+
+function K.ecrireCreuset()
+  local f = fs.open(K.FICHIER_CREUSET, "w")
+  f.write(textutils.serialize(K.lireCreuset()))
+  f.close()
+end
+
+-- Cases a ne jamais creuser en passant (pour estProtege)
+function K.caseCreuset(x, y, z)
+  if z ~= K.CREUSET_Z then return false end
+  local c = K.lireCreuset()
+  if x == K.CREUSET_X and (y == 0 or y == -1) then return c.creuset == true end
+  return x == K.COMPOSTEUR_X and y == 0 and c.composteur == true
+end
+
+-- Colonnes du moule et de ses murs : la recolte de sable les evite.
+function K.presDuMoule(x, z)
+  return K.lireCreuset().moule == true and x >= K.MOULE_X - 2 and x <= K.MOULE_X + 1
+    and math.abs(z - K.MOULE_Z) <= 1
+end
+
+function K.secondes() return math.floor(os.epoch("utc") / 1000) end
+
+-- Depuis la base ou le moule, par le couloir (y = 1), au-dessus de (x, z).
+function K.versCreuset(x, z)
+  local ok, err = true, nil
+  if etat.x == 0 and etat.z == 0 then ok, err = allerAtelier(1) end
+  if ok then ok, err = allerAxe("y", 1) end
+  if ok then ok, err = allerAxe("z", z) end
+  if ok then ok, err = allerAxe("x", x) end
+  return ok, err
+end
+
+-- Un Water Bucket au depot ou sur elle ; sinon elle va le remplir a la riviere.
+function K.creusetEau()
+  if avoir(K.SEAU_EAU, 1) then return true end
+  if not avoir(K.SEAU, 1) then
+    local F = K.FER
+    local ok = K.faire({ [1] = F, [3] = F, [6] = F }, 1, "Bucket")
+    if not ok then return false, "il me faut un Bucket (3 lingots de fer)" end
+  end
+  local c = K.lireCreuset()
+  if K.secondes() < (c.eauPause or 0) then return false, "pas d'eau trouvee autour de la base, je recommencerai plus tard" end
+  if slotsLibres() < 2 then return false, "inventaire trop plein pour aller chercher de l'eau" end
+  refaireLePleinBase(0, 1000)
+  if not carburantIllimite() and turtle.getFuelLevel() < 400 then
+    return false, "carburant trop bas pour aller chercher de l'eau"
+  end
+  etat.modeAvantSable = etat.mode
+  etat.mode, etat.canneVol = "sable", true      -- reprise apres un arret : finSable
+  sauver()
+  local ok, err = allerAxe("z", 1)
+  local e = c.eau or K.lireCannes().eau
+  if ok and e then
+    ok, err = K.canneVers(e.x, e.z)
+    local nom = ok and K.canneSol()
+    if not (nom and estLiquide(nom)) then e, c.eau = nil, nil end
+  end
+  if ok and not e then
+    local d = { pieds = {}, vues = {}, depense = 0, sansFichier = true }
+    local trouve, raison = K.chercherEau(d)
+    if trouve then c.eau = { x = d.eau.x, z = d.eau.z }
+    else
+      err = raison
+      if d.epuise then c.eauPause = K.secondes() + K.CREUSET_PAUSE end
+    end
+  end
+  K.eauVoulue = true
+  K.prendreEau()
+  K.eauVoulue = nil
+  K.ecrireCreuset()
+  if err then journal("Crucible, eau : " .. tostring(err)) end
+  finSable(true)
+  if avoir(K.SEAU_EAU, 1) then return true end
+  return false, "pas de Water Bucket (" .. tostring(err or "le seau ne s'est pas rempli") .. ")"
+end
+
+-- Ce qui va au Composter, et combien en laisser au depot (nil : jamais).
+function K.compostGarde(nom)
+  if nom == "minecraft:oak_sapling" then return K.COMPOST_POUSSES end
+  if nom == K.CANNE then return K.COMPOST_CANNES end
+  if nom:match("^minecraft:.+_sapling$") or nom:match("^minecraft:.+_leaves$") then return 0 end
+end
+
+-- Composter : une fois pose, elle y met une pile ou deux de pousses par
+-- passage, jusqu'a `voulus` Bone Meal. true si elle a pu travailler.
+function K.creusetCompost(voulus)
+  local c = K.lireCreuset()
+  local stock = contenuDepot()
+  local lots, total = {}, 0
+  for nom, k in pairs(stock) do
+    local garde = K.compostGarde(nom)
+    if garde and k > garde then
+      lots[#lots + 1] = { nom = nom, n = k - garde }
+      total = total + k - garde
+    end
+  end
+  if total < K.COMPOST_MIN then
+    return false, ("il me manque %d Bone Meal : j'attends des pousses en trop au depot"):format(voulus)
+  end
+  if not c.composteur and (stock[K.COMPOSTEUR] or 0) == 0 then
+    local planches, buche, nb = choisirBois(stock, 6)
+    if not planches then return false, "il me faut 2 buches pour le Composter" end
+    local ok, err = true, nil
+    if buche then ok, err = K.faire({ [1] = buche }, nb, "lot(s) de planches") end
+    local dalle = planches:gsub("_planks$", "_slab")
+    if ok then ok, err = K.faire({ [1] = planches, [2] = planches, [3] = planches }, 2, "lot(s) de Slabs") end
+    if ok then
+      local g = {}
+      for _, i in ipairs({ 1, 3, 5, 7, 9, 10, 11 }) do g[i] = dalle end
+      ok, err = K.faire(g, 1, "Composter")
+    end
+    if not ok then return false, err end
+    deposer()
+  end
+  if not c.composteur and not avoir(K.COMPOSTEUR, 1) then return false, "Composter introuvable au depot" end
+  local portes = {}
+  for _, l in ipairs(lots) do
+    if #portes < 2 and slotsLibres() >= 5 then
+      -- le compte vise porte sur ce qu'elle a deja en main
+      avoir(l.nom, math.min(64, l.n))
+      portes[#portes + 1] = { nom = l.nom, n = math.min(64, l.n, compterInventaire(estNom(l.nom))) }
+    end
+  end
+  sortieAtelier()
+  local faits = 0
+  local ok, err = K.versCreuset(K.COMPOSTEUR_X, K.CREUSET_Z)
+  local function poser()
+    local pose, raison = poserDessous(K.COMPOSTEUR)
+    if (c.composteur == true) ~= pose then c.composteur = pose or nil; K.ecrireCreuset() end
+    return pose, raison
+  end
+  -- une case plus bas que la couche de voyage : elle se pose au sol
+  if ok then ok, err = poser() end
+  for _, p in ipairs(portes) do
+    while ok and faits < voulus do
+      local _, bloc = turtle.inspectDown()
+      local niveau = type(bloc) == "table" and bloc.state and bloc.state.level or 0
+      if niveau >= 8 then
+        local avant = compterInventaire(estNom(K.OS))
+        turtle.digDown()
+        faits = faits + math.max(0, compterInventaire(estNom(K.OS)) - avant)
+        ok, err = poser()
+      elseif niveau == 7 then
+        sleep(1.2)                       -- le Bone Meal se forme en 1 s
+      else
+        local slot = trouverItem(p.nom)
+        if p.n <= 0 or not slot then break end
+        turtle.select(slot)
+        local pris, raison = turtle.placeDown()
+        turtle.select(1)
+        if pris then p.n = p.n - 1
+        else ok, err = false, "le Composter refuse " .. p.nom .. " : " .. tostring(raison) end
+      end
+    end
+  end
+  finSortie(ok, err)
+  if faits > 0 then journal(("Composter : %d Bone Meal"):format(faits)) end
+  deposer()
+  if not ok then return false, err end
+  return true
+end
+
+-- Fabrique l'Unfired Porcelain Crucible, une etape par passage au plus long.
+-- true si le Porcelain Crucible est pret a poser, sinon false et la raison.
+function K.creusetFabriquer()
+  local c = K.lireCreuset()
+  local stock = contenuDepot()
+  local function n(nom) return stock[nom] or 0 end
+  if n(K.PORCELAIN_CRUCIBLE) > 0 then c.cuisson = nil; return true end
+  if c.cuisson then                      -- au coffre a cuire ou dans un four ; perdu au bout de 6 h
+    orienter(1)
+    if (compterDans("front", estNom(K.CREUSET_CRU)) or 0) > 0 or K.secondes() - c.cuisson < 6 * 3600 then
+      return false, "le Porcelain Crucible cuit"
+    end
+  end
+  -- recette refusee : le mod manque, inutile de reessayer a chaque passage
+  local function mod(err, quoi)
+    if tostring(err):find("refusee", 1, true) then
+      c.pause = K.secondes() + K.CREUSET_PAUSE
+      K.ecrireCreuset()
+      return tostring(err) .. ", le mod " .. quoi .. " est-il installe ?"
+    end
+    return err
+  end
+  if n(K.CREUSET_CRU) == 0 then
+    local manque = 7 - n(K.PORCELAINE)
+    if manque > 0 then
+      local raison
+      if n(K.ARGILE) < manque then
+        GARDER[K.TERRE] = 8              -- la Dirt qu'elle creuse n'est plus jetee
+        if n(K.TERRE) < 8 then raison = "il me faut 8 Dirt pour les Clay Ball"
+        else
+          local ok, err = K.creusetEau()
+          if ok then
+            local g = { [6] = K.SEAU_EAU }
+            for _, i in ipairs(K.GRILLE_FOUR) do g[i] = K.TERRE end
+            ok, err = K.faire(g, 1, "x 8 Clay Ball")
+            deposer()
+          end
+          if not ok then raison = mod(err, "regne-recettes") end
+        end
+      end
+      if not c.pause and n(K.OS) < manque then
+        local ok, err = K.creusetCompost(manque - n(K.OS))
+        if not ok then raison = raison or err end
+      end
+      stock = contenuDepot()
+      if n(K.ARGILE) < manque or n(K.OS) < manque then
+        return false, raison or ("Bone Meal : %d / %d"):format(n(K.OS), manque)
+      end
+      local ok, err = K.faire({ [1] = K.ARGILE, [2] = K.OS }, manque, "Porcelain Clay Ball")
+      if not ok then return false, mod(err, "Ex Deorum") end
+    end
+    GARDER[K.TERRE] = nil
+    local g = {}
+    for _, i in ipairs({ 1, 3, 5, 7, 9, 10, 11 }) do g[i] = K.PORCELAINE end
+    local ok, err = K.faire(g, 1, "Unfired Porcelain Crucible")
+    if not ok then return false, mod(err, "Ex Deorum") end
+  end
+  if not avoir(K.CREUSET_CRU, 1) then return false, "Unfired Porcelain Crucible introuvable au depot" end
+  c.cuisson = K.secondes()
+  K.ecrireCreuset()
+  deposer()                              -- au coffre a cuire (CUIRE), puis au four
+  return false, "le Porcelain Crucible cuit"
+end
+
+-- Pose la Torch (sur un sol plein) et le Porcelain Crucible au-dessus.
+function K.creusetPoser()
+  local c = K.lireCreuset()
+  if not avoir(K.TORCHE, 1) then
+    local stock = contenuDepot()
+    if (stock[K.BATON] or 0) == 0 then
+      local planches, buche, nb = choisirBois(stock, 2)
+      if not planches then return false, "il me faut une buche pour la Torch" end
+      local ok, err = true, nil
+      if buche then ok, err = K.faire({ [1] = buche }, nb, "lot(s) de planches") end
+      if ok then ok, err = K.faire({ [1] = planches, [5] = planches }, 1, "lot de batons") end
+      if not ok then return false, err end
+    end
+    if prendreCharbon(1) < 1 then return false, "il me faut un charbon pour la Torch" end
+    local charbon = trouverItem("minecraft:charcoal") and "minecraft:charcoal" or "minecraft:coal"
+    local ok, err = K.faire({ [1] = charbon, [5] = K.BATON }, 1, "lot de Torches")
+    if not ok then return false, err end
+  end
+  if not (avoir(K.TORCHE, 1) and avoir(K.PORCELAIN_CRUCIBLE, 1)) then
+    return false, "Torch ou Porcelain Crucible introuvable au depot"
+  end
+  avoir(K.COBBLE, 1)
+  sortieAtelier()
+  local ok, err = K.versCreuset(K.CREUSET_X, K.CREUSET_Z)
+  local _, dessous = turtle.inspectDown()
+  if ok and not (type(dessous) == "table" and dessous.name == K.PORCELAIN_CRUCIBLE) then
+    ok, err = allerAxe("y", -1)
+    if ok and not turtle.detectDown() then ok, err = K.sceller("bas") end
+    if ok then ok, err = allerAxe("y", 0) end
+    if ok then ok, err = poserDessous(K.TORCHE) end
+    if ok then ok, err = allerAxe("y", 1) end
+    if ok then ok, err = poserDessous(K.PORCELAIN_CRUCIBLE) end
+  end
+  if ok then c.creuset = true; K.ecrireCreuset() end
+  finSortie(ok, err)
+  deposer()
+  return ok, err
+end
+
+-- Creuse les deux cases du moule, bouche les trous des murs et du sol avec de la
+-- cobblestone, et verse l'eau.
+function K.creusetMoule()
+  local c = K.lireCreuset()
+  if not avoir(K.COBBLE, 8) then return false, "il me faut 8 Cobblestone pour le moule a Obsidian" end
+  local ok, err = K.creusetEau()
+  if not ok then return false, err end
+  avoir(K.COBBLE, 8)                     -- deposees si elle est allee a la riviere
+  sortieAtelier()
+  local function murs(faces)
+    for _, d in ipairs(faces) do
+      orienter(d)
+      if not turtle.detect() then
+        local o, e = K.sceller("avant")
+        if not o then return false, e end
+      end
+    end
+    if not turtle.detectDown() then return K.sceller("bas") end
+    return true
+  end
+  ok, err = K.versCreuset(K.MOULE_X, K.MOULE_Z)
+  if ok then ok, err = allerAxe("y", -1) end
+  if ok then ok, err = murs({ 0, 1, 2 }) end
+  if ok then ok, err = allerAxe("x", K.MOULE_X - 1) end
+  if ok then ok, err = murs({ 0, 3, 2 }) end
+  if ok then ok, err = allerAxe("y", 0) end
+  if ok then
+    turtle.select(trouverItem(K.SEAU_EAU) or 1)
+    local verse, raison = turtle.placeDown()
+    turtle.select(1)
+    if verse then
+      c.moule = true
+      K.ecrireCreuset()
+      journal("Moule a Obsidian pret : l'eau y reste")
+    else ok, err = false, "eau du moule refusee : " .. tostring(raison) end
+  end
+  finSortie(ok, err)
+  deposer()
+  return ok, err
+end
+
+-- Au-dessus du moule avec un Lava Bucket : verse, creuse l'Obsidian. L'appelant
+-- a deja verifie qu'elle a une case libre. true si elle a l'Obsidian.
+function K.coulerObsidian()
+  local c = K.lireCreuset()
+  local ok, err = K.versCreuset(K.MOULE_X, K.MOULE_Z)
+  if ok then ok, err = allerAxe("y", 0) end
+  if not ok then return false, err end
+  local avant = compterInventaire(estNom(K.OBSIDIENNE))
+  -- Obsidian d'une coulee interrompue, ou bloc tombe dans le moule
+  if turtle.detectDown() then turtle.digDown() end
+  if compterInventaire(estNom(K.OBSIDIENNE)) > avant then return allerAxe("y", 1) end
+  turtle.select(trouverItem(K.LAVE_BUCKET))
+  local verse, raison = turtle.placeDown()
+  turtle.select(1)
+  if not verse then return false, "lave refusee par le moule : " .. tostring(raison) end
+  sleep(0.5)
+  local _, bloc = turtle.inspectDown()
+  local nom = type(bloc) == "table" and bloc.name or "rien"
+  if nom == K.OBSIDIENNE then turtle.digDown() end
+  if compterInventaire(estNom(K.OBSIDIENNE)) <= avant then
+    -- plus d'eau a cote : elle reprend la lave, et refera le moule
+    if nom == "minecraft:lava" then
+      turtle.select(trouverItem(K.SEAU) or 1)
+      turtle.placeDown()
+      turtle.select(1)
+    end
+    c.moule = nil
+    K.ecrireCreuset()
+    return false, "pas d'Obsidian dans le moule (" .. nom .. "), je le referai"
+  end
+  return allerAxe("y", 1)
+end
+
+-- Puise la lave prete, en fait de l'Obsidian, puis remet de la Cobblestone.
+function K.creusetServir(manque)
+  local c = K.lireCreuset()
+  if not avoir(K.SEAU, 1) then
+    local F = K.FER
+    if not K.faire({ [1] = F, [3] = F, [6] = F }, 1, "Bucket") then return false, "il me faut un Bucket (3 lingots de fer)" end
+  end
+  avoir(K.COBBLE, 16)
+  if slotsLibres() < 2 then return false, "inventaire trop plein pour servir le Crucible" end
+  sortieAtelier()
+  local faits, mis = 0, 0
+  local ok, err = K.versCreuset(K.CREUSET_X, K.CREUSET_Z)
+  if ok then
+    local _, bloc = turtle.inspectDown()
+    if not (type(bloc) == "table" and bloc.name == K.PORCELAIN_CRUCIBLE) then
+      c.creuset = nil                    -- repris par Frank : elle le refera
+      ok, err = false, "le Porcelain Crucible n'est plus la"
+    end
+  end
+  while ok and faits < manque do
+    if not trouverItem(K.LAVE_BUCKET) then
+      local seau = trouverItem(K.SEAU)
+      if not seau then break end
+      turtle.select(seau)
+      local plein = turtle.placeDown()
+      turtle.select(1)
+      if not plein then break end        -- moins d'un seau de lave dedans
+    end
+    ok, err = K.coulerObsidian()
+    if ok then
+      faits = faits + 1
+      ok, err = K.versCreuset(K.CREUSET_X, K.CREUSET_Z)
+    end
+  end
+  while ok and mis < 16 do
+    local slot = trouverItem(K.COBBLE)
+    if not slot then break end
+    turtle.select(slot)
+    local pris = turtle.dropDown(1)
+    turtle.select(1)
+    if not pris then break end           -- 4 Cobblestone attendent deja
+    mis = mis + 1
+  end
+  -- rien a fondre et rien de fondu : elle reviendra des qu'elle aura de quoi
+  c.prochaine = K.secondes() + K.CREUSET_SEAU
+  K.ecrireCreuset()
+  finSortie(ok, err)
+  if faits > 0 then
+    journal(("Obsidian : %d coulee(s) avec la lave du Crucible"):format(faits))
+    if K.jalon then K.jalon("Premiere Obsidian coulee a la base") end
+  end
+  deposer()
+  if not ok then return false, err end
+  return true
+end
+
+-- Service a appeler a chaque passage a la base, tortue en (0, 0, 0). Renvoie
+-- toujours ce qui se passe, en une phrase ; `voulu` : Obsidian voulues au depot
+-- (K.CREUSET_OBSIDIENNE par defaut). La 2e valeur est true quand elles y sont.
+function K.creuset(voulu)
+  if not K.CREUSET or etat.nomade then return "K.CREUSET = false" end
+  if not atelierActif() then return "pas de coffre a cuire a droite de la base" end
+  local c = K.lireCreuset()
+  voulu = voulu or K.CREUSET_OBSIDIENNE
+  local function dire(raison)
+    if raison ~= c.raison then
+      c.raison = raison
+      K.ecrireCreuset()
+      if raison then journal("Crucible : " .. raison) end
+    end
+    return raison
+  end
+  local manque = voulu - (contenuDepot()[K.OBSIDIENNE] or 0)
+  if manque <= 0 then return "assez d'Obsidian au depot", true end
+  if c.pause then
+    if K.secondes() < c.pause then return c.raison or "en pause" end
+    c.pause = nil
+  end
+  local ok, err = true, nil
+  if not c.creuset then
+    ok, err = K.creusetFabriquer()
+    if ok then ok, err = K.creusetPoser() end
+    if ok then journal("Porcelain Crucible pose, une Torch dessous") end
+  end
+  if ok and not c.moule then
+    -- la Cobblestone fond deja pendant qu'elle prepare le moule
+    if not c.prochaine then K.creusetServir(0) end
+    ok, err = K.creusetMoule()
+  end
+  if not ok then return dire(tostring(err)) end
+  if K.secondes() < (c.prochaine or 0) then return "la Cobblestone fond" end
+  ok, err = K.creusetServir(manque)
+  if not ok then return dire(tostring(err)) end
+  dire(nil)
+  local reste = voulu - (contenuDepot()[K.OBSIDIENNE] or 0)
+  return ("Obsidian : %d / %d"):format(voulu - reste, voulu), reste <= 0
+end
+
+-- `pionniere creuset` : enchaine tout sur place, fours compris, jusqu'a une
+-- Obsidian de plus. Ctrl+T l'arrete, elle reprendra ou elle en est.
+function K.essaiCreuset()
+  local c = K.lireCreuset()
+  c.pause, c.eauPause = nil, nil
+  local voulu = etat.creusetVoulu
+  if not voulu then
+    voulu = (contenuDepot()[K.OBSIDIENNE] or 0) + 1
+    etat.creusetVoulu = voulu
+    sauver()
+  end
+  local dernier
+  while true do
+    local bilan, fini = K.creuset(voulu)
+    if bilan ~= dernier then dernier = bilan; print("Crucible : " .. bilan) end
+    if fini then break end
+    if c.pause then print("Arret : corrige puis relance.") break end
+    if (etat.fours or 0) < NB_FOURS then avoir(K.COBBLE, 8 * NB_FOURS) end
+    construireAtelier()
+    if tournee() then deposer() end
+    sleep(20)
+  end
+  etat.creusetVoulu = nil
+  sauver()
+  orienter(0)
 end
 
 local function passageBase()
@@ -9620,6 +10148,13 @@ if args[1] == "reprendre" then
     fs.delete(FICHIER_ETAT)
     return
   end
+  if etat.type == "creuset" then
+    journal("Reprise de l'essai du Crucible")
+    if etat.mode == "sable" then finSable(true) elseif etat.mode == "atelier" then finSortie(true) end
+    K.essaiCreuset()
+    fs.delete(FICHIER_ETAT)
+    return
+  end
   if etat.type == "tortue" then
     journal("Reprise de l'usine a tortues")
     bouclerTortue()
@@ -9852,6 +10387,37 @@ if args[1] == "cannes" then
   fs.delete(FICHIER_ETAT)
   return
 end
+
+-- pionniere creuset : fabrique le Porcelain Crucible et coule une Obsidian de
+-- plus, sans attendre le minage (essai au labo).
+function K.lancerCreuset()
+  etat = charger()
+  if etat and etat.gardienne and etat.mode == "base" and not etat.mouvement
+      and etat.x == 0 and etat.y == 0 and etat.z == 0 then
+    -- la gardienne au repos (Ctrl+T) : l'essai se fait dans son chantier
+    calibrer()
+    deposer()
+    K.essaiCreuset()
+    print("Tape 'pionniere reprendre' pour relancer la gardienne.")
+    return
+  elseif etat then
+    print("Un chantier est en cours, et la tortue n'est pas une")
+    print("gardienne au repos a la base : 'pionniere reprendre'.")
+    return
+  end
+  if not aUnePioche() then print("Il me faut une pioche !") return end
+  etat = { x = 0, y = 0, z = 0, dir = 0, type = "creuset", mode = "base" }
+  calibrer()
+  orienter(2)
+  if not inventaire("front") then print("Pas de depot derriere moi.") return end
+  sauver()
+  installerStartup()
+  installerPoubelle()
+  deposer()
+  K.essaiCreuset()
+  fs.delete(FICHIER_ETAT)
+end
+if args[1] == "creuset" then K.lancerCreuset() return end
 
 -- pionniere sable : recolte le sable autour de la base jusqu'au plafond,
 -- sans attendre que le stock baisse.

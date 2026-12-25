@@ -27,6 +27,7 @@ local CUISSON = {
   ["mekanism:dust_osmium"] = "mekanism:ingot_osmium",
   ["mekanism:dust_copper"] = "minecraft:copper_ingot",
   ["mekanism:dust_steel"] = "mekanism:ingot_steel",
+  ["exdeorum:unfired_porcelain_crucible"] = "exdeorum:porcelain_crucible",
 }
 local VALEUR_FOUR = { ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
   ["minecraft:coal_block"] = 80, ["minecraft:oak_log"] = 1.5, ["minecraft:lava_bucket"] = 100,
@@ -40,7 +41,7 @@ local DROP = {
   ["minecraft:iron_ore"] = "minecraft:raw_iron", ["minecraft:coal_ore"] = "minecraft:coal",
   ["minecraft:gold_ore"] = "minecraft:raw_gold", ["minecraft:copper_ore"] = "minecraft:raw_copper",
 }
-local PILE = { ["functionalstorage:linking_tool"] = 1, ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1,
+local PILE = { ["functionalstorage:linking_tool"] = 1, ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1, ["minecraft:water_bucket"] = 1,
   ["computercraft:disk"] = 1, ["computercraft:turtle_normal"] = 1 }
 local function pile(nom)
   if nom:find("trash_can") or nom:find("pickaxe") then return 1 end
@@ -116,6 +117,17 @@ function M.nouveau(opts)
   function S.avancerTemps(dt)
     S.temps = S.temps + dt
     if S.surTemps then S.surTemps(dt) end
+    -- Porcelain Crucible (Ex Deorum) : 1 mB toutes les 10 ticks au-dessus d'une Torch
+    for k, b in pairs(S.blocs) do
+      if b and b.solides then
+        local x, y, z = k:match("(-?%d+),(-?%d+),(-?%d+)")
+        local d = S.bloc(tonumber(x), tonumber(y) - 1, tonumber(z))
+        if d and d.name == "minecraft:torch" then
+          local n = math.min(b.solides, 2 * dt, 4000 - b.lave)
+          b.solides, b.lave = b.solides - n, b.lave + n
+        end
+      end
+    end
     for _, b in pairs(S.blocs) do
       if b and b.name == "minecraft:furnace" then
         b.prog = (b.prog or 0) + dt
@@ -348,6 +360,7 @@ function M.nouveau(opts)
       tic(0.05)
       local b = S.bloc(devant(sens))
       if not b then return false, "No block to inspect" end
+      if b.pret and S.temps >= b.pret then b.pret, b.state.level = nil, 8 end
       return true, { name = b.name, state = b.state or { level = 0 }, tags = b.tags or {} }
     end
     turtle["dig" .. suf] = function()
@@ -366,6 +379,7 @@ function M.nouveau(opts)
         for _, it in pairs(b.inv) do ajouter(it.name, it.count) end
       end
       if not b.rien then ajouter(nom, 1) end
+      if b.name == "minecraft:composter" and b.state.level == 8 then ajouter("minecraft:bone_meal", 1) end
       if S.creuse then S.creuse(x, y, z, b) end
       gravite(x, y, z)
       if b.name == "minecraft:chest" or b.name == "minecraft:furnace" or b.name:find("trash") then
@@ -380,6 +394,25 @@ function M.nouveau(opts)
       local it = T.inv[T.sel]
       if not it then return false, "No items to place" end
       local b = S.bloc(x, y, z)
+      -- Composter : 30 % de chance par pousse (toujours au premier), plein a 7,
+      -- Bone Meal forme 1 s plus tard (niveau 8)
+      if b and b.name == "minecraft:composter" then
+        if b.state.level >= 7 or not (it.name:find("sapling") or it.name:find("leaves") or it.name == "minecraft:sugar_cane") then
+          return false, "Cannot place item here"
+        end
+        S.composte = (S.composte or 0) + 1
+        if b.state.level == 0 or (S.composte * 7) % 10 < 3 then b.state.level = b.state.level + 1 end
+        if b.state.level == 7 then b.pret = S.temps + 1 end
+        retirer(T.sel, 1)
+        return true
+      end
+      if it.name == "minecraft:bucket" and b and b.solides then
+        if b.lave < 1000 then return false, "Cannot place item here" end
+        b.lave = b.lave - 1000
+        retirer(T.sel, 1)
+        ajouter("minecraft:lava_bucket", 1)
+        return true
+      end
       if it.name == "minecraft:bucket" then
         -- Basic Fluid Tank : un seau vide devient un Lava Bucket tant qu'il reste de la lave
         if b and b.name == "mekanism:basic_fluid_tank" and (b.seaux or 0) > 0 then
@@ -445,7 +478,14 @@ function M.nouveau(opts)
       end
       if it.name == "minecraft:lava_bucket" then
         if b and not liquide(b) then return false, "Cannot place block here" end
-        S.poser(x, y, z, { name = "minecraft:lava" })
+        local fond = S.bloc(2 * x - T.x, 2 * y - T.y, 2 * z - T.z)
+        local durcie = false      -- une source d'eau contre elle : Obsidian aussitot
+        for _, v in ipairs({ { 0, 1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+          local l = S.bloc(x + v[1], y + v[2], z + v[3])
+          if l and l.name == "minecraft:water" then durcie = true end
+        end
+        if durcie and (not fond or liquide(fond)) then return false end
+        S.poser(x, y, z, { name = durcie and "minecraft:obsidian" or "minecraft:lava" })
         retirer(T.sel, 1)
         ajouter("minecraft:bucket", 1)
         return true
@@ -454,6 +494,12 @@ function M.nouveau(opts)
       if it.name == "mekanism:metallurgic_infuser" then nb.mek = { mode = "NONE", quantite = 0 } end
       if it.name == "mekanism:enrichment_chamber" then nb.mek = { mode = "NONE", quantite = 0, chambre = true } end
       if it.name == "minecraft:furnace" then nb.inv = {} end
+      if it.name == "minecraft:composter" then nb.state = { level = 0 } end
+      if it.name == "exdeorum:porcelain_crucible" then nb.solides, nb.lave = 0, 0 end
+      if it.name == "minecraft:torch" then
+        local sol = S.bloc(x, y - 1, z)
+        if not sol or liquide(sol) then return false, "Cannot place block here" end
+      end
       if it.name == "mekanism:basic_fluid_tank" then nb.seaux = S.seauxDuTank or 0 end
       if it.name == "computercraft:disk_drive" then nb.inv = {}; nb.taille = 1 end
       if it.name == "computercraft:turtle_normal" then nb.inv = {}; nb.taille = 16 end
@@ -478,6 +524,12 @@ function M.nouveau(opts)
       if not b then
         S.auSol = (S.auSol or 0) + n
         retirer(T.sel, n)
+        return true
+      end
+      if b.solides then             -- une Cobblestone (250 mB) a la fois, 1000 mB en attente au plus
+        if it.name ~= "minecraft:cobblestone" or b.solides + 250 > 1000 then return false, "No space for items" end
+        b.solides = b.solides + 250
+        retirer(T.sel, 1)
         return true
       end
       if b.mek then
@@ -617,6 +669,25 @@ function M.nouveau(opts)
     { produit = "minecraft:furnace", n = 1,
       grille = { [1] = C, [2] = C, [3] = C, [5] = C, [7] = C, [9] = C, [10] = C, [11] = C } },
     -- Ender Chests (Ender Storage)
+    -- Porcelain Crucible (Ex Deorum) et ses ingredients
+    { produit = "minecraft:clay_ball", n = 8, reste = "minecraft:bucket",
+      grille = { [1] = "minecraft:dirt", [2] = "minecraft:dirt", [3] = "minecraft:dirt", [5] = "minecraft:dirt",
+                 [6] = "minecraft:water_bucket", [7] = "minecraft:dirt", [9] = "minecraft:dirt",
+                 [10] = "minecraft:dirt", [11] = "minecraft:dirt" } },
+    { produit = "minecraft:oak_slab", n = 6, grille = { [1] = "minecraft:oak_planks", [2] = "minecraft:oak_planks",
+      [3] = "minecraft:oak_planks" } },
+    { produit = "minecraft:composter", n = 1, grille = { [1] = "minecraft:oak_slab", [3] = "minecraft:oak_slab",
+      [5] = "minecraft:oak_slab", [7] = "minecraft:oak_slab", [9] = "minecraft:oak_slab", [10] = "minecraft:oak_slab",
+      [11] = "minecraft:oak_slab" } },
+    { produit = "minecraft:torch", n = 4, grille = { [1] = "minecraft:coal", [5] = "minecraft:stick" } },
+    { produit = "minecraft:torch", n = 4, grille = { [1] = "minecraft:charcoal", [5] = "minecraft:stick" } },
+    { produit = "exdeorum:porcelain_clay_ball", n = 1, mod = "exdeorum",
+      grille = { [1] = "minecraft:clay_ball", [2] = "minecraft:bone_meal" } },
+    { produit = "exdeorum:unfired_porcelain_crucible", n = 1, mod = "exdeorum",
+      grille = { [1] = "exdeorum:porcelain_clay_ball", [3] = "exdeorum:porcelain_clay_ball",
+                 [5] = "exdeorum:porcelain_clay_ball", [7] = "exdeorum:porcelain_clay_ball",
+                 [9] = "exdeorum:porcelain_clay_ball", [10] = "exdeorum:porcelain_clay_ball",
+                 [11] = "exdeorum:porcelain_clay_ball" } },
     { produit = "minecraft:shears", n = 1, grille = { [2] = "minecraft:iron_ingot", [5] = "minecraft:iron_ingot" } },
     { produit = "minecraft:bucket", n = 1, grille = { [1] = "minecraft:iron_ingot", [3] = "minecraft:iron_ingot",
       [6] = "minecraft:iron_ingot" } },
@@ -785,7 +856,7 @@ function M.nouveau(opts)
   local function craft(limite)
     limite = limite or 64
     for _, rec in ipairs(RECETTES) do
-      local m, bon = 64, true
+      local m, bon = 64, not (rec.mod and S.sansMod == rec.mod)
       for s = 1, 16 do
         local it, voulu = T.inv[s], rec.grille[s]
         if voulu then
@@ -800,6 +871,7 @@ function M.nouveau(opts)
         local cle = rec.mineuse and "mining_turtle" or rec.produit
         S.fabrique[cle] = (S.fabrique[cle] or 0) + m
         ajouter(rec.produit, m * rec.n)
+        if rec.reste then ajouter(rec.reste, m) end      -- le Bucket vide du Water Bucket
         return true
       end
     end

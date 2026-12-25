@@ -542,6 +542,30 @@ Quand la bûcheronne et la fermière sont nées et qu'il manque des Ender Chests
 - **Couper** : `K.LAINE = false`.
 - **À vérifier en jeu** : « Laine : mouton tondu » puis « Ender Chests fabriques par la base » au journal, et le partage du contenu entre les deux coffres.
 
+## Lave et Obsidian à la base : Porcelain Crucible (`K.creuset`)
+
+Mods nécessaires : **Ex Deorum** et **regne-recettes** (`mods/regne-recettes-1.0.0.jar`, une seule recette : 8 Dirt autour d'un Water Bucket donnent 8 Clay Ball et rendent le Bucket).
+
+**Fabrication, une seule fois** : 8 Dirt et 1 Water Bucket pour l'argile, environ 150 pousses ou feuilles au Composter pour 7 Bone Meal, puis 7 Porcelain Clay Ball, un Unfired Porcelain Crucible et un four. Elle va remplir le Bucket à la rivière, à 24 blocs au plus. Il faut aussi environ 5 bûches, 3 fers si elle n'a pas de Bucket, et 1 charbon.
+
+**Disposition** (la tortue travaille au-dessus, à y = 1) :
+
+| Bloc | Position (x, y, z) |
+|---|---|
+| Composter | -2, 0, 1 |
+| Porcelain Crucible | -3, 0, 1 |
+| Torch, sous le Crucible | -3, -1, 1 |
+| Moule : case où la lave devient Obsidian | -5, -1, 2 |
+| Moule : source d'eau, versée une seule fois | -6, -1, 2 |
+
+**Production** : 4 Cobblestone donnent 1 seau de lave en 8 min 20 s avec une Torch. La tortue verse la lave à côté de l'eau, elle durcit aussitôt, et elle creuse l'Obsidian. Elle en garde 4 au dépôt (`K.CREUSET_OBSIDIENNE`), de quoi faire une paire d'Ender Chests, et s'arrête là. Une fois le Crucible posé, la tortue ne cherche plus la lave du fond pour l'Obsidian.
+
+**Pousses** : la bûcheronne ramasse au sol toutes celles qu'elle peut tant que le dépôt en a moins de 64 (`POUSSES_DEPOT`). La base en garde 16 (`K.COMPOST_POUSSES`), et 16 Sugar Cane (`K.COMPOST_CANNES`) ; le reste va au Composter.
+
+**Essayer au labo** : `pionniere creuset`, sur la gardienne au repos (Ctrl+T) ou une tortue sans chantier à la base. Elle enchaîne tout jusqu'à une Obsidian de plus. Pour aller vite, mets au dépôt 7 Clay Ball, 7 Bone Meal, 1 Water Bucket, 1 Bucket, des bûches et de la Cobblestone. Ctrl+T l'arrête ; la commande reprend où elle en était (fichier `creuset`). `K.CREUSET = false` coupe tout.
+
+**À vérifier en jeu** : la recette des Clay Ball, le Composter cassé plein qui rend son Bone Meal, la lave puisée au Crucible, l'Obsidian dans le moule.
+
 ## Machines Mekanism, tier 1 (Metallurgic Infuser + Heat Generator)
 
 Quand le central est posé, que la bûcheronne, la fermière et la mineuse sont faites (le GPS n'est plus attendu depuis le 23 déc. : il ne consomme que de l'or), la pionnière (ou la gardienne, à son passage à la base) fabrique (`K.machines`) un **Metallurgic Infuser** (4 fers, 2 fours, 2 redstones, 1 lingot d'osmium) et un **Heat Generator** (3 fers, 2 planches, 1 osmium, 2 lingots de cuivre, 1 four). Il lui faut 18 redstones au dépôt (16 de réserve), 40 cobblestones (3 fours + 16 pour sceller) et 1 bûche.

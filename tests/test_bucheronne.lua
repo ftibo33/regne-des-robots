@@ -482,6 +482,23 @@ do
   verifier(S.t.fuel > 0, "carburant restant " .. S.t.fuel)
 end
 
+print("21b. depot pauvre en pousses : elle en ramasse bien plus que si le depot est fourni")
+local passages = {}
+for _, auDepot in ipairs({ 0, 64 }) do
+  local S = base({ pousses = 30 })
+  if auDepot > 0 then S.depot.inv[20] = { name = POUSSE, count = auDepot } end
+  S.sol = {}
+  for _, x in ipairs({ 8, 12, 16, 20 }) do for _, z in ipairs({ -10, -14, -18 }) do
+    S.sol[cle(x + 2, 0, z + 1)] = { { name = POUSSE, count = 4 } }
+  end end
+  S.fin = 6 * 3600
+  local ok, err = lancer(S)
+  passages[auDepot] = select(2, table.concat(S.sortie, "\n"):gsub("Pousses ramassees", ""))
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(S.t.fuel > 0, "carburant restant " .. S.t.fuel)
+end
+verifier(passages[0] > 2 * passages[64], ("ramassages : %d (depot vide), %d (64 au depot)"):format(passages[0], passages[64]))
+
 print("17. entre 'a sec' et 'depannage' (84), sans charbon ni buche : tournee de depannage, pas de blocage")
 do
   local S = base()
