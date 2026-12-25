@@ -3303,7 +3303,8 @@ local function contenuDepot()
 end
 
 -- ---------------------------------------------------------------------
--- Kit de la prochaine colonie : un Bucket et un Storage Controller
+-- Kit de la prochaine colonie : un Bucket, un Storage Controller et 2 Solar
+-- Generators avec leurs cables (K.colonieSolaire, plus bas)
 --
 -- La gardienne en garde un exemplaire de chacun au depot. Elle ne prend que
 -- ce qui depasse les reserves de la base, apres le Geo Scanner. S'il ne
@@ -3426,13 +3427,13 @@ function K.kitColonie()
   local stock = contenuDepot()
   local function n(nom) return stock[nom] or 0 end
   local raisons = {}
-  for _, f in ipairs({ K.colonieSeau, K.colonieControleur }) do
+  for _, f in ipairs({ K.colonieSeau, K.colonieControleur, K.colonieSolaire }) do
     local ok, raison = f(n, stock)
     if not ok then raisons[#raisons + 1] = raison end
   end
   local raison = #raisons > 0 and table.concat(raisons, " ; ") or "complet"
   -- au journal quand ce qui manque change, pas a chaque lingot
-  local cle = raison:gsub("%d+/", "")
+  local cle = raison:gsub("%d+/", ""):gsub("%(%d+%)", "")
   if cle ~= etat.raisonColonie then
     etat.raisonColonie = cle
     journal("Kit de colonie : " .. raison)
@@ -4525,7 +4526,7 @@ function K.cuivreSuffit(stock)
 end
 function K.machinesFaites()
   local m = etat.machines or {}
-  return m.generateur and m.infuseur and m.poches
+  return m.infuseur and ((m.generateur and m.poches) or m.solaire) and true or false
 end
 
 -- Ressources, fabrication (infuseur d'abord) ; renvoie ok ou false, raison.
@@ -4534,8 +4535,10 @@ function K.avoirMachines()
   local function stock(nom)
     return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
   end
-  local aInfuseur = stock(K.INFUSEUR) > 0
-  local aGenerateur = stock(K.GENERATEUR) > 0
+  local m0 = etat.machines or {}
+  local solaire = m0.sansLave            -- Solar Generator du kit : pas de Heat Generator
+  local aInfuseur = stock(K.INFUSEUR) > 0 or (solaire and m0.infuseur) or false
+  local aGenerateur = solaire or stock(K.GENERATEUR) > 0
   -- une buche d'une espece du depot (pour les 2 planches du generateur)
   local buche
   if not aGenerateur then
@@ -4561,7 +4564,7 @@ function K.avoirMachines()
     { O, (aInfuseur and 0 or 1) + (aGenerateur and 0 or 1), "lingots d'osmium" },
     { C, aGenerateur and 0 or 2, "lingots de cuivre" },
     { R, aInfuseur and 0 or 2 + K.RESERVE_REDSTONE, "redstone (reserve de " .. K.RESERVE_REDSTONE .. " comprise)" },
-    { K.COBBLE, 8 * fours + ((etat.machines and etat.machines.poches) and 0 or 16), "cobblestone (fours + scellement des cavites)" },
+    { K.COBBLE, 8 * fours + ((m0.poches or solaire) and 0 or 16), "cobblestone (fours + scellement des cavites)" },
   }
   local manque = {}
   for _, b in ipairs(besoin) do
@@ -4647,6 +4650,12 @@ function K.machines1(force)
   -- agencement de la PR 74 (machines a y = 0, sans cavites de lave) : on les
   -- reprend et on les repose enfoncees, plus bas
   local ancien = m.generateur and not m.poches
+  if not (m.generateur or m.poches or m.infuseur) then
+    -- un Solar Generator et son cable dans le kit : pas de lave a verser
+    orienter(2)
+    local function aDans(nom) return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0) > 0 end
+    m.sansLave = K.SOLAIRE and aDans(K.SOLAR) and aDans(K.CABLE) or nil
+  end
   local ok0, raison0, cobbleSeule = true, nil, false
   if not ancien then ok0, raison0, cobbleSeule = K.avoirMachines() end
   if not ok0 then
@@ -4661,11 +4670,16 @@ function K.machines1(force)
   etat.raisonMachines = nil
   sauver()
 
-  if not m.poches then avoir(K.COBBLE, 16) end     -- scellement des cavites
+  if m.sansLave then
+    if not m.solaire then avoir(K.SOLAR, 1) end
+    if not m.cable then avoir(K.CABLE, 1) end
+    if not m.infuseur then avoir(K.INFUSEUR, 1) end
+  elseif not m.poches then avoir(K.COBBLE, 16) end     -- scellement des cavites
   sortieAtelier()
   local ok, err = allerAtelier(1)
   if ok and ancien then ok, err = K.retirerAncien(m) end
-  if ok and not m.generateur then ok, err = K.poserMachines(m) end
+  if ok and m.sansLave then ok, err = K.poserInfuseurSolaire(m)
+  elseif ok and not m.generateur then ok, err = K.poserMachines(m) end
   if not finSortie(ok, err) then return false end
   if not ok then
     local raison = tostring(err)
@@ -4677,7 +4691,8 @@ function K.machines1(force)
     return
   end
   if K.machinesFaites() then
-    journal("Machines Mekanism en place : Heat Generator et Metallurgic Infuser")
+    journal("Machines Mekanism en place : Metallurgic Infuser et "
+      .. (m.solaire and "Solar Generator" or "Heat Generator"))
   end
   deposer()
 end
@@ -4829,7 +4844,7 @@ end
 function K.chambre()
   if not (K.MACHINES and K.machinesFaites() and not K.chambreFaite() and atelierActif()) then return end
   local m = etat.machines
-  if (m.lave or 0) < K.LAVE_VOULUE then return end     -- l'infuseur d'abord
+  if (m.lave or 0) < K.LAVE_VOULUE and not m.solaire then return end     -- l'infuseur d'abord
   m.u2 = m.u2 or {}
   local u = m.u2
   if u.sansLave == nil and not (u.generateur or u.poches) then u.sansLave = K.SOLAIRE end
@@ -4891,23 +4906,50 @@ function K.solaireVoulu()
 end
 
 -- Ce que l'Infuser doit fournir, d'apres `stock(nom)` : alliages, aciers.
-function K.ciblesSolaire(stock)
+-- `voulus` Solar Generators (fabriques un par un) et `cables` au depot.
+function K.ciblesSolaire(stock, voulus, cables)
   local alliage = 0
-  if stock(K.SOLAR) == 0 then
+  if stock(K.SOLAR) < voulus then
     alliage = 2 + math.max(0, 3 - stock(K.PANNEAU)) + (stock(K.TABLETTE) > 0 and 0 or 2)
   end
-  local aCable = etat.machines.u2.cable or stock(K.CABLE) > 0
-  return { alliage = alliage, circuit = 0, acier = aCable and 0 or 2 }
+  return { alliage = alliage, circuit = 0, acier = stock(K.CABLE) >= cables and 0 or 2 }
 end
 
--- Ressources et fabrication ; true, ou false et la raison.
-function K.avoirSolaire(u)
+-- Kit de la prochaine colonie : un Solar Generator et un cable par machine. La
+-- colonie demarre alors son Infuser et sa chambre sans lave. Apres les machines
+-- de la base et le GPS (l'or des hotes passe d'abord).
+K.COLONIE_SOLAIRES = 2          -- 0 : pas de Solar Generator dans le kit de colonie
+function K.colonieSolaireVoulu()
+  local m = etat.machines
+  return K.COLONIE and K.SOLAIRE and K.COLONIE_SOLAIRES > 0 and etat.gardienne and etat.scannerFait
+    and K.machinesFaites() and m.u2 and m.u2.solaire and K.gpsFini() and true or false
+end
+
+-- Le prochain Solar Generator du kit. Renvoie true, ou false et la raison.
+function K.colonieSolaire(n)
+  if K.COLONIE_SOLAIRES <= 0 then return true end
+  local a, voulus = n(K.SOLAR), K.COLONIE_SOLAIRES
+  if a >= voulus and n(K.CABLE) >= voulus then return true end
+  if not K.colonieSolaireVoulu() then return false, "Solar Generator : apres ceux de la base et le GPS" end
+  if not etat.colonieSolaire then
+    etat.colonieSolaire = true
+    etat.acierFait = 0
+    sauver()
+  end
+  local ok, raison = K.avoirSolaire(math.min(a + 1, voulus), voulus, K.FER_RESERVE)
+  if ok and math.min(a + 1, voulus) >= voulus then return true end
+  return false, ("Solar Generator %d/%d : %s"):format(ok and a + 1 or a, voulus, raison or "le suivant au prochain passage")
+end
+
+-- Ressources et fabrication ; true, ou false et la raison. `ferGarde` : fer que
+-- la base garde pour elle.
+function K.avoirSolaire(voulus, cables, ferGarde)
   orienter(2)
   local function stock(nom)
     return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
   end
-  local C = K.ciblesSolaire(stock)
-  local aSolaire, aTablette = stock(K.SOLAR) > 0, stock(K.TABLETTE) > 0
+  local C = K.ciblesSolaire(stock, voulus, cables)
+  local aSolaire, aTablette = stock(K.SOLAR) >= voulus, stock(K.TABLETTE) > 0
   local panneaux = aSolaire and 0 or math.max(0, 3 - stock(K.PANNEAU))
   local tablette = (aSolaire or aTablette) and 0 or 1
   local cable = C.acier > 0 and 1 or 0
@@ -4921,7 +4963,7 @@ function K.avoirSolaire(u)
     { K.ACIER, 2 * cable, "Steel Ingot" },
     { O, 3 * panneaux + (aSolaire and 0 or 2), "lingots d'osmium" },
     { K.OR, 3 * tablette, "lingots d'or" },
-    { K.FER, aSolaire and 0 or 1, "lingot de fer" },
+    { K.FER, aSolaire and 0 or 1 + (ferGarde or 0), "lingot(s) de fer" },
     { R, redstone > 0 and redstone + K.reserveRedstone() or 0,
       "redstone (reserve de " .. K.reserveRedstone() .. " comprise)" },
     { K.VERRE, aVitrer and 6 or 0, "verre" },
@@ -4945,6 +4987,7 @@ function K.avoirSolaire(u)
   end
   if ok and cable > 0 then
     ok, err = K.faire({ [1] = K.ACIER, [2] = R, [3] = K.ACIER }, 1, "lot de 8 Basic Universal Cable")
+    if ok then etat.acierFait = 0; sauver() end       -- cet acier-la est utilise
   end
   if ok and not aSolaire then
     local P = K.PANNEAU
@@ -5059,7 +5102,7 @@ function K.solaire()
       journal("Solar Generator : " .. tostring(raison))
     end
   end
-  local ok, err = K.avoirSolaire(u)
+  local ok, err = K.avoirSolaire(1, u.cable and 0 or 1)
   if not ok then return dire(err) end
   if not (avoir(K.SOLAR, 1) and (u.cable or avoir(K.CABLE, 1))) then
     return dire("fabrique, mais introuvable au depot")
@@ -5095,9 +5138,10 @@ function K.caseMachine(x, y, z)
   if y ~= K.Y_MACHINES and y ~= 0 then return false end
   local m = etat.machines
   if not m then return false end
-  if m.u2 and x == K.X_SOLAIRE and z == K.Z_CHAMBRE then      -- Solar Generator et son cable
-    if y == 0 then return m.u2.solaire == true end
-    return m.u2.cable == true
+  local us = x == K.X_SOLAIRE and ((z == 0 and m) or (z == K.Z_CHAMBRE and m.u2))
+  if us then                                    -- Solar Generator et son cable
+    if y == 0 then return us.solaire == true end
+    return us.cable == true
   end
   if y ~= K.Y_MACHINES then return false end
   local function unite(u, dz)
@@ -5232,6 +5276,33 @@ function K.poserMachines(m)
     end
   end
   if ok then ok, err = allerAxe("y", 1) end
+  return ok, err
+end
+
+-- Kit avec un Solar Generator : le Metallurgic Infuser a sa place habituelle,
+-- puis le cable et le Solar Generator a sa droite. Reprend ou elle en etait.
+function K.poserInfuseurSolaire(m)
+  local ok, err = allerAxe("x", K.X_INFUSEUR)
+  if ok and not m.infuseur then
+    ok, err = allerAxe("y", 0)
+    local vu, bloc = turtle.inspectDown()
+    if ok and not (vu and bloc.name == K.INFUSEUR) then
+      local slot = trouverItem(K.INFUSEUR)
+      if not slot then return false, "plus de Metallurgic Infuser sur moi" end
+      if turtle.detectDown() then turtle.digDown() end
+      turtle.select(slot)
+      local pose, raison = turtle.placeDown()
+      turtle.select(1)
+      if not pose then return false, "pose du Metallurgic Infuser refusee : " .. tostring(raison) end
+    end
+    if ok then
+      m.infuseur = true
+      sauver()
+      journal("Metallurgic Infuser pose en x=" .. K.X_INFUSEUR .. ", sans Heat Generator")
+      ok, err = allerAxe("y", 1)
+    end
+  end
+  if ok and not m.solaire then ok, err = K.poserSolaire(m, 0) end
   return ok, err
 end
 
@@ -5386,7 +5457,9 @@ K.CARBONES = { "minecraft:charcoal", "minecraft:coal" }   -- charbon de bois d'a
 function K.choisirRecette(stock)
   local R, C = K.RECETTES_INFUSEUR, K.CIBLES_MEK
   if K.solaireVoulu() then
-    C = K.ciblesSolaire(stock)
+    C = K.ciblesSolaire(stock, 1, etat.machines.u2.cable and 0 or 1)
+  elseif etat.colonieSolaire and K.colonieSolaireVoulu() then
+    C = K.ciblesSolaire(stock, K.COLONIE_SOLAIRES, K.COLONIE_SOLAIRES)
   elseif K.chambreFaite() or stock(K.CHAMBRE) > 0 then
     C = K.CIBLES_APRES
   elseif stock(K.CASING) > 0 then
@@ -5438,8 +5511,8 @@ function K.compteMek(t) return type(t) == "table" and (t.count or 0) or 0 end
 
 function K.infuseurService()
   local m = etat.machines
-  if not (K.MACHINES and K.INFUSEUR_PRODUIT and m and m.infuseur and m.poches) then return end
-  if (m.lave or 0) < 1 or not atelierActif() then return end
+  if not (K.MACHINES and K.INFUSEUR_PRODUIT and m and m.infuseur and (m.poches or m.solaire)) then return end
+  if ((m.lave or 0) < 1 and not m.solaire) or not atelierActif() then return end
   local function dire(raison)
     if raison ~= etat.raisonInfuseur then
       etat.raisonInfuseur = raison
@@ -5553,6 +5626,7 @@ function K.infuseurService()
           journal(("Infuser : %d x %s lance (%s)"):format(plan.n, plan.recette, r.sortie))
         end
       end
+      if ok and K.verifierSolaire(m) then ok, err = K.degagerCiel(m, 0) end
     end
   end
   if ok then ok, err = allerAxe("y", 1) end
@@ -8352,6 +8426,7 @@ function K.bilanKit()
   lot.chunk = avecDepot(contient("chunk"))
   lot.table = avecDepot(estNom("minecraft:crafting_table"))
   lot.tank = avecDepot(contient("fluid_tank")) + avecDepot(estNom("minecraft:lava_bucket"))
+    + avecDepot(estNom(K.SOLAR))       -- avec un Solar Generator, pas de lave a verser
   orienter(1)
   local charbon = compterInventaire(estCombustible)
   if inventaire("top") then
@@ -8393,7 +8468,7 @@ function K.bilanKit()
     avert[#avert + 1] = "Linking Tool dans mon inventaire (pour les Drawers)"
   end
   if lot.tank < 1 then
-    avert[#avert + 1] = "Basic Fluid Tank avec 3 seaux de lave (sinon 3 Lava Bucket)"
+    avert[#avert + 1] = "Basic Fluid Tank avec 3 seaux de lave (sinon 3 Lava Bucket, ou 2 Solar Generators et 2 Basic Universal Cables)"
   end
   return manque, avert
 end
