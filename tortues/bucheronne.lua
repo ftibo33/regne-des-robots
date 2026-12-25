@@ -63,6 +63,8 @@ local RESERVE = 60          -- carburant jamais depense en tournee (de quoi rent
 local DEPANNAGE = 150       -- sous ce niveau, sans charbon au coffre, elle brule des buches de sa recolte
 local POUSSES_MIN = 1       -- sans pousse du tout au moment de couper, elle balaie les feuilles (dernier recours : ~90 de carburant pour ~2 pousses)
 local POUSSES_CIBLE = 4     -- sous ce stock, elle ramasse au sol les pousses tombees des feuilles qui se decomposent
+local POUSSES_DEPOT = 64    -- tant que le depot en a moins, elle ramasse au sol tout ce qu'elle peut (Bone Meal du Crucible)
+local poussesDepot = nil    -- pousses de chene vues au depot a son dernier passage
 local aRamasser = {}        -- ramassages au sol en attente (voir tournee)
 local DELAI_RAMASSAGE = 150 -- s apres la coupe : ~90 % des feuilles sont tombees, les pousses restent 5 min au sol
 local RAYON_BRANCHES = 4    -- les branches d'un gros chene (a branches) se suivent jusqu'a 4 cases du tronc
@@ -1021,8 +1023,10 @@ local function deposer()
     return nil, "rien de lisible devant moi (" .. tostring(peripheral.getType("front")) .. ")"
   end
   local n = 0
+  poussesDepot = 0
   for _, it in pairs(contenu) do
     if estBuche(it.name) then n = n + it.count end
+    if estLaPousse(it.name) then poussesDepot = poussesDepot + it.count end
   end
   return n
 end
@@ -1166,6 +1170,14 @@ local function mesurer(cout, cle, depense)
   end
 end
 
+-- Assez de pousses sur elle ? Le depot en veut d'abord POUSSES_DEPOT : le
+-- Composter de la base en fait le Bone Meal du Porcelain Crucible.
+local function assezDePousses()
+  local cible = POUSSES_CIBLE
+  if poussesDepot and poussesDepot < POUSSES_DEPOT then cible = POUSSES_GARDEES + POUSSES_DEPOT - poussesDepot end
+  return compter(estLaPousse) >= cible
+end
+
 -- permis : elle peut couper (le depot n'est pas plein de buches).
 -- buches : buches au depot (pour s'arreter au plafond en cours de tournee).
 local function tournee(permis, buches, urgence)
@@ -1188,7 +1200,7 @@ local function tournee(permis, buches, urgence)
     while i <= #aRamasser do
       local r = aRamasser[i]
       local du = r.t + DELAI_RAMASSAGE
-      if maintenant() > r.t + 280 or compter(estLaPousse) >= POUSSES_CIBLE or urgence then
+      if maintenant() > r.t + 280 or assezDePousses() or urgence then
         table.remove(aRamasser, i)       -- trop tard (les objets ont disparu) ou stock suffisant
       elseif maintenant() >= du or attendre then
         if maintenant() < du then
@@ -1274,7 +1286,7 @@ local function tournee(permis, buches, urgence)
           -- remis a plus tard (apres la chute des feuilles) pendant qu'elle coupe
           -- les arbres suivants, au lieu d'attendre sur place (sinon la tournee
           -- s'allonge et les arbres murs attendent)
-          if not urgence and compter(estLaPousse) < POUSSES_CIBLE then
+          if not urgence and not assezDePousses() then
             table.insert(aRamasser, { a = a, t = tCoupe })
           end
         end

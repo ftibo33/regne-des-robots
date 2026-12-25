@@ -28,6 +28,7 @@ do
   end
   sub("K%.GALERIE_TUNNEL = 60", "K.GALERIE_TUNNEL = 3")
   sub("K%.GALERIE_BRANCHE = 24", "K.GALERIE_BRANCHE = 2")
+  sub("K%.NOUVEAU_DEPART = true", "K.NOUVEAU_DEPART = false")   -- base deja lancee : voir test_nouveau_depart
   sub("K%.ECART_HAUT = 81", "K.ECART_HAUT = 10")
   sub("K%.ECART_OR = 41", "K.ECART_OR = 5")
   sub("K%.ECART_HAUT_NOMADE = 69", "K.ECART_HAUT_NOMADE = 10")

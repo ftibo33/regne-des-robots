@@ -147,10 +147,13 @@ for _, refus in ipairs({ false, true }) do
   end
   local coupe = false
   for t = 1, 200 do
-    if not S.coupe then S.arretSi = arret end
+    -- a chaque action (S.arretSi ne regarde que toutes les 10, l'eau peut etre deja reprise)
+    S.surTemps = not S.coupe and function()
+      if not S.coupe and arret() then S.arretee = true; error("REDEMARRAGE_SIMULE", 0) end
+    end or nil
     S.limiteActions = S.actions + 5000
     sim.lancer(S, PROG, t == 1 and "base" or "reprendre")
-    if S.coupe and not coupe then coupe = true; S.refuserSeau = refus; S.arretSi = nil end
+    if S.coupe and not coupe then coupe = true; S.refuserSeau = refus end
     if coupe and refus and eauAuFond(S) == 0 then break end
     if mineuseNee(S) then break end
   end

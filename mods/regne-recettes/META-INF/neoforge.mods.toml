@@ -1,0 +1,18 @@
+modLoader = "lowcodefml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "regne_recettes"
+version = "1.0.0"
+displayName = "Regne des robots : recettes"
+description = '''
+8 Dirt + 1 Water Bucket -> 8 Clay Ball (le Bucket vide est rendu).
+'''
+
+[[dependencies.regne_recettes]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"
