@@ -30,6 +30,7 @@
 --      pionniere sable [oublier]                     recolte de sable seule
 --                     (oublier : revisite aussi les colonnes deja vides)
 --      pionniere cannes                              sortie Sugar Cane seule
+--      pionniere cuivre                              essai du Copper Generator
 --      pionniere central                             fabrique et pose
 --                                                    l'ordinateur central
 --      pionniere tortue [role]                       fabrique une Mining
@@ -411,6 +412,7 @@ K.MEK_GARDES = {
   ["mekanism:dust_iron"] = true, ["mekanism:dust_gold"] = true, ["mekanism:dust_copper"] = true,
   ["mekanism:metallurgic_infuser"] = true, ["mekanism:enrichment_chamber"] = true,
   ["mekanismgenerators:heat_generator"] = true, ["mekanism:basic_universal_cable"] = true,
+  ["generatorgalore:copper_generator"] = true,
   ["mekanismgenerators:solar_generator"] = true, ["mekanismgenerators:solar_panel"] = true,
   ["mekanism:energy_tablet"] = true,
 }
@@ -5063,7 +5065,7 @@ function K.cuivreSuffit(stock)
 end
 function K.machinesFaites()
   local m = etat.machines or {}
-  return m.infuseur and ((m.generateur and m.poches) or m.solaire) and true or false
+  return m.infuseur and ((m.generateur and m.poches) or m.solaire or m.cuivre) and true or false
 end
 
 -- Ressources, fabrication (infuseur d'abord) ; renvoie ok ou false, raison.
@@ -5381,7 +5383,7 @@ end
 function K.chambre()
   if not (K.MACHINES and K.machinesFaites() and not K.chambreFaite() and atelierActif()) then return end
   local m = etat.machines
-  if (m.lave or 0) < K.LAVE_VOULUE and not m.solaire then return end     -- l'infuseur d'abord
+  if (m.lave or 0) < K.LAVE_VOULUE and not (m.solaire or m.cuivre) then return end     -- l'infuseur d'abord
   m.u2 = m.u2 or {}
   local u = m.u2
   if u.sansLave == nil and not (u.generateur or u.poches) then u.sansLave = K.SOLAIRE end
@@ -5412,8 +5414,268 @@ function K.chambre()
 end
 
 function K.machines(force)
-  if K.MACHINES and not K.machinesFaites() then return K.machines1(force) end
+  if K.MACHINES and not K.machinesFaites() then
+    if K.cuivreDabord() then return K.machinesCuivre(force) end
+    return K.machines1(force)
+  end
   return K.chambre()
+end
+
+-- ---------------------------------------------------------------------
+-- Copper Generator (mod Generator Galore) : le premier courant de l'Infuser,
+-- sans Heat Generator ni lave. Lu dans le jar 1.21.1-1.3.4 :
+--   recette : 7 Copper Ingot, 1 Furnace au centre, 1 Redstone Block en bas ;
+--   8 FE/t ; un Coal ou Charcoal brule 1600 x 1,2 = 1920 ticks, soit 15 360 FE
+--   = 38 400 J (1 FE = 2,5 J dans Mekanism). Une operation d'Infuser = 10 000 J :
+--   presque 4 operations par charbon, 25 s chacune.
+--   Il donne son courant par toutes ses faces, sans cable, et accepte le charbon
+--   par toutes ses faces. Il brule son charbon meme si la machine est au repos
+--   (tampon de 5000 FE) : on ne lui donne donc que ce qu'il faut pour le lot.
+-- Pose en x = K.X_GENERATEUR (la case de l'ancien Heat Generator), y = -1,
+-- contre l'Infuser ; la tortue y laisse tomber le charbon depuis y = 0.
+-- Le solaire prend le relais (K.uniteSolaire) : plus aucun charbon ensuite.
+-- ---------------------------------------------------------------------
+K.CUIVRE_GEN = true             -- false : Heat Generator et lave, comme avant
+K.SOLAIRE_INFUSEUR = true       -- false : l'Infuser reste sur son Copper Generator
+K.COPPER_GENERATOR = "generatorgalore:copper_generator"
+K.J_PAR_CHARBON = 38400
+K.J_PAR_OPERATION = 10000
+K.J_PAR_FE = 2.5
+K.ROLES_AVANT_CUIVRE = { "bucheronne", "fermiere" }
+
+-- Copper Generator, sauf si la base a deja commence autrement (Heat Generator,
+-- ou Solar Generator du kit).
+function K.cuivreDabord()
+  if not K.CUIVRE_GEN then return false end
+  local m = etat.machines or {}
+  if m.parCuivre then return true end
+  if m.generateur or m.poches or m.infuseur or m.sansLave then return false end
+  orienter(2)
+  local function a(nom) return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0) > 0 end
+  return not (K.SOLAIRE and a(K.SOLAR) and a(K.CABLE))
+end
+
+-- Fabrique ce qui manque : l'Infuser (sauf s'il est deja pose) et le Copper
+-- Generator. Renvoie true, ou false, la raison, et si seule la cobblestone manque.
+function K.avoirCuivre(infuseurPose)
+  orienter(2)
+  local function stock(nom)
+    return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+  end
+  local F, O, C, R, U = K.FER, K.LINGOT_OSMIUM, K.LINGOT_CUIVRE, K.REDSTONE, K.FOUR
+  local infuseur = not infuseurPose and stock(K.INFUSEUR) == 0
+  local gen = stock(K.COPPER_GENERATOR) == 0
+  local bloc = gen and stock(K.BLOC_REDSTONE) == 0
+  local fours = math.max(0, (infuseur and 2 or 0) + (gen and 1 or 0) - stock(U))
+  local redstone = (infuseur and 2 or 0) + (bloc and 9 or 0)
+  K.cuivreSuffit(stock(C) + stock("minecraft:raw_copper"))
+  local manque = {}
+  for _, b in ipairs({
+    { F, infuseur and 4 or 0, "lingots de fer" },
+    { O, infuseur and 1 or 0, "lingot d'osmium" },
+    { C, gen and 7 or 0, "lingots de cuivre" },
+    { R, redstone > 0 and redstone + K.reserveRedstone() or 0,
+      "redstone (reserve de " .. K.reserveRedstone() .. " comprise)" },
+    { K.COBBLE, 8 * fours, "cobblestone" },
+  }) do
+    if stock(b[1]) < b[2] then manque[#manque + 1] = ("%d %s (%d)"):format(b[2], b[3], stock(b[1])) end
+  end
+  if #manque > 0 then
+    return false, "il me manque " .. table.concat(manque, ", "),
+      #manque == 1 and manque[1]:find("cobblestone", 1, true) ~= nil
+  end
+  local ok, err = true, nil
+  if fours > 0 then ok, err = K.four(fours) end
+  if ok and infuseur then
+    ok, err = K.faire({ [1] = F, [2] = U, [3] = F, [5] = R, [6] = O, [7] = R,
+      [9] = F, [10] = U, [11] = F }, 1, "Metallurgic Infuser")
+  end
+  if ok and bloc then
+    local g = {}
+    for _, c in ipairs(K.GRILLE_BLOC) do g[c] = R end
+    ok, err = K.faire(g, 1, "bloc de redstone")
+  end
+  if ok and gen then
+    ok, err = K.faire({ [1] = C, [2] = C, [3] = C, [5] = C, [6] = U, [7] = C,
+      [9] = C, [10] = K.BLOC_REDSTONE, [11] = C }, 1, "Copper Generator")
+    if not ok then err = tostring(err) .. " ; le mod Generator Galore est-il installe ?" end
+  end
+  return ok, err
+end
+
+-- Depuis le couloir (y = 1) : pose le Copper Generator en (x, -1, 0), revient en y = 1.
+function K.poserCuivre(m, x)
+  local ok, err = allerAxe("x", x)
+  if ok then ok, err = allerAxe("y", 0) end
+  if not ok then return false, err end
+  local vu, bloc = turtle.inspectDown()
+  if not (vu and bloc.name == K.COPPER_GENERATOR) then     -- deja la : arret juste apres la pose
+    local slot = trouverItem(K.COPPER_GENERATOR)
+    if not slot then return false, "plus de Copper Generator sur moi" end
+    if vu then turtle.digDown() end
+    turtle.select(slot)
+    local pose, raison = turtle.placeDown()
+    turtle.select(1)
+    if not pose then return false, "pose du Copper Generator refusee : " .. tostring(raison) end
+  end
+  m.cuivreX = x
+  sauver()
+  journal("Copper Generator pose en x=" .. x .. " y=" .. K.Y_MACHINES .. ", contre l'Infuser")
+  return allerAxe("y", 1)
+end
+
+-- Etape « Copper Generator + Infuser » de la base : attend les matieres,
+-- fabrique, pose. Une tentative par passage ; `force` : sans attendre les tortues.
+function K.machinesCuivre(force)
+  if not K.MACHINES or K.machinesFaites() or not atelierActif() then return end
+  if not force then
+    if not etat.base or not centralFini() then return end
+    local u = lireUsine()
+    for _, r in ipairs(K.ROLES_AVANT_CUIVRE) do
+      if not (u.roles and u.roles[r]) then return end
+    end
+  end
+  etat.machines = etat.machines or {}
+  local m = etat.machines
+  m.parCuivre = true
+  local function dire(raison)
+    if raison ~= etat.raisonMachines then
+      etat.raisonMachines = raison
+      sauver()
+      journal("Machines Mekanism : " .. tostring(raison))
+    end
+  end
+  local ok, err, cobbleSeule = K.avoirCuivre(m.infuseur)
+  if not ok then
+    dire(err)
+    if cobbleSeule then K.chercherCobble() end
+    return
+  end
+  if not (m.infuseur or avoir(K.INFUSEUR, 1)) or not avoir(K.COPPER_GENERATOR, 1) then
+    return dire("fabriques, mais introuvables au depot")
+  end
+  etat.raisonMachines = nil
+  sauver()
+  sortieAtelier()
+  ok, err = allerAtelier(1)
+  if ok then ok, err = K.poserInfuseurSolaire(m) end       -- l'Infuser d'abord
+  if ok then ok, err = K.poserCuivre(m, K.X_GENERATEUR) end
+  if ok then m.cuivre = true; sauver() end
+  if not finSortie(ok, err) then return false end
+  if not ok then return dire(tostring(err)) end
+  journal("Machines Mekanism en place : Metallurgic Infuser et Copper Generator")
+  deposer()
+end
+
+-- L'Infuser tourne-t-il au charbon (Copper Generator, pas encore de solaire) ?
+function K.auCharbon(m) return m.cuivre and not m.solaire and true or false end
+
+-- A la base, avant le service : de quoi alimenter `n` operations, en plus du
+-- charbon deja pris comme carbone. Le surplus revient au coffre du haut.
+function K.charbonPourCuivre(m, n)
+  if not K.auCharbon(m) then return end
+  local reste = math.ceil(n * K.J_PAR_OPERATION / K.J_PAR_CHARBON)
+  for _, nom in ipairs(K.CARBONES) do
+    if reste > 0 then reste = reste - prendreDuDepot(nom, reste, "top", turtle.suckUp) end
+    if reste > 0 then orienter(2); reste = reste - prendreDuDepot(nom, reste) end
+  end
+end
+
+-- Tortue au-dessus de l'Infuser (y = 0) : complete le charbon du Copper
+-- Generator selon les operations en cours et l'energie deja la (Infuser, tampon,
+-- charbon en attente). Revient au-dessus de l'Infuser.
+function K.nourrirCuivre(m)
+  if not K.auCharbon(m) then return true end
+  local _, entree = pcall(peripheral.call, "bottom", "getInput")
+  local n = K.compteMek(entree)
+  if n == 0 then return true end
+  local function nombre(methode)
+    local ok, v = pcall(peripheral.call, "bottom", methode)
+    return ok and tonumber(v) or 0
+  end
+  local energie = nombre("getEnergy")
+  local ok, err = allerAxe("x", m.cuivreX)
+  if not ok then return false, err end
+  energie = energie + nombre("getEnergy") * K.J_PAR_FE
+  local okl, liste = pcall(peripheral.call, "bottom", "list")
+  if okl and type(liste) == "table" then
+    for _, it in pairs(liste) do energie = energie + it.count * K.J_PAR_CHARBON end
+  end
+  local vu, bloc = turtle.inspectDown()
+  if vu and bloc.state and bloc.state.lit then energie = energie + K.J_PAR_CHARBON / 2 end   -- un charbon entame
+  local voulu = math.ceil((n * K.J_PAR_OPERATION - energie) / K.J_PAR_CHARBON)
+  local mis = 0
+  for _, nom in ipairs(K.CARBONES) do
+    while mis < voulu do
+      local slot = trouverItem(nom)
+      if not slot then break end
+      turtle.select(slot)
+      local avant = turtle.getItemCount(slot)
+      turtle.dropDown(math.min(voulu - mis, avant))
+      local k = avant - turtle.getItemCount(slot)
+      if k == 0 then break end
+      mis = mis + k
+    end
+  end
+  turtle.select(1)
+  if mis > 0 then
+    m.charbonBrule = (m.charbonBrule or 0) + mis
+    sauver()
+    journal(("Copper Generator : %d charbon(s) pour %d operation(s) (%d en tout)"):format(mis, n, m.charbonBrule))
+  elseif voulu > 0 then
+    journal("Copper Generator : il lui manque " .. voulu .. " charbon(s), je n'en ai pas")
+  end
+  return allerAxe("x", K.X_INFUSEUR)
+end
+
+-- `pionniere cuivre` : essai au labo, sur une base qui a deja ses machines.
+-- Fabrique un Copper Generator, le pose contre l'Infuser (a droite si la gauche
+-- est prise), y met 1 charbon et lit le courant. Ne touche a rien d'autre.
+function K.essaiCuivre()
+  local m = etat.machines
+  if not (m and m.infuseur) then return print("Il faut un Metallurgic Infuser deja pose.") end
+  local x = m.cuivreX or (not (m.generateur or m.poches) and K.X_GENERATEUR) or nil
+  if not x and not (m.cable or m.solaire) then x = K.X_SOLAIRE end
+  if not x then return print("Pas de place libre contre l'Infuser.") end
+  if not m.cuivreX then
+    local ok, err = K.avoirCuivre(true)
+    if not ok then return print("Copper Generator : " .. tostring(err)) end
+    if not avoir(K.COPPER_GENERATOR, 1) then return print("Copper Generator introuvable au depot.") end
+  end
+  local charbon
+  for _, nom in ipairs(K.CARBONES) do
+    if not charbon and (compterInventaire(estNom(nom)) > 0 or prendreDuDepot(nom, 1, "top", turtle.suckUp) > 0) then
+      charbon = nom
+    end
+  end
+  if not charbon then return print("Il me faut 1 charbon dans le coffre du haut.") end
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok and not m.cuivreX then ok, err = K.poserCuivre(m, x) end
+  if ok then ok, err = allerAxe("x", x) end
+  if ok then ok, err = allerAxe("y", 0) end
+  if ok then
+    local function lire()
+      local okl, v = pcall(peripheral.call, "bottom", "getEnergy")
+      return okl and tonumber(v) or nil
+    end
+    local avant = lire()
+    turtle.select(trouverItem(charbon))
+    local mis = turtle.dropDown(1)
+    turtle.select(1)
+    sleep(10)
+    local vu, bloc = turtle.inspectDown()
+    journal(("Copper Generator (essai) : charbon %s, allume %s, tampon %s -> %s FE en 10 s"):format(
+      mis and "accepte" or "refuse", tostring(vu and bloc.state and bloc.state.lit),
+      tostring(avant), tostring(lire())))
+    ok, err = allerAxe("x", K.X_INFUSEUR)
+    local oki, e = pcall(peripheral.call, "bottom", "getEnergy")
+    journal("Copper Generator (essai) : energie de l'Infuser " .. (oki and tostring(e) .. " J" or "illisible"))
+    if ok then ok, err = allerAxe("y", 1) end
+  end
+  finSortie(ok, err)
+  if not ok then print("Essai interrompu : " .. tostring(err)) end
+  deposer()
 end
 
 -- ---------------------------------------------------------------------
@@ -5437,10 +5699,15 @@ K.ALLIAGE = "mekanism:alloy_infused"
 K.CIEL_MONTEE = 24              -- hauteur degagee au plus au-dessus du panneau
 K.CIEL_ESSAIS = 3
 
-function K.solaireVoulu()
-  local u = etat and etat.machines and etat.machines.u2
-  return K.MACHINES and K.SOLAIRE and u and u.chambre and not u.solaire and true or false
+-- L'unite qui attend son Solar Generator, et son z : l'Enrichment Chamber, puis
+-- l'Infuser s'il brule encore du charbon dans un Copper Generator.
+function K.uniteSolaire()
+  local m = etat and etat.machines
+  if not (K.MACHINES and K.SOLAIRE and m) then return nil end
+  if m.u2 and m.u2.chambre and not m.u2.solaire then return m.u2, K.Z_CHAMBRE end
+  if K.SOLAIRE_INFUSEUR and m.cuivre and not m.solaire and K.chambreFaite() then return m, 0 end
 end
+function K.solaireVoulu() return K.uniteSolaire() ~= nil end
 
 -- Ce que l'Infuser doit fournir, d'apres `stock(nom)` : alliages, aciers.
 -- `voulus` Solar Generators (fabriques un par un) et `cables` au depot.
@@ -5459,7 +5726,8 @@ K.COLONIE_SOLAIRES = 2          -- 0 : pas de Solar Generator dans le kit de col
 function K.colonieSolaireVoulu()
   local m = etat.machines
   return K.COLONIE and K.SOLAIRE and K.COLONIE_SOLAIRES > 0 and etat.gardienne and etat.scannerFait
-    and K.machinesFaites() and m.u2 and m.u2.solaire and K.gpsFini() and true or false
+    and K.machinesFaites() and m.u2 and m.u2.solaire and not K.solaireVoulu() and K.gpsFini()
+    and true or false
 end
 
 -- Le prochain Solar Generator du kit. Renvoie true, ou false et la raison.
@@ -5625,7 +5893,7 @@ end
 -- Une etape par passage a la base : attend les matieres, fabrique, pose.
 function K.solaire()
   if not (K.solaireVoulu() and K.machinesFaites() and atelierActif()) then return end
-  local u = etat.machines.u2
+  local u, dz = K.uniteSolaire()
   if not u.solaireDebut then
     -- l'acier compte jusqu'ici est parti dans le Steel Casing : on repart de zero
     u.solaireDebut = true
@@ -5647,12 +5915,12 @@ function K.solaire()
   etat.raisonSolaire = nil
   sortieAtelier()
   ok, err = allerAtelier(1)
-  if ok then ok, err = K.poserSolaire(u, K.Z_CHAMBRE) end
+  if ok then ok, err = K.poserSolaire(u, dz) end
   if ok then ok, err = allerAxe("x", K.X_INFUSEUR) end
   if ok then ok, err = allerAxe("y", 0) end
   if ok then
     sleep(1)              -- le panneau se met a jour une fois la tortue partie du dessus
-    if K.verifierSolaire(u) then ok, err = K.degagerCiel(u, K.Z_CHAMBRE) end
+    if K.verifierSolaire(u) then ok, err = K.degagerCiel(u, dz) end
   end
   if ok then ok, err = allerAxe("y", 1) end
   if ok then ok, err = allerAxe("z", 0) end
@@ -5681,6 +5949,7 @@ function K.caseMachine(x, y, z)
     return us.cable == true
   end
   if y ~= K.Y_MACHINES then return false end
+  if z == 0 and x == m.cuivreX then return true end          -- Copper Generator
   local function unite(u, dz)
     if u.chambre and z == dz and x == K.X_INFUSEUR then return true end
     if not u.generateur then return false end
@@ -5839,6 +6108,7 @@ function K.poserInfuseurSolaire(m)
       ok, err = allerAxe("y", 1)
     end
   end
+  if ok and m.parCuivre then return ok, err end      -- la suite : K.machinesCuivre
   if ok and not m.solaire then ok, err = K.poserSolaire(m, 0) end
   return ok, err
 end
@@ -5994,7 +6264,7 @@ K.CARBONES = { "minecraft:charcoal", "minecraft:coal" }   -- charbon de bois d'a
 function K.choisirRecette(stock)
   local R, C = K.RECETTES_INFUSEUR, K.CIBLES_MEK
   if K.solaireVoulu() then
-    C = K.ciblesSolaire(stock, 1, etat.machines.u2.cable and 0 or 1)
+    C = K.ciblesSolaire(stock, 1, K.uniteSolaire().cable and 0 or 1)
   elseif etat.colonieSolaire and K.colonieSolaireVoulu() then
     C = K.ciblesSolaire(stock, K.COLONIE_SOLAIRES, K.COLONIE_SOLAIRES)
   elseif K.chambreFaite() or stock(K.CHAMBRE) > 0 then
@@ -6048,8 +6318,8 @@ function K.compteMek(t) return type(t) == "table" and (t.count or 0) or 0 end
 
 function K.infuseurService()
   local m = etat.machines
-  if not (K.MACHINES and K.INFUSEUR_PRODUIT and m and m.infuseur and (m.poches or m.solaire)) then return end
-  if ((m.lave or 0) < 1 and not m.solaire) or not atelierActif() then return end
+  if not (K.MACHINES and K.INFUSEUR_PRODUIT and m and m.infuseur and (m.poches or m.solaire or m.cuivre)) then return end
+  if ((m.lave or 0) < 1 and not (m.solaire or m.cuivre)) or not atelierActif() then return end
   local function dire(raison)
     if raison ~= etat.raisonInfuseur then
       etat.raisonInfuseur = raison
@@ -6097,6 +6367,7 @@ function K.infuseurService()
     plan = { recette = nomR, n = n, infuse = infuse }
   end
   etat.raisonInfuseur = nil
+  K.charbonPourCuivre(m, (plan or en).n)
 
   sortieAtelier()
   local ok, err = allerAtelier(1)
@@ -6164,6 +6435,7 @@ function K.infuseurService()
         end
       end
       if ok and K.verifierSolaire(m) then ok, err = K.degagerCiel(m, 0) end
+      if ok then ok, err = K.nourrirCuivre(m) end
     end
   end
   if ok then ok, err = allerAxe("y", 1) end
@@ -9581,6 +9853,19 @@ function K.essaiObsidienne()
   fs.delete(FICHIER_ETAT)
   print(ok and "Obsidian : recoltee." or "Obsidian : rien (lave source dessous ? Water Bucket ? cobblestone ?)")
   print(eau and "Seau d'eau : repris." or "Seau d'eau : absent.")
+end
+if args[1] == "cuivre" then
+  etat = charger()
+  if not (etat and etat.mode == "base" and not etat.mouvement and etat.x == 0 and etat.y == 0 and etat.z == 0) then
+    print("Seulement sur la gardienne au repos a la base")
+    print("(Ctrl+T), puis 'pionniere reprendre'.")
+    return
+  end
+  calibrer()
+  deposer()
+  K.essaiCuivre()
+  print("Tape 'pionniere reprendre' pour relancer.")
+  return
 end
 if args[1] == "obsidienne" then K.essaiObsidienne() return end
 
