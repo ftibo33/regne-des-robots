@@ -422,7 +422,7 @@ Une fois la mineuse née, la gardienne (la pionnière restée à la base) cultiv
 - **Planter** : jusqu'à 3 pieds, avec la canne du dépôt ; s'il n'y en a pas, elle cherche une canne sauvage sur la rive et la replante.
 - **Couper** : toutes les 2 heures au plus tôt (le délai double si rien n'a poussé), en laissant toujours le pied, et seulement s'il manque des cannes.
 - **Fabriquer** : 5 papier, 2 lingots d'or, 1 diamant et 1 Drawer donnent un **Linking Tool de rechange**, laissé au dépôt pour la première colonie. Elle laisse 8 lingots d'or et 4 diamants au dépôt.
-- **S'arrêter** : avec le Linking Tool de rechange et 4 cannes au dépôt, plus aucune sortie. Elle ne sort pas non plus s'il y a moins de 64 charbons au coffre du haut.
+- **S'arrêter** : avec le Linking Tool de rechange et 4 cannes au dépôt, plus aucune sortie. Elle ne sort pas non plus s'il y a moins de 64 charbons au coffre du haut. `pionniere cannes` passe outre si elle a déjà 1500 de carburant, et affiche toujours un **bilan** : ce qu'elle a fait, ou pourquoi elle ne sort pas.
 
 Commandes : `pionniere journal` (lignes « Sugar Cane »), et `pionniere cannes` pour une sortie tout de suite (sur la gardienne au repos : Ctrl+T, `pionniere cannes`, puis `pionniere reprendre` ; son chantier est gardé). À vérifier en jeu : la plantation avec `placeDown`, la pousse loin d'un joueur, et si le Controller accepte le Linking Tool déposé par la tortue (sinon elle le garde sur elle).
 

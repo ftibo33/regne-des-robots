@@ -6594,32 +6594,51 @@ function K.sortieCannes(d)
   return coupe
 end
 
--- Service de la gardienne, a chaque passage a la base.
+-- Service de la gardienne, a chaque passage a la base. Les fours peuvent
+-- tourner pendant la sortie : une cuisson en cours ne l'empeche pas.
+-- Renvoie toujours ce qui s'est passe, en une phrase (`pionniere cannes`
+-- l'affiche). force = commande manuelle : ni delai entre deux coupes, ni
+-- charbon exige si elle a deja de quoi voler.
 function K.cannes(force)
-  if not K.CANNES or not (etat.gardienne or force) or not atelierActif() or etat.cuisson then return end
+  if not K.CANNES then return "K.CANNES = false" end
+  if not (etat.gardienne or force) then return "pas encore gardienne" end
+  if not atelierActif() then return "pas de coffre a cuire a droite de la base" end
   local stock = contenuDepot()
   local function n(nom) return stock[nom] or 0 end      -- inventaire compris
+  -- au journal quand la raison change, pas a chaque passage
   local function dire(raison)
     if raison ~= etat.raisonCannes then
       etat.raisonCannes = raison
       sauver()
       if raison then journal("Sugar Cane : " .. raison) end
     end
+    return raison
   end
-  local rechange = n(K.LINKING_TOOL) >= 2 or not K.depotControleur()
+  local controleur = K.depotControleur()
+  local rechange = n(K.LINKING_TOOL) >= 2 or not controleur
+  local bilan = ""
   if not rechange and n(K.CANNE) + n(K.PAPIER) >= 5 then
     local ok, raison = K.fabriquerLinkingTool()
-    if ok then journal("Linking Tool de rechange pret, au depot") end
+    if ok then
+      journal("Linking Tool de rechange pret, au depot")
+      rechange = true
+    else
+      bilan = "Linking Tool : " .. tostring(raison) .. ". "
+      if raison ~= etat.raisonOutil then
+        etat.raisonOutil = raison
+        journal("Linking Tool de rechange : " .. tostring(raison))
+      end
+    end
     deposer()
-    dire(raison)
-    if ok then return end
     stock = contenuDepot()
   end
   local voulues = K.CANNE_RESERVE + (rechange and 0 or math.max(0, 6 - n(K.PAPIER)))
   local d = K.lireCannes()
-  if n(K.CANNE) >= voulues and #d.pieds > 0 then return end
+  if n(K.CANNE) >= voulues and #d.pieds > 0 then
+    return bilan .. ("rien a faire : %d cannes en stock, %d voulues"):format(n(K.CANNE), voulues)
+  end
   local maintenant = math.floor(os.epoch("utc") / 1000)
-  if maintenant < (d.prochaine or 0) and not force then return end
+  if maintenant < (d.prochaine or 0) and not force then return bilan .. "les cannes poussent" end
   if #d.pieds == 0 then
     if n(K.CANNE) > 0 and d.sansCanne then
       -- une canne est arrivee au depot depuis l'abandon : on recommence
@@ -6627,21 +6646,30 @@ function K.cannes(force)
     elseif d.epuise or d.depense >= K.CANNE_BUDGET then
       d.sansCanne = n(K.CANNE) == 0
       K.ecrireCannes(d)
-      dire(d.sansCanne and "aucune trouvee sur la rive. Mets-en une au depot et je la plante"
+      return bilan .. dire(d.sansCanne and "aucune trouvee sur la rive. Mets-en une au depot et je la plante"
         or "aucune rive ou planter dans un rayon de " .. K.CANNE_RAYON)
-      return
     end
   end
-  if slotsLibres() < 5 then return end
-  if not carburantIllimite() then
+  if slotsLibres() < 2 then
+    return bilan .. dire("inventaire trop plein pour sortir (il me faut 2 cases libres)")
+  end
+  if not carburantIllimite() and not (force and turtle.getFuelLevel() >= 1500) then
     orienter(2)
     local charbon = compterDans("top", estCombustible) or 0
-    if charbon < K.CANNE_CHARBON then return end   -- le charbon va d'abord a la base
+    if charbon < K.CANNE_CHARBON then           -- le charbon va d'abord a la base
+      return bilan .. dire(("j'attends %d charbons dans le coffre du haut pour sortir"):format(K.CANNE_CHARBON))
+    end
     refaireLePleinBase(0, #d.pieds > 0 and 600 or 1500)
-    if turtle.getFuelLevel() < 500 then return end
+    if turtle.getFuelLevel() < 500 then
+      return bilan .. dire("carburant trop bas pour sortir (il me faut 500)")
+    end
   end
   local aPlanter = math.min(K.CANNE_PIEDS - #d.pieds, n(K.CANNE))
-  if aPlanter > 0 then avoir(K.CANNE, aPlanter) end
+  if aPlanter > 0 and not avoir(K.CANNE, aPlanter) then
+    deposer()
+    return bilan .. dire("je n'arrive pas a prendre les cannes au depot")
+  end
+  dire(nil)
   local avaitPieds = #d.pieds > 0
   local coupe = K.sortieCannes(d)
   d.periode = K.CANNE_PERIODE
@@ -6652,6 +6680,16 @@ function K.cannes(force)
   d.dernierePeriode = d.periode
   d.prochaine = math.floor(os.epoch("utc") / 1000) + (#d.pieds > 0 and d.periode or 0)
   K.ecrireCannes(d)
+  if #d.pieds == 0 then return bilan .. "sortie faite, rien de plante pour l'instant" end
+  return bilan .. "sortie faite"
+end
+
+-- Une sortie tout de suite, avec son bilan a l'ecran (`pionniere cannes`).
+function K.essaiCannes()
+  local bilan = K.cannes(true)
+  orienter(0)
+  print(("Sugar Cane : %d pied(s) plante(s)."):format(#K.lireCannes().pieds))
+  print("Bilan : " .. bilan .. ".")
 end
 
 local function passageBase()
@@ -9793,10 +9831,7 @@ if args[1] == "cannes" then
     -- la gardienne au repos (Ctrl+T) : la sortie se fait dans son chantier
     calibrer()
     deposer()
-    K.cannes(true)
-    orienter(0)
-    print(("Sugar Cane : %d pied(s) plante(s)."):format(#K.lireCannes().pieds))
-    if etat.raisonCannes then print(etat.raisonCannes) end
+    K.essaiCannes()
     print("Tape 'pionniere reprendre' pour relancer la gardienne.")
     return
   elseif etat then
@@ -9813,10 +9848,7 @@ if args[1] == "cannes" then
   installerStartup()
   installerPoubelle()
   deposer()
-  K.cannes(true)
-  orienter(0)
-  print(("Sugar Cane : %d pied(s) plante(s)."):format(#K.lireCannes().pieds))
-  if etat.raisonCannes then print(etat.raisonCannes) end
+  K.essaiCannes()
   fs.delete(FICHIER_ETAT)
   return
 end
