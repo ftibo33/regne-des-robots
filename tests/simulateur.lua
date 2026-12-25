@@ -454,6 +454,7 @@ function M.nouveau(opts)
       if it.name == "mekanism:metallurgic_infuser" then nb.mek = { mode = "NONE", quantite = 0 } end
       if it.name == "mekanism:enrichment_chamber" then nb.mek = { mode = "NONE", quantite = 0, chambre = true } end
       if it.name == "minecraft:furnace" then nb.inv = {} end
+      if it.name == "generatorgalore:copper_generator" then nb.inv = {}; nb.taille = 2; nb.fe = 0; nb.state = { lit = false } end
       if it.name == "mekanism:basic_fluid_tank" then nb.seaux = S.seauxDuTank or 0 end
       if it.name == "computercraft:disk_drive" then nb.inv = {}; nb.taille = 1 end
       if it.name == "computercraft:turtle_normal" then nb.inv = {}; nb.taille = 16 end
@@ -685,6 +686,11 @@ function M.nouveau(opts)
                  [3] = "mekanismgenerators:solar_panel", [5] = "mekanism:alloy_infused",
                  [6] = "minecraft:iron_ingot", [7] = "mekanism:alloy_infused", [9] = "mekanism:ingot_osmium",
                  [10] = "mekanism:energy_tablet", [11] = "mekanism:ingot_osmium" } },
+    -- Copper Generator (Generator Galore 1.21.1-1.3.4)
+    { produit = "generatorgalore:copper_generator", n = 1,
+      grille = { [1] = "minecraft:copper_ingot", [2] = "minecraft:copper_ingot", [3] = "minecraft:copper_ingot",
+                 [5] = "minecraft:copper_ingot", [6] = "minecraft:furnace", [7] = "minecraft:copper_ingot",
+                 [9] = "minecraft:copper_ingot", [10] = "minecraft:redstone_block", [11] = "minecraft:copper_ingot" } },
     -- machines Mekanism (tier 1)
     { produit = "mekanism:metallurgic_infuser", n = 1,
       grille = { [1] = "minecraft:iron_ingot", [2] = "minecraft:furnace", [3] = "minecraft:iron_ingot",
@@ -781,6 +787,37 @@ function M.nouveau(opts)
       M.sortie = { name = r.sortie, count = (M.sortie and M.sortie.count or 0) + 1 }
     end
     if M.entree and M.entree.count == 0 then M.entree = nil end
+  end
+  -- S.energie = true : l'Infuser ne travaille qu'avec du courant (10 000 J par
+  -- operation), donne par les Copper Generator voisins (38 400 J par charbon) ou
+  -- par un Solar Generator pose sur son cable. S.charbonBrule compte les charbons.
+  local sansEnergie = travaille
+  travaille = function(b)
+    local M = b.mek
+    if not S.energie or M.chambre then return sansEnergie(b) end
+    if S.bloc(-6, 0, 0) and S.bloc(-6, 0, 0).name == "mekanismgenerators:solar_generator" then return sansEnergie(b) end
+    M.joules = M.joules or 0
+    local r = M.entree and MEK[M.entree.name]
+    while r and M.entree and M.infuse == r.genre and M.quantite >= r.cout do
+      if M.joules < 10000 then
+        for _, x in ipairs({ -8, -6 }) do
+          local g = S.bloc(x, -1, 0)
+          local c = g and g.name == "generatorgalore:copper_generator" and g.inv[1]
+          if c and M.joules < 10000 then
+            c.count = c.count - 1
+            if c.count == 0 then g.inv[1] = nil end
+            M.joules = M.joules + 38400
+            S.charbonBrule = (S.charbonBrule or 0) + 1
+          end
+        end
+      end
+      if M.joules < 10000 then break end
+      M.joules = M.joules - 10000
+      local nom, reste = M.entree.name, M.entree.count - 1
+      M.entree.count = 1
+      sansEnergie(b)
+      if reste > 0 then M.entree = { name = nom, count = reste } end
+    end
   end
   local function craft(limite)
     limite = limite or 64
@@ -906,6 +943,7 @@ function M.nouveau(opts)
         getInfuseType = function()
           return { name = M.infuse and ("mekanism:" .. M.infuse) or "mekanism:empty", amount = M.quantite }
         end,
+        getEnergy = function() return M.joules or 0 end,
         dumpInfuseType = function() M.quantite = 0; M.infuse = nil end,
         setMode = function(type, side, mode)
           if type == "ITEM" and side == "TOP" then M.mode = mode end
@@ -914,6 +952,7 @@ function M.nouveau(opts)
     if b and b.inv then
       local taille = b.taille or 3
       return { types = { b.name, "inventory" },
+        getEnergy = b.fe and function() return b.fe end or nil,
         pushItems = function(vers, de, limite, aCase)
           local b2 = blocCote(vers)
           if not (b2 and b2.inv) then error("Target '" .. vers .. "' does not exist") end
