@@ -15,16 +15,11 @@ local function monde(x, y, z)
   return { name = "minecraft:stone" }
 end
 
+-- le kit de docs/installation.md (les 256 Coal sont dans le coffre du haut)
 local KIT = {
-  { "trashcans:item_trash_can", 1 }, { "minecraft:bucket", 1 },
-  { "minecraft:crafting_table", 1 }, { "minecraft:sand", 128 },
-  { "minecraft:oak_log", 32 }, { "minecraft:redstone", 5 },
-  { "computercraft:disk", 1 }, { "computercraft:wireless_modem_normal", 1 },
-  { "minecraft:ender_pearl", 16 }, { "endertendril:ender_tendril_seed", 4 },
-  { "minecraft:oak_sapling", 16 }, { "minecraft:dirt", 8 },
-  { "advancedperipherals:chunk_controller", 1 },
-  { "enderstorage:ender_chest", 2 },
-  { "mekanism:basic_fluid_tank", 1 },
+  { "minecraft:crafting_table", 1 }, { "minecraft:ender_pearl", 16 },
+  { "endertendril:ender_tendril_seed", 4 }, { "advancedperipherals:chunk_controller", 1 },
+  { "minecraft:sugar_cane", 12 }, { "minecraft:sheep_spawn_egg", 1 },
 }
 
 -- manquants : { nom = quantite } ; remplace la quantite du kit (0 = absent)
@@ -34,7 +29,7 @@ local function base(manquants, sansCoffreCarbu, dansDepot)
   S.depot = S.coffre(0, 0, -1)
   if not sansCoffreCarbu then
     S.carbu = S.coffre(0, 1, 0)
-    for i = 1, 3 do S.carbu.inv[i] = { name = "minecraft:coal", count = 64 } end
+    for i = 1, 4 do S.carbu.inv[i] = { name = "minecraft:coal", count = 64 } end
   end
   S.tampon = S.coffre(1, 0, 0)
   for _, it in ipairs(KIT) do
@@ -45,7 +40,7 @@ local function base(manquants, sansCoffreCarbu, dansDepot)
       local reste, slot = n, 10
       while reste > 0 do
         while S.depot.inv[slot] do slot = slot + 1 end
-        local k = math.min(reste, it[1] == "minecraft:bucket" and 16 or 64)
+        local k = math.min(reste, it[1] == "minecraft:ender_pearl" and 16 or 64)
         S.depot.inv[slot] = { name = it[1], count = k }
         reste = reste - k
       end
@@ -75,7 +70,7 @@ do
   verifier(existe(S, "etat_pionniere"), "le chantier est enregistre")
 end
 
-print("1b. tout le kit au coffre de depot : elle prend les 4 objets qu'il lui faut sur elle")
+print("1b. tout le kit au coffre de depot : elle prend ce qu'il lui faut sur elle")
 do
   local S = base(nil, nil, true)
   S.limiteActions = S.actions + 400
@@ -84,22 +79,23 @@ do
   verifier(o:find("Kit complet") ~= nil, "'Kit complet' avec le kit au depot")
   verifier(o:find("INDISPENSABLE") == nil, "rien d'indispensable")
   local function sur(nom) local n = 0 for _, it in pairs(S.t.inv) do if it.name == nom then n = n + it.count end end return n end
-  verifier(sur("minecraft:bucket") == 1, "le seau est sur la tortue")
-  verifier(sur("computercraft:wireless_modem_normal") == 1, "le modem est sur la tortue")
-  verifier(S.bloc(0, -1, 0) and S.bloc(0, -1, 0).name:find("trash_can") ~= nil, "la poubelle est posee sous la base")
+  local function au(nom) local n = 0 for _, it in pairs(S.depot.inv) do if it.name == nom then n = n + it.count end end return n end
+  verifier(au("minecraft:crafting_table") == 0 and au("advancedperipherals:chunk_controller") == 0,
+    "Crafting Table et Chunk Controller pris au depot")
+  verifier(au("minecraft:ender_pearl") + sur("minecraft:ender_pearl") == 16, "les 16 Ender Pearl sont la")
   verifier(existe(S, "etat_pionniere"), "le chantier demarre")
 end
 
 print("2. indispensable manquant : elle attend, puis repart quand on l'ajoute")
 do
-  local S = base({ ["minecraft:redstone"] = 1, ["computercraft:disk"] = 0 })
+  local S = base({ ["minecraft:ender_pearl"] = 0, ["minecraft:sugar_cane"] = 1 })
   local dormi = 0
   S.surTemps = function(dt)
     if dt == 10 then
       dormi = dormi + 1
       if dormi == 3 then
-        S.ajouter("minecraft:redstone", 4)
-        S.ajouter("computercraft:disk", 1)
+        S.ajouter("minecraft:ender_pearl", 16)
+        S.ajouter("minecraft:sugar_cane", 11)
       end
     end
   end
@@ -107,8 +103,8 @@ do
   sim.lancer(S, "tortues/pionniere.lua", "base")
   local o = sortie(S)
   verifier(o:find("INDISPENSABLE, il manque") ~= nil, "annonce ce qui manque")
-  verifier(o:find("redstone 1/5") ~= nil, "redstone 1/5")
-  verifier(o:find("disquette") ~= nil, "disquette")
+  verifier(o:find("Ender Pearl 0/16") ~= nil, "Ender Pearl 0/16")
+  verifier(o:find("Sugar Cane 1/12") ~= nil, "Sugar Cane 1/12 (moins de 3 : pas de Floppy Disk)")
   verifier(dormi >= 3, "elle a attendu (" .. dormi .. " pauses)")
   verifier(o:find("Kit complet") ~= nil, "kit complet apres ajout")
   verifier(existe(S, "etat_pionniere"), "le chantier demarre ensuite")
@@ -118,28 +114,30 @@ end
 
 print("3. facultatif manquant : simple avertissement, elle continue")
 do
-  local S = base({ ["trashcans:item_trash_can"] = 0, ["advancedperipherals:chunk_controller"] = 0,
-    ["minecraft:sand"] = 0, ["minecraft:redstone"] = 4, ["mekanism:basic_fluid_tank"] = 0 })
+  local S = base({ ["advancedperipherals:chunk_controller"] = 0, ["minecraft:sheep_spawn_egg"] = 0,
+    ["endertendril:ender_tendril_seed"] = 0, ["minecraft:sugar_cane"] = 6, ["minecraft:ender_pearl"] = 8 })
   S.limiteActions = S.actions + 300
   sim.lancer(S, "tortues/pionniere.lua", "base")
   local o = sortie(S)
   verifier(o:find("Facultatif") ~= nil, "avertissement facultatif")
-  verifier(o:find("poubelle") ~= nil and o:find("chunk controller") ~= nil and o:find("sable 0/64") ~= nil,
-    "poubelle, chunk controller, sable signales")
-  verifier(o:find("redstone 4/5") ~= nil, "redstone 4/5 (facultatif au-dessus de 3)")
-  verifier(o:find("Basic Fluid Tank") ~= nil, "Basic Fluid Tank de lave signale (facultatif)")
+  verifier(o:find("Chunk Controller") ~= nil and o:find("Sheep Spawn Egg") ~= nil and o:find("Ender Tendril Seed 0/4") ~= nil,
+    "Chunk Controller, Sheep Spawn Egg, Ender Tendril Seed signales")
+  verifier(o:find("Sugar Cane 6/12") ~= nil and o:find("Ender Pearl 8/16") ~= nil, "Sugar Cane 6/12, Ender Pearl 8/16")
   verifier(o:find("INDISPENSABLE") == nil, "pas d'attente")
   verifier(existe(S, "etat_pionniere"), "le chantier demarre")
 end
 
-print("3b. bûches et pousses de chene : indispensables")
+print("3b. rien de l'ancien kit n'est reclame ; Coal : 64 au moins, 256 voulus")
 do
-  local S = base({ ["minecraft:oak_log"] = 2, ["minecraft:oak_sapling"] = 0 })
+  local S = base()
+  S.carbu.inv = { { name = "minecraft:coal", count = 40 } }
   S.limiteActions = S.actions + 60
   sim.lancer(S, "tortues/pionniere.lua", "base")
   local o = sortie(S)
-  verifier(o:find("INDISPENSABLE") ~= nil and o:find("buches 2/16") ~= nil
-    and o:find("pousses chene 0/16") ~= nil, "bûches et pousses signalées comme manque")
+  verifier(o:find("INDISPENSABLE") ~= nil and o:find("Coal 40/256") ~= nil, "Coal 40/256 : elle attend")
+  for _, m in ipairs({ "buches", "pousses", "redstone", "disquette", "sable", "seau", "poubelle", "modem", "Tank", "Ender Chest", "Linking" }) do
+    verifier(not o:find(" - " .. m), "ne reclame pas : " .. m)
+  end
 end
 
 print("4. coffre carburant absent : indispensable")
@@ -153,7 +151,7 @@ do
   verifier(not e or e.kitAVerifier == true, "rien n'avance : la verification reste a refaire")
   -- on ajoute le coffre puis `reprendre` : la verification repart
   S.carbu = S.coffre(0, 1, 0)
-  for i = 1, 3 do S.carbu.inv[i] = { name = "minecraft:coal", count = 64 } end
+  for i = 1, 4 do S.carbu.inv[i] = { name = "minecraft:coal", count = 64 } end
   local avant = #S.sortie
   S.limiteActions = S.actions + 300
   local okr, errr = sim.lancer(S, "tortues/pionniere.lua", "reprendre")
@@ -167,7 +165,7 @@ end
 
 print("5. `tant-pis` : elle continue malgre l'indispensable")
 do
-  local S = base({ ["computercraft:disk"] = 0 })
+  local S = base({ ["minecraft:ender_pearl"] = 0 })
   S.limiteActions = S.actions + 300
   sim.lancer(S, "tortues/pionniere.lua", "base", "tant-pis")
   verifier(sortie(S):find("tant%-pis") ~= nil, "message tant-pis")
@@ -176,7 +174,7 @@ end
 
 print("6. pas de verification quand la base est deja avancee")
 do
-  local S = base({ ["computercraft:disk"] = 0 })
+  local S = base({ ["minecraft:ender_pearl"] = 0 })
   local f = io.open(S.dossier .. "/base_central", "w"); f:write("{}"); f:close()
   S.limiteActions = S.actions + 300
   sim.lancer(S, "tortues/pionniere.lua", "base")

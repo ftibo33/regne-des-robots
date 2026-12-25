@@ -57,6 +57,9 @@ tests/
   test_bucheronne.lua  tests de la bûcheronne : lua tests/test_bucheronne.lua
   test_base.lua  tests de `pionniere base` : lua tests/test_base.lua
   test_colonie.lua  tests du kit de la prochaine colonie : lua tests/test_colonie.lua
+  test_jalons.lua  tests des jalons (grandes étapes datées) : lua tests/test_jalons.lua
+outils/
+  journaux.sh     lit les journaux et les jalons des tortues depuis le terminal du PC (Linux)
 docs/
   ebauche.md      document préliminaire du projet
   installation.md procédure d'installation d'une nouvelle partie

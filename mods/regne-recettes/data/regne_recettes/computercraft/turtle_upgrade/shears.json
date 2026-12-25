@@ -1,0 +1,6 @@
+{
+  "type": "computercraft:tool",
+  "adjective": {"text": "Shearing"},
+  "breakable": "minecraft:leaves",
+  "item": "minecraft:shears"
+}

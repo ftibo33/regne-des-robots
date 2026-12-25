@@ -27,6 +27,7 @@ local CUISSON = {
   ["mekanism:dust_osmium"] = "mekanism:ingot_osmium",
   ["mekanism:dust_copper"] = "minecraft:copper_ingot",
   ["mekanism:dust_steel"] = "mekanism:ingot_steel",
+  ["exdeorum:unfired_porcelain_crucible"] = "exdeorum:porcelain_crucible",
 }
 local VALEUR_FOUR = { ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
   ["minecraft:coal_block"] = 80, ["minecraft:oak_log"] = 1.5, ["minecraft:lava_bucket"] = 100,
@@ -40,10 +41,10 @@ local DROP = {
   ["minecraft:iron_ore"] = "minecraft:raw_iron", ["minecraft:coal_ore"] = "minecraft:coal",
   ["minecraft:gold_ore"] = "minecraft:raw_gold", ["minecraft:copper_ore"] = "minecraft:raw_copper",
 }
-local PILE = { ["functionalstorage:linking_tool"] = 1, ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1,
+local PILE = { ["functionalstorage:linking_tool"] = 1, ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1, ["minecraft:water_bucket"] = 1,
   ["computercraft:disk"] = 1, ["computercraft:turtle_normal"] = 1 }
 local function pile(nom)
-  if nom:find("trash_can") or nom:find("pickaxe") then return 1 end
+  if nom:find("trash_can") or nom:find("pickaxe") or nom == "minecraft:shears" then return 1 end
   return PILE[nom] or 64
 end
 M.CUISSON = CUISSON
@@ -86,7 +87,20 @@ function M.nouveau(opts)
     end
     return false
   end
-  function S.poser(x, y, z, b) S.blocs[cle(x, y, z)] = b or false end
+  local fours = {}       -- les fours seulement : avancerTemps passe a chaque action
+  function S.poser(x, y, z, b)
+    local c = cle(x, y, z)
+    S.blocs[c] = b or false
+    fours[c] = b and b.name == "minecraft:furnace" and b or nil
+  end
+  -- coffre double : deux cases, un seul contenu de 54 cases
+  function S.coffreDouble(x, y, z, x2, z2)
+    local b = { name = "minecraft:chest", inv = {}, taille = 54 }
+    b.cases = { { x, y, z }, { x2, y, z2 } }
+    S.poser(x, y, z, b)
+    S.poser(x2, y, z2, b)
+    return b
+  end
   function S.coffre(x, y, z, taille)
     S.poser(x, y, z, { name = "minecraft:chest", inv = {}, taille = taille or 27 })
     return S.bloc(x, y, z)
@@ -116,8 +130,19 @@ function M.nouveau(opts)
   function S.avancerTemps(dt)
     S.temps = S.temps + dt
     if S.surTemps then S.surTemps(dt) end
-    for _, b in pairs(S.blocs) do
-      if b and b.name == "minecraft:furnace" then
+    -- Porcelain Crucible (Ex Deorum) : 1 mB toutes les 10 ticks au-dessus d'une Torch
+    for k, b in pairs(S.blocs) do
+      if b and b.solides then
+        local x, y, z = k:match("(-?%d+),(-?%d+),(-?%d+)")
+        local d = S.bloc(tonumber(x), tonumber(y) - 1, tonumber(z))
+        if d and d.name == "minecraft:torch" then
+          local n = math.min(b.solides, 2 * dt, 4000 - b.lave)
+          b.solides, b.lave = b.solides - n, b.lave + n
+        end
+      end
+    end
+    for _, b in pairs(fours) do
+      do
         b.prog = (b.prog or 0) + dt
         while b.prog >= 10 do
           b.prog = b.prog - 10
@@ -348,26 +373,49 @@ function M.nouveau(opts)
       tic(0.05)
       local b = S.bloc(devant(sens))
       if not b then return false, "No block to inspect" end
+      if b.pret and S.temps >= b.pret then b.pret, b.state.level = nil, 8 end
       return true, { name = b.name, state = b.state or { level = 0 }, tags = b.tags or {} }
     end
-    turtle["dig" .. suf] = function()
+    turtle["dig" .. suf] = function(cote)
       tic()
       local x, y, z = devant(sens)
       local b = S.bloc(x, y, z)
       if not b or liquide(b) then return false, "Nothing to dig here" end
       if b.name == "minecraft:bedrock" then return false, "Cannot break unbreakable block" end
-      if not (T.gauche == "minecraft:diamond_pickaxe" or T.droite == "minecraft:diamond_pickaxe") then
-        return false, "No tool to dig with"
+      -- comme TurtleToolCommand : le cote gauche d'abord ; les Shears (mod
+      -- regne-recettes) ne cassent que les feuilles, et les rendent entieres
+      local outil
+      for _, o in ipairs({ cote ~= "right" and T.gauche or false, cote ~= "left" and T.droite or false }) do
+        if o == "minecraft:diamond_pickaxe" or (o == "minecraft:shears" and b.name:find("_leaves$")) then
+          outil = outil or o
+        end
       end
+      if not outil then return false, "No tool to dig with" end
       S.poser(x, y, z, nil)
+      if outil == "minecraft:shears" then
+        ajouter(b.name, 1)
+        S.cueillies = (S.cueillies or 0) + 1
+        gravite(x, y, z)
+        return true
+      end
       local nom = DROP[b.name] or b.name
+      local vide = b.inv and next(b.inv) == nil
+      if b.cases then       -- moitie d'un coffre double : l'autre devient un coffre simple
+        for _, c in ipairs(b.cases) do
+          if not (c[1] == x and c[2] == y and c[3] == z) then S.coffre(c[1], c[2], c[3]) end
+        end
+      end
       -- le coffre Ender se rend lui-meme, sans rien emporter (contenu partage)
       if b.inv and b.name ~= "enderstorage:ender_chest" then
         for _, it in pairs(b.inv) do ajouter(it.name, it.count) end
       end
-      if not b.rien then ajouter(nom, 1) end
+      if b.donne then ajouter(b.donne[1], b.donne[2])       -- minerai qui donne plusieurs objets
+      elseif not b.rien then ajouter(nom, 1) end
+      if b.name == "minecraft:composter" and b.state.level == 8 then ajouter("minecraft:bone_meal", 1) end
       if S.creuse then S.creuse(x, y, z, b) end
       gravite(x, y, z)
+      -- S.passageCoffres : un coffre VIDE peut etre casse (passage aux Drawers)
+      if S.passageCoffres and vide and b.name == "minecraft:chest" then return true end
       if b.name == "minecraft:chest" or b.name == "minecraft:furnace" or b.name:find("trash") then
         S.casse = (S.casse or 0) + 1
         S.journal[#S.journal + 1] = "BLOC PROTEGE CASSE : " .. b.name .. " en " .. cle(x, y, z)
@@ -380,6 +428,25 @@ function M.nouveau(opts)
       local it = T.inv[T.sel]
       if not it then return false, "No items to place" end
       local b = S.bloc(x, y, z)
+      -- Composter : 30 % de chance par pousse (toujours au premier), plein a 7,
+      -- Bone Meal forme 1 s plus tard (niveau 8)
+      if b and b.name == "minecraft:composter" then
+        if b.state.level >= 7 or not (it.name:find("sapling") or it.name:find("leaves") or it.name == "minecraft:sugar_cane") then
+          return false, "Cannot place item here"
+        end
+        S.composte = (S.composte or 0) + 1
+        if b.state.level == 0 or (S.composte * 7) % 10 < 3 then b.state.level = b.state.level + 1 end
+        if b.state.level == 7 then b.pret = S.temps + 1 end
+        retirer(T.sel, 1)
+        return true
+      end
+      if it.name == "minecraft:bucket" and b and b.solides then
+        if b.lave < 1000 then return false, "Cannot place item here" end
+        b.lave = b.lave - 1000
+        retirer(T.sel, 1)
+        ajouter("minecraft:lava_bucket", 1)
+        return true
+      end
       if it.name == "minecraft:bucket" then
         -- Basic Fluid Tank : un seau vide devient un Lava Bucket tant qu'il reste de la lave
         if b and b.name == "mekanism:basic_fluid_tank" and (b.seaux or 0) > 0 then
@@ -417,14 +484,28 @@ function M.nouveau(opts)
       -- a 1 ou 2 blocs dans ce sens (portee de 1,5 bloc, mouton de 1,3 de haut)
       if it.name == "minecraft:shears" then
         for _, m in ipairs(S.moutons or {}) do
+          -- S.repousse : secondes pour que la laine revienne (mouton ne d'un oeuf)
+          if m.oeuf and m.laine == 0 and S.repousse and S.temps - m.tondu >= S.repousse then m.laine = m.repousse or 1 end
           if m.x == x and m.z == z and (y == m.y or (sens == "bas" and y == m.y + 1)) and (m.laine or 0) > 0 then
             ajouter(m.nom or "minecraft:white_wool", m.laine)
-            m.laine = 0
+            m.laine, m.tondu = 0, S.temps
             S.tontes = (S.tontes or 0) + 1
             return true
           end
         end
         return false, "Cannot place item here"
+      end
+      -- oeuf de mouton : sur le bloc voisin (le mouton nait alors dans la case de
+      -- la tortue, S.moutonDansTortue) ou sur celui d'apres (il nait devant)
+      if it.name == "minecraft:sheep_spawn_egg" then
+        local cx, cy, cz = x, y, z
+        if b then cx, cy, cz = T.x, T.y, T.z; S.moutonDansTortue = true
+        elseif not S.bloc(2 * x - T.x, 2 * y - T.y, 2 * z - T.z) then return false, "Cannot place item here" end
+        S.moutons = S.moutons or {}
+        S.moutons[#S.moutons + 1] = { x = cx, y = cy, z = cz, oeuf = true, tondu = 0,
+          laine = S.laineOeuf or 2, nom = S.couleurOeuf }
+        retirer(T.sel, 1)
+        return true
       end
       -- Linking Tool (Functional Storage) : utilise sur le Controller puis sur un Drawer
       if it.name == "functionalstorage:linking_tool" then
@@ -445,7 +526,14 @@ function M.nouveau(opts)
       end
       if it.name == "minecraft:lava_bucket" then
         if b and not liquide(b) then return false, "Cannot place block here" end
-        S.poser(x, y, z, { name = "minecraft:lava" })
+        local fond = S.bloc(2 * x - T.x, 2 * y - T.y, 2 * z - T.z)
+        local durcie = false      -- une source d'eau contre elle : Obsidian aussitot
+        for _, v in ipairs({ { 0, 1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+          local l = S.bloc(x + v[1], y + v[2], z + v[3])
+          if l and l.name == "minecraft:water" then durcie = true end
+        end
+        if durcie and (not fond or liquide(fond)) then return false end
+        S.poser(x, y, z, { name = durcie and "minecraft:obsidian" or "minecraft:lava" })
         retirer(T.sel, 1)
         ajouter("minecraft:bucket", 1)
         return true
@@ -454,6 +542,27 @@ function M.nouveau(opts)
       if it.name == "mekanism:metallurgic_infuser" then nb.mek = { mode = "NONE", quantite = 0 } end
       if it.name == "mekanism:enrichment_chamber" then nb.mek = { mode = "NONE", quantite = 0, chambre = true } end
       if it.name == "minecraft:furnace" then nb.inv = {} end
+      if it.name == "functionalstorage:storage_controller" then nb.inv = {}; nb.taille = 0; nb.tiroirs = true end
+      if it.name == "minecraft:chest" then
+        nb.inv = {}; nb.taille = 27; nb.face = T.dir
+        -- a cote d'un coffre simple de meme face : un coffre double
+        local g = (T.dir + 1) % 4
+        for _, k in ipairs({ 1, -1 }) do
+          local vx, vz = x + k * DX[g], z + k * DZ[g]
+          local v = S.bloc(vx, y, vz)
+          if v and v.name == "minecraft:chest" and v.face == T.dir and not v.cases and sens == "avant" and not nb.cases then
+            nb = { name = it.name, inv = v.inv, taille = 54, face = T.dir, cases = { { x, y, z }, { vx, y, vz } } }
+            S.poser(vx, y, vz, nb)
+          end
+        end
+      end
+      if it.name == "generatorgalore:copper_generator" then nb.inv = {}; nb.taille = 2; nb.fe = 0; nb.state = { lit = false } end
+      if it.name == "minecraft:composter" then nb.state = { level = 0 } end
+      if it.name == "exdeorum:porcelain_crucible" then nb.solides, nb.lave = 0, 0 end
+      if it.name == "minecraft:torch" then
+        local sol = S.bloc(x, y - 1, z)
+        if not sol or liquide(sol) then return false, "Cannot place block here" end
+      end
       if it.name == "mekanism:basic_fluid_tank" then nb.seaux = S.seauxDuTank or 0 end
       if it.name == "computercraft:disk_drive" then nb.inv = {}; nb.taille = 1 end
       if it.name == "computercraft:turtle_normal" then nb.inv = {}; nb.taille = 16 end
@@ -478,6 +587,12 @@ function M.nouveau(opts)
       if not b then
         S.auSol = (S.auSol or 0) + n
         retirer(T.sel, n)
+        return true
+      end
+      if b.solides then             -- une Cobblestone (250 mB) a la fois, 1000 mB en attente au plus
+        if it.name ~= "minecraft:cobblestone" or b.solides + 250 > 1000 then return false, "No space for items" end
+        b.solides = b.solides + 250
+        retirer(T.sel, 1)
         return true
       end
       if b.mek then
@@ -592,7 +707,8 @@ function M.nouveau(opts)
             and it.name ~= "computercraft:wireless_modem_normal"
             and it.name ~= "computercraft:wireless_modem_advanced"
             and it.name ~= "advancedperipherals:chunk_controller"
-            and it.name ~= "advancedperipherals:geo_scanner" then
+            and it.name ~= "advancedperipherals:geo_scanner"
+            and not (it.name == "minecraft:shears" and not S.sansMod) then
           return false, "Not a valid upgrade"
         end
         T[cote] = it.name; retirer(T.sel, 1)
@@ -617,6 +733,28 @@ function M.nouveau(opts)
     { produit = "minecraft:furnace", n = 1,
       grille = { [1] = C, [2] = C, [3] = C, [5] = C, [7] = C, [9] = C, [10] = C, [11] = C } },
     -- Ender Chests (Ender Storage)
+    { produit = "trashcans:item_trash_can", n = 1,
+      grille = { [1] = P, [2] = P, [3] = P, [5] = C, [6] = "minecraft:chest", [7] = C, [9] = C, [10] = C, [11] = C } },
+    { produit = "computercraft:disk", n = 1, grille = { [1] = "minecraft:paper", [2] = R } },
+    -- Porcelain Crucible (Ex Deorum) et ses ingredients
+    { produit = "minecraft:clay_ball", n = 8, reste = "minecraft:bucket",
+      grille = { [1] = "minecraft:dirt", [2] = "minecraft:dirt", [3] = "minecraft:dirt", [5] = "minecraft:dirt",
+                 [6] = "minecraft:water_bucket", [7] = "minecraft:dirt", [9] = "minecraft:dirt",
+                 [10] = "minecraft:dirt", [11] = "minecraft:dirt" } },
+    { produit = "minecraft:oak_slab", n = 6, grille = { [1] = "minecraft:oak_planks", [2] = "minecraft:oak_planks",
+      [3] = "minecraft:oak_planks" } },
+    { produit = "minecraft:composter", n = 1, grille = { [1] = "minecraft:oak_slab", [3] = "minecraft:oak_slab",
+      [5] = "minecraft:oak_slab", [7] = "minecraft:oak_slab", [9] = "minecraft:oak_slab", [10] = "minecraft:oak_slab",
+      [11] = "minecraft:oak_slab" } },
+    { produit = "minecraft:torch", n = 4, grille = { [1] = "minecraft:coal", [5] = "minecraft:stick" } },
+    { produit = "minecraft:torch", n = 4, grille = { [1] = "minecraft:charcoal", [5] = "minecraft:stick" } },
+    { produit = "exdeorum:porcelain_clay_ball", n = 1, mod = "exdeorum",
+      grille = { [1] = "minecraft:clay_ball", [2] = "minecraft:bone_meal" } },
+    { produit = "exdeorum:unfired_porcelain_crucible", n = 1, mod = "exdeorum",
+      grille = { [1] = "exdeorum:porcelain_clay_ball", [3] = "exdeorum:porcelain_clay_ball",
+                 [5] = "exdeorum:porcelain_clay_ball", [7] = "exdeorum:porcelain_clay_ball",
+                 [9] = "exdeorum:porcelain_clay_ball", [10] = "exdeorum:porcelain_clay_ball",
+                 [11] = "exdeorum:porcelain_clay_ball" } },
     { produit = "minecraft:shears", n = 1, grille = { [2] = "minecraft:iron_ingot", [5] = "minecraft:iron_ingot" } },
     { produit = "minecraft:bucket", n = 1, grille = { [1] = "minecraft:iron_ingot", [3] = "minecraft:iron_ingot",
       [6] = "minecraft:iron_ingot" } },
@@ -685,6 +823,11 @@ function M.nouveau(opts)
                  [3] = "mekanismgenerators:solar_panel", [5] = "mekanism:alloy_infused",
                  [6] = "minecraft:iron_ingot", [7] = "mekanism:alloy_infused", [9] = "mekanism:ingot_osmium",
                  [10] = "mekanism:energy_tablet", [11] = "mekanism:ingot_osmium" } },
+    -- Copper Generator (Generator Galore 1.21.1-1.3.4)
+    { produit = "generatorgalore:copper_generator", n = 1,
+      grille = { [1] = "minecraft:copper_ingot", [2] = "minecraft:copper_ingot", [3] = "minecraft:copper_ingot",
+                 [5] = "minecraft:copper_ingot", [6] = "minecraft:furnace", [7] = "minecraft:copper_ingot",
+                 [9] = "minecraft:copper_ingot", [10] = "minecraft:redstone_block", [11] = "minecraft:copper_ingot" } },
     -- machines Mekanism (tier 1)
     { produit = "mekanism:metallurgic_infuser", n = 1,
       grille = { [1] = "minecraft:iron_ingot", [2] = "minecraft:furnace", [3] = "minecraft:iron_ingot",
@@ -782,10 +925,41 @@ function M.nouveau(opts)
     end
     if M.entree and M.entree.count == 0 then M.entree = nil end
   end
+  -- S.energie = true : l'Infuser ne travaille qu'avec du courant (10 000 J par
+  -- operation), donne par les Copper Generator voisins (38 400 J par charbon) ou
+  -- par un Solar Generator pose sur son cable. S.charbonBrule compte les charbons.
+  local sansEnergie = travaille
+  travaille = function(b)
+    local M = b.mek
+    if not S.energie or M.chambre then return sansEnergie(b) end
+    if S.bloc(-6, 0, 0) and S.bloc(-6, 0, 0).name == "mekanismgenerators:solar_generator" then return sansEnergie(b) end
+    M.joules = M.joules or 0
+    local r = M.entree and MEK[M.entree.name]
+    while r and M.entree and M.infuse == r.genre and M.quantite >= r.cout do
+      if M.joules < 10000 then
+        for _, x in ipairs({ -8, -6 }) do
+          local g = S.bloc(x, -1, 0)
+          local c = g and g.name == "generatorgalore:copper_generator" and g.inv[1]
+          if c and M.joules < 10000 then
+            c.count = c.count - 1
+            if c.count == 0 then g.inv[1] = nil end
+            M.joules = M.joules + 38400
+            S.charbonBrule = (S.charbonBrule or 0) + 1
+          end
+        end
+      end
+      if M.joules < 10000 then break end
+      M.joules = M.joules - 10000
+      local nom, reste = M.entree.name, M.entree.count - 1
+      M.entree.count = 1
+      sansEnergie(b)
+      if reste > 0 then M.entree = { name = nom, count = reste } end
+    end
+  end
   local function craft(limite)
     limite = limite or 64
     for _, rec in ipairs(RECETTES) do
-      local m, bon = 64, true
+      local m, bon = 64, not (rec.mod and S.sansMod == rec.mod)
       for s = 1, 16 do
         local it, voulu = T.inv[s], rec.grille[s]
         if voulu then
@@ -800,6 +974,7 @@ function M.nouveau(opts)
         local cle = rec.mineuse and "mining_turtle" or rec.produit
         S.fabrique[cle] = (S.fabrique[cle] or 0) + m
         ajouter(rec.produit, m * rec.n)
+        if rec.reste then ajouter(rec.reste, m) end      -- le Bucket vide du Water Bucket
         return true
       end
     end
@@ -813,6 +988,8 @@ function M.nouveau(opts)
     if cote == "bottom" then return S.bloc(T.x, T.y - 1, T.z) end
     local rel = ({ front = 0, right = 1, back = 2, left = 3 })[cote]
     if not rel then return nil end
+    local cache = (cote == "left" and T.gauche) or (cote == "right" and T.droite) or ""
+    if cache:find("wireless_modem", 1, true) then return nil end   -- le modem cache le bloc de son cote
     local d = (T.dir + rel) % 4
     return S.bloc(T.x + DX[d], T.y, T.z + DZ[d])
   end
@@ -850,7 +1027,8 @@ function M.nouveau(opts)
           return res
         end }
     end
-    if equipe then return nil end
+    -- un outil (pioche, Shears) laisse voir le bloc de son cote (TurtleBlockEntity.isPeripheralBlockedOnSide)
+    if equipe and equipe ~= "minecraft:diamond_pickaxe" and equipe ~= "minecraft:shears" then return nil end
     local b = blocCote(cote)
     if b and b.name == "computercraft:computer_normal" then
       return { types = { "computer" },
@@ -906,6 +1084,7 @@ function M.nouveau(opts)
         getInfuseType = function()
           return { name = M.infuse and ("mekanism:" .. M.infuse) or "mekanism:empty", amount = M.quantite }
         end,
+        getEnergy = function() return M.joules or 0 end,
         dumpInfuseType = function() M.quantite = 0; M.infuse = nil end,
         setMode = function(type, side, mode)
           if type == "ITEM" and side == "TOP" then M.mode = mode end
@@ -914,6 +1093,7 @@ function M.nouveau(opts)
     if b and b.inv then
       local taille = b.taille or 3
       return { types = { b.name, "inventory" },
+        getEnergy = b.fe and function() return b.fe end or nil,
         pushItems = function(vers, de, limite, aCase)
           local b2 = blocCote(vers)
           if not (b2 and b2.inv) then error("Target '" .. vers .. "' does not exist") end

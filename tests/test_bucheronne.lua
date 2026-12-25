@@ -482,6 +482,102 @@ do
   verifier(S.t.fuel > 0, "carburant restant " .. S.t.fuel)
 end
 
+print("21b. depot pauvre en pousses : elle en ramasse bien plus que si le depot est fourni")
+local passages = {}
+for _, auDepot in ipairs({ 0, 64 }) do
+  local S = base({ pousses = 30 })
+  if auDepot > 0 then S.depot.inv[20] = { name = POUSSE, count = auDepot } end
+  S.sol = {}
+  for _, x in ipairs({ 8, 12, 16, 20 }) do for _, z in ipairs({ -10, -14, -18 }) do
+    S.sol[cle(x + 2, 0, z + 1)] = { { name = POUSSE, count = 4 } }
+  end end
+  S.fin = 6 * 3600
+  local ok, err = lancer(S)
+  passages[auDepot] = select(2, table.concat(S.sortie, "\n"):gsub("Pousses ramassees", ""))
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(S.t.fuel > 0, "carburant restant " .. S.t.fuel)
+end
+verifier(passages[0] > 2 * passages[64], ("ramassages : %d (depot vide), %d (64 au depot)"):format(passages[0], passages[64]))
+
+print("21c. Shears au depot : elle cueille des feuilles en coupant, sans carburant en plus, et s'arrete a 64")
+local SHEARS, MODEM = "minecraft:shears", "computercraft:wireless_modem_normal"
+local function feuillage(S)
+  return compte(S.depot.inv, nom(FEUILLE)) + compte(S.t.inv, nom(FEUILLE))
+end
+local function cueillette(opts)
+  local S = base({ pousses = 30 })
+  S.t.gauche, S.t.droite = MODEM, "minecraft:diamond_pickaxe"
+  if opts.inverse then S.t.gauche, S.t.droite = S.t.droite, S.t.gauche end
+  S.sansMod = opts.sansMod
+  S.depot.inv[1] = { name = "minecraft:coal", count = 5 }
+  if opts.controleur then
+    S.bloc(0, 0, -1).name = "functionalstorage:storage_controller"
+    S.tampon.inv[1] = { name = "minecraft:sand", count = 3 }
+  end
+  if not opts.sans then S.depot.inv[7] = { name = SHEARS, count = 1 } end
+  S.fin = opts.fin or 5 * 3600
+  return S
+end
+local depenses = {}
+for _, cas in ipairs({ { nom = "sans Shears", sans = true }, { nom = "coffre" }, { nom = "coffre, modem a droite", inverse = true },
+    { nom = "Controller", controleur = true }, { nom = "Controller, modem a droite", controleur = true, inverse = true } }) do
+  local S = cueillette(cas)
+  local ok, err = lancer(S)
+  local tout = table.concat(S.sortie, "\n")
+  verifier(ok, cas.nom .. " : tourne sans erreur " .. tostring(err))
+  local n = feuillage(S)
+  depenses[cas.nom] = S.pas
+  if cas.sans then verifier(n == 0, "aucune feuille")
+  else
+    verifier(n >= 64 and n <= 64 + 30, cas.nom .. " : " .. n .. " feuilles")
+    verifier(compte(S.t.inv, nom(SHEARS)) == 1 and compte(S.depot.inv, nom(SHEARS)) == 0, "elle garde les Shears")
+    verifier(tout:find("feuille(s) cueillie(s)", 1, true) ~= nil, "l'ecrit au journal")
+    local g, d = S.t.gauche, S.t.droite
+    verifier((cas.inverse and d or g) == MODEM, "modem remis a sa place")
+    verifier((cas.inverse and g or d) == "minecraft:diamond_pickaxe", "pioche intacte")
+  end
+  if cas.controleur then verifier(compte(S.tampon.inv, nom("minecraft:sand")) == 3 and compte(S.tampon.inv, nom(SHEARS)) == 0, "coffre a cuire comme avant") end
+  verifier(compte(S.depot.inv, nom(BUCHE)) > 0 and arbresDebout(S) >= 10, "elle coupe et replante toujours")
+  intacte(S, "")
+end
+verifier(depenses["coffre"] <= depenses["sans Shears"], ("deplacements : %d avec, %d sans"):format(depenses["coffre"], depenses["sans Shears"]))
+
+print("21d. mod trop ancien : Shears rendues au depot, tout continue comme avant")
+do
+  local S = cueillette({ sansMod = "tout" })
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(compte(S.depot.inv, nom(SHEARS)) == 1 and feuillage(S) == 0, "Shears au depot, pas de feuilles")
+  verifier(S.t.gauche == MODEM, "modem en place")
+  local _, n = table.concat(S.sortie, "\n"):gsub("Shears refusees", "")
+  verifier(n == 1, "dit une seule fois : " .. n)
+end
+
+print("21e. coupures pendant la cueillette : modem et Shears jamais perdus")
+do
+  math.randomseed(21)
+  local mauvais, coupes = 0, 0
+  for essai = 1, 20 do
+    local S = cueillette({ controleur = essai % 2 == 0, inverse = essai % 3 == 0 })
+    S.limiteActions = math.random(200, 900)
+    local ok, err = sim.lancer(S, PROG)
+    while not ok and err == "REDEMARRAGE_SIMULE" do
+      coupes = coupes + 1
+      S.limiteActions = coupes % 40 ~= 0 and S.actions + math.random(200, 900) or nil
+      ok, err = sim.lancer(S, PROG)
+    end
+    local function total(n)
+      return compte(S.t.inv, nom(n)) + compte(S.depot.inv, nom(n)) + compte(S.tampon.inv, nom(n))
+        + (S.t.gauche == n and 1 or 0) + (S.t.droite == n and 1 or 0)
+    end
+    if not (err == "FIN_TEST" and total(SHEARS) == 1 and total(MODEM) == 1 and feuillage(S) > 0 and not S.casse) then
+      mauvais = mauvais + 1
+      print("     essai " .. essai, err, total(SHEARS), total(MODEM), feuillage(S))
+    end
+  end
+  verifier(mauvais == 0, ("20 essais, %d coupures"):format(coupes))
+end
+
 print("17. entre 'a sec' et 'depannage' (84), sans charbon ni buche : tournee de depannage, pas de blocage")
 do
   local S = base()

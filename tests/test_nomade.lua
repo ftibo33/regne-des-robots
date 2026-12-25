@@ -26,6 +26,7 @@ do
     assert(n == 1, "reglage introuvable : " .. a)
   end
   sub("K%.GALERIE_BRANCHE = 24", "K.GALERIE_BRANCHE = 2")
+  sub("K%.NOUVEAU_DEPART = true", "K.NOUVEAU_DEPART = false")   -- base deja lancee : voir test_nouveau_depart
   sub("K%.LIMITE_BRAS = 120", "K.LIMITE_BRAS = 9")
   sub("K%.RALLONGE_BRAS = 60", "K.RALLONGE_BRAS = 3")
   sub("K%.NIVEAU_MAX_ARRIERE = %-16", "K.NIVEAU_MAX_ARRIERE = -2")

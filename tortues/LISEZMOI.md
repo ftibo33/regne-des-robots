@@ -15,37 +15,11 @@ Ensuite, pour récupérer les dernières versions après une fusion, tape juste 
 
 Pense à donner un nom à la tortue (`label set pionniere`) : une tortue nommée garde ses fichiers et son carburant quand on la casse et qu'on la ramasse.
 
-## Kit de départ (proposé)
+## Kit de départ
 
-Ce que tu donnes à la pionnière au départ. Les lignes marquées *(hypothèse)* sont des propositions à valider.
+La liste, la disposition et le choix du site sont dans [docs/installation.md](../docs/installation.md), sections 3, 5 et 6 (kit réduit du 25 déc.) : un coffre double derrière, 256 Coal au-dessus, un coffre à cuire à droite, et six sortes d'objets (Crafting Table, Ender Pearl, Ender Tendril Seed, Chunk Controller, Sugar Cane, Sheep Spawn Egg).
 
-**Dans l'inventaire de la tortue :**
-
-| Objet | Pourquoi |
-|---|---|
-| *Mining Turtle* nommée `pionniere` | La pioche pour creuser. |
-| 1 établi (*Crafting Table*) | Elle l'équipe elle-même sur son côté libre pour fabriquer ses fours (et plus tard le reste). Une *Crafty Mining Turtle* marche aussi. |
-| 1 poubelle (*Item Trash Can*) | Elle la pose sous elle. |
-| 1 seau vide | Récolte de lave comme carburant. |
-| 1 à 2 piles de sable | Verre pour les premiers ordinateurs. |
-| 4 redstone (*Redstone Dust*) | Ordinateur central (1) et son lecteur de disquette (2). Sa carrière ne descend pas assez bas pour en trouver. |
-| 1 disquette (*Floppy Disk*) | Elle y écrit les programmes du central. |
-| 1 perle de l'Ender (*Ender Pearl*) | Modem sans fil du central (8 stone + 1 perle). Pas d'*Eye of Ender* : la recette veut une vraie perle. |
-| 1 modem sans fil (*Wireless Modem*) *(facultatif)* | Le sien, pour parler au central (section 9). Elle l'équipe à la place de l'établi une fois le central équipé. |
-| 64 cobblestone | 32 pour les fours, le reste cuit en *stone* pour l'ordinateur et le lecteur. Inutile si elle commence par une carrière. |
-| 16 à 32 bûches *(hypothèse)* | Charbon de bois. Elle en garde 16 au dépôt pour les planches, coffres et établis plus tard. |
-
-Si elle commence par une carrière, elle garde la cobblestone qu'elle creuse (une pile sur elle). Pour tester l'atelier ou le central sans carrière, donne-lui 64 cobblestone.
-
-**Autour d'elle, posés par toi pour l'instant** *(hypothèse : plus tard elle fabriquera ses coffres)* :
-
-- un coffre de dépôt **derrière** ;
-- un coffre carburant **au-dessus**, avec 32 charbons ou plus (tortue **et** fours s'y servent) ;
-- un coffre à cuire **à droite** (c'est lui qui active l'atelier) ;
-- **6 cases libres à gauche** pour les fours ;
-- **3 cases libres derrière le coffre de dépôt** (au sol) pour l'ordinateur central, son lecteur et le berceau des tortues neuves.
-
-**Le site** : sur ta plage, c'est bon. Rien n'est jamais creusé sous les coffres, la poubelle ou les fours, donc le sable ne tombe pas. Oriente la tortue pour que la carrière (devant elle et vers sa droite) s'éloigne de la rivière, sinon l'eau coule dedans.
+Pour tester l'atelier ou le central seuls, sans `pionniere base`, donne-lui 64 cobblestone.
 
 ## 2. Installer la base (monde créatif de test)
 
@@ -111,6 +85,8 @@ pionniere base
 
 **Journal sur disque.** Chaque message de la pionnière est aussi écrit dans le fichier `journal` (heure réelle, jour du jeu, position). `pionniere journal [n]` affiche les n dernières lignes (20 par défaut) ; `edit journal` et `edit journal.old` donnent tout. Le fichier est borné : au-delà de 24 000 octets il devient `journal.old` (l'ancien est écrasé). Un message identique répété n'est écrit qu'à sa 1re, 2e, 10e, 100e... fois, avec « (repete N fois) ». Le journal n'est ni effacé par `annuler` ni touché par `maj`.
 
+**Jalons.** Les grandes étapes (début de la base, atelier, central, naissance de chaque tortue, GPS, machines Mekanism, premier Steel Dust, Linking Tool, Ender Chests, Sugar Cane, première récolte de perles, premier arbre coupé, kit de colonie complet...) sont aussi notées dans un fichier à part, `jalons`, une ligne datée la première fois seulement : `2026-12-25 09:10 j12 GPS en place (4 hotes)`. Il n'a pas de rotation, donc rien ne s'y perd, et il reste petit puisque chaque étape n'y entre qu'une fois. Chaque tortue écrit le sien sur son propre disque (jamais sur la disquette du central). `pionniere jalons`, `bucheronne jalons` et `fermiere jalons` l'affichent ; `outils/journaux.sh` (choix 5) réunit ceux de toutes les tortues, dans l'ordre, depuis le terminal du PC et sans arrêter personne. Ajouter une étape : `K.jalon("Texte fixe", "détail variable")` (`jalon(...)` chez les deux autres), sans parenthèse dans le texte fixe. Une partie commencée avant cette version n'a pas ses étapes passées : une étape qui se reproduit y est notée à sa prochaine occurrence. Test : `lua tests/test_jalons.lua`.
+
 **Choix du réseau.** Tant qu'il reste une tortue de base à fabriquer et que le fer manque, elle reste au fond jusqu'à avoir 3 diamants (ou une pioche en diamant au dépôt), puis monte aussitôt au réseau haut, sans attendre `K.ETAPES_MIN`.
 
 **Journal de la bûcheronne et de la fermière.** Elles écrivent aussi leurs messages dans le fichier `journal` (code dans `radio.lua`, donc installé avec `maj`), avec les mêmes règles que la pionnière : heure réelle, jour du jeu, position ; bornées à 24 000 octets puis `journal.old` ; un message répété n'est écrit qu'à sa 1re, 2e, 10e, 100e... fois. `bucheronne journal [n]` et `fermiere journal [n]` affichent les n dernières lignes.
@@ -122,9 +98,19 @@ pionniere base
 **Tortue de l'usine.** Le charbon de la tortue neuve (`K.CHARBON_TORTUE`, 16) est exigé avant de la poser : sinon « pas assez de charbon pour la tortue neuve ». Si la pose a échoué et que la tortue a été rangée au dépôt alors que l'usine la croit posée, elle la reprend. La raison d'échec (`etat.raisonUsine`) est la vraie cause, et non plus « retour du berceau impossible » seul.
 
 **Modem Ender du central.** Dans CC:Tweaked (`WirelessNetwork.tryTransmit`, 1.21.x) un message passe à toute distance, dans la même dimension, si l'émetteur **ou** le récepteur est un modem Ender : un seul sur le central suffit, la pionnière garde son modem normal. Quand le dépôt a 8 lingots d'or et 1 œil de l'Ender (ou, à défaut, 1 poudre de blaze au-delà de la réserve et 1 perle : elle fabrique l'œil), `K.modemEnder` fabrique le modem Ender (8 or autour d'un œil), reprend le modem normal du central et pose l'Ender à sa place (`c.ender` dans `base_central`). Il n'y a rien à attendre : sans or ni œil, le central garde son modem normal et la raison est notée au journal. Désactivable : `CENTRAL_ENDER = false`.
-3. À chaque passage à la base, après le central : bûcheronne (charbon de bois renouvelable), puis fermière (`K.usineBase`, une tortue par passage, rôle noté dans `usine`). Il faut au dépôt 7 fer, 3 diamants et 1 redstone par tortue (la mine les apporte) ; la dotation du rôle (graines, pousses, terre) vient du dépôt, où le kit l'a déposée. Tant que le berceau est occupé ou qu'il manque quelque chose, le message est écrit une fois et on réessaie au passage suivant.
+3. À chaque passage à la base, après le central : bûcheronne (charbon de bois renouvelable), puis fermière (`K.usineBase`, une tortue par passage, rôle noté dans `usine`). Il faut au dépôt 7 fer, 3 diamants et 1 redstone par tortue (la mine les apporte) ; la dotation du rôle (graines, pousses, terre) vient du dépôt. Tant que le berceau est occupé ou qu'il manque quelque chose, le message est écrit une fois et on réessaie au passage suivant.
 
-**Vérification du kit (`K.bilanKit`, `K.verifierKit`).** Au premier départ seulement (`K.premierDepart` : ni `base_central`, ni `sabliere`, ni `usine`), après le contrôle du coffre à cuire et avant le premier `sauver`, elle compare son inventaire et ses coffres à docs/installation.md. Indispensable (elle attend, revérifie toutes les `K.ATTENTE_KIT` = 10 s, annonce la liste une seule fois tant qu'elle ne change pas) : coffre de dépôt derrière, coffre carburant au-dessus, 32 charbons, crafting table (inventaire ou montée), 3 redstone, disquette, 1 perle, 6 bûches, 12 pousses de chêne. Facultatif (avertissement) : le reste. `etat.kitAVerifier` fait refaire la vérification par `pionniere reprendre` si on a quitté pendant l'attente ; `pionniere base tant-pis` n'attend pas. Test : `lua tests/test_kit.lua`.
+**Vérification du kit (`K.bilanKit`, `K.verifierKit`).** Au premier départ seulement (`K.premierDepart` : ni `base_central`, ni `sabliere`, ni `usine`), elle compare son inventaire et ses coffres à docs/installation.md. Indispensable (elle attend, revérifie toutes les `K.ATTENTE_KIT` = 10 s) : coffre de dépôt derrière, coffre carburant au-dessus, 64 Coal, Crafting Table, 1 Ender Pearl, 3 Sugar Cane (ou du papier, ou un Floppy Disk). Facultatif (avertissement) : le reste. `etat.kitAVerifier` fait refaire la vérification par `pionniere reprendre` si on a quitté pendant l'attente ; `pionniere base tant-pis` n'attend pas. Test : `lua tests/test_kit.lua`.
+
+**Nouveau départ (`K.NOUVEAU_DEPART`, 25 déc.).** `pionniere base` sur une base neuve pose `etat.surface` : c'est lui qui active tout ce qui suit (`K.nouveau()`). Une partie commencée avant ne l'a pas et garde l'ancienne séquence. Une copie est dans le fichier `depart`.
+- **Surface** : `K.recolterArbres` fait le tour du site par anneaux (6, 11, 16, 21 blocs), coupe les arbres, cueille des Oak Sapling et creuse la Dirt au pied des troncs (24 bûches, 12 pousses, 32 Dirt). Le dépôt garde 32 Dirt ; la bûcheronne en reçoit 16 au plus, il en reste pour l'argile du Crucible. S'il en manque alors, `K.chercherTerre` ressort en creuser. Puis sable, cannes, fours, `K.fabriquerPoubelle`.
+- **Descente avant le central** : elle part miner dès que la surface est finie (`etat.surface.fini`) ; `K.fabriquerDisquette` et `K.fabriquerSeau` attendent la redstone et le fer.
+- **Ordre des étapes suivantes** : `K.ETAPES` (machines, Drawers, GPS, Geo Scanner) puis Crucible, enclos, Ender Chests et mineuse. `K.attendreTour(nom)` retient une étape tant que les précédentes ne sont pas finies, pendant `K.PATIENCE` (12) passages au plus. `K.premierBesoin` cuit d'abord ce dont l'étape en cours a besoin.
+- **Drawers** (`K.passerAuxDrawers`) : le coffre double est vidé dans deux coffres de passage en (0, 0, 1) et (0, 0, 2), puis remplacé par le Storage Controller. Phases notées dans `etat.surface.drawers` (tampon, vider, echange, moitie, relier, remplir, demonter, fini), reprises après un redémarrage.
+- **Dépôt plein avant les Drawers** : `K.deborder` jette le surplus d'un objet qui a déjà 4 piles, au lieu d'attendre sans fin.
+- **Charbon** : sous 300 de carburant (`K.ETAPES_CARBURANT`), elle ne pose ni ne fabrique rien, et garde ses pas pour les fours. Quand la mineuse n'attend plus que son charbon, elle reste à la base (6 h au plus) au lieu de le brûler en trajets.
+
+Test : `lua tests/test_nouveau_depart.lua` (kit exact, arrêts en plein passage aux Drawers).
 
 Test : `lua tests/test_base.lua`. À prévoir plus tard : une tortue d'atelier dédiée (le code de passage à la base, `passageBase`, reste séparé du minage), et un minage qui change de direction ou de niveau pour limiter la distance au retour.
 
@@ -532,7 +518,8 @@ premier hub neuf. La pionnière garde 24 et -16.
 
 Quand la bûcheronne et la fermière sont nées et qu'il manque des Ender Chests pour la mineuse, la pionnière les fabrique. Pour les deux coffres : 8 Blaze Rod (24 poudres de blaze), 4 Obsidian, 2 laines, 2 coffres en bois et 2 perles. Si les 2 coffres du kit sont là, rien ne change.
 
-- **Pas d'élevage** : 2 laines suffisent, et une tortue ne peut pas attirer un mouton. Elle va le tondre là où il est, avec des Shears (2 fers) et `turtle.placeDown()`. Le mouton reste vivant et sa laine repousse.
+- **D'abord l'enclos** : avec un Sheep Spawn Egg au dépôt, la laine vient du mouton de la base (voir « Enclos du mouton »). Le reste de cette liste sert quand il n'y a pas d'œuf.
+- **Sans œuf, pas d'élevage** : 2 laines suffisent, et une tortue ne peut pas attirer un mouton. Elle va le tondre là où il est, avec des Shears (2 fers) et `turtle.placeDown()`. Le mouton reste vivant et sa laine repousse.
 - **Même couleur** : la couleur de la laine donne la couleur du coffre. Il faut 2 laines de la même couleur, sinon les deux coffres ne partagent pas leur contenu.
 - **Recherche à l'aveugle** : une tortue ne voit pas les animaux. Elle parcourt la surface en anneaux (22 blocs autour de la base, 64 si elle porte son contrôleur de chunks) et essaie de tondre sous chaque case. Le parcours est retenu dans le fichier `laine` et reprend là où il s'est arrêté. Zone entièrement vue : elle recommence 2 heures plus tard, sur les anneaux sautés la première fois.
 - **Rien n'est abîmé** : elle suit le relief à 2 blocs du sol, ne creuse que feuilles et herbes, et contourne la base et le bois de la bûcheronne (`K.LAINE_INTERDIT`). Au tout dernier recours, si aucun chemin n'existe, elle rentre en ligne droite comme la récolte de sable.
@@ -541,6 +528,46 @@ Quand la bûcheronne et la fermière sont nées et qu'il manque des Ender Chests
 - **Essayer sans nouvelle partie** : Ctrl+T sur la gardienne, `pionniere laine`, puis `pionniere reprendre`. Elle va tondre un mouton et fabrique 2 Ender Chests de plus ; la mineuse n'est pas touchée. `pionniere laine arret` annule.
 - **Couper** : `K.LAINE = false`.
 - **À vérifier en jeu** : « Laine : mouton tondu » puis « Ender Chests fabriques par la base » au journal, et le partage du contenu entre les deux coffres.
+
+## Enclos du mouton (Sheep Spawn Egg)
+
+Le Sheep Spawn Egg du kit reste au dépôt jusqu'à ce que la base ait des Shears (ou 2 fers) et 24 cobblestones. La pionnière installe alors le mouton toute seule, au moment où il lui faut la laine des Ender Chests.
+
+- **Où** : le premier carré de 3 x 3 blocs d'herbe à plat, entre 8 et 20 blocs de la base, hors de la base, du bois, du départ de la mineuse et des Sugar Cane plantées. Prévoir un tel carré d'herbe sur le site.
+- **Construction** : un mur de cobblestone de 2 blocs de haut autour du carré, sans les coins. Elle pose ensuite l'œuf avec `turtle.placeDown()`, 2 blocs au-dessus de l'herbe.
+- **Tonte** : par-dessus, à 3 blocs du sol, 1 à 3 laines. S'il en manque, elle attend sur place que la laine repousse (6 minutes au plus), sinon elle revient 20 minutes plus tard.
+- **Protection** : l'enclos ne peut pas être creusé par la pionnière ; ses trajets de surface passent par-dessus.
+- **Limite** : le mouton mange l'herbe sous lui même sans joueur, mais loin de tout joueur il ne se promène plus, et l'herbe mangée ne repousse que près d'un joueur ou dans un chunk tenu par un Chunk Controller. L'enclos suffit pour les 2 Ender Chests ; ce n'est pas un débit régulier de laine sans joueur.
+- **Échecs** : aucun terrain plat, ou trois visites sans laine : elle l'écrit au journal et va tondre un mouton sauvage.
+- **Essayer sans nouvelle partie** : mets un Sheep Spawn Egg, 24 Cobblestone et 2 Iron Ingot au dépôt, Ctrl+T sur la gardienne, `pionniere enclos`, puis `pionniere reprendre`. `pionniere enclos arret` annule.
+- **Dans le code** : `K.enclosMouton()` fait l'étape seule (vrai quand 2 laines de la même couleur sont au dépôt, ou sans œuf) ; `K.coffresEnder` s'en sert déjà. Emplacement et avancement dans le fichier `enclos`. `K.ENCLOS = false` coupe tout. Test : tests/test_enclos.lua.
+- **À vérifier en jeu** : « Enclos : mouton pose », puis « Enclos : mouton tondu ».
+
+## Lave et Obsidian à la base : Porcelain Crucible (`K.creuset`)
+
+Mods nécessaires : **Ex Deorum** et **regne-recettes** (`mods/regne-recettes-1.1.0.jar`). Ce petit mod maison ajoute une recette (8 Dirt autour d'un Water Bucket donnent 8 Clay Ball et rendent le Bucket) et permet à une tortue de porter des Shears.
+
+**Fabrication, une seule fois** : 8 Dirt et 1 Water Bucket pour l'argile, environ 150 pousses ou feuilles au Composter pour 7 Bone Meal, puis 7 Porcelain Clay Ball, un Unfired Porcelain Crucible et un four. Elle va remplir le Bucket à la rivière, à 24 blocs au plus. Il faut aussi environ 5 bûches, 3 fers si elle n'a pas de Bucket, et 1 charbon.
+
+**Disposition** (la tortue travaille au-dessus, à y = 1) :
+
+| Bloc | Position (x, y, z) |
+|---|---|
+| Composter | -2, 0, 1 |
+| Porcelain Crucible | -3, 0, 1 |
+| Torch, sous le Crucible | -3, -1, 1 |
+| Moule : case où la lave devient Obsidian | -5, -1, 2 |
+| Moule : source d'eau, versée une seule fois | -6, -1, 2 |
+
+**Production** : 4 Cobblestone donnent 1 seau de lave en 8 min 20 s avec une Torch. La tortue verse la lave à côté de l'eau, elle durcit aussitôt, et elle creuse l'Obsidian. Elle en garde 4 au dépôt (`K.CREUSET_OBSIDIENNE`), de quoi faire une paire d'Ender Chests, et s'arrête là. Une fois le Crucible posé, la tortue ne cherche plus la lave du fond pour l'Obsidian.
+
+**Feuilles** : quand le Bone Meal manque et que la bûcheronne est née, la gardienne met une paire de Shears au dépôt (2 fers, une seule fois). La bûcheronne la prend. Sur les arbres qu'elle coupe déjà, elle équipe les Shears à la place du modem et cueille les feuilles visibles depuis le tronc, sans déplacement de plus. Elle s'arrête quand le dépôt a 64 feuilles (`CIS.VOULUES` dans `bucheronne.lua`, 0 pour couper la fonction). Le Composter prend les feuilles avant les pousses. Il faut des Shears neuves : CC:Tweaked refuse un outil usé, mais elles ne s'usent pas sur la tortue. Sans regne-recettes 1.1.0, elle les rend au dépôt et l'écrit au journal.
+
+**Pousses** : sans Shears, la bûcheronne ramasse au sol toutes celles qu'elle peut tant que le dépôt en a moins de 64 (`POUSSES_DEPOT`). La base en garde 16 (`K.COMPOST_POUSSES`), et 16 Sugar Cane (`K.COMPOST_CANNES`) ; le reste va au Composter.
+
+**Essayer au labo** : `pionniere creuset`, sur la gardienne au repos (Ctrl+T) ou une tortue sans chantier à la base. Elle enchaîne tout jusqu'à une Obsidian de plus. Pour aller vite, mets au dépôt 7 Clay Ball, 7 Bone Meal, 1 Water Bucket, 1 Bucket, des bûches et de la Cobblestone. Ctrl+T l'arrête ; la commande reprend où elle en était (fichier `creuset`). `K.CREUSET = false` coupe tout.
+
+**À vérifier en jeu** : les feuilles entières cueillies aux Shears, la recette des Clay Ball, le Composter cassé plein qui rend son Bone Meal, la lave puisée au Crucible, l'Obsidian dans le moule.
 
 ## Machines Mekanism, tier 1 (Metallurgic Infuser + Heat Generator)
 
@@ -557,6 +584,13 @@ Quand le central est posé, que la bûcheronne, la fermière et la mineuse sont 
 **Fabrication par le Metallurgic Infuser** (`K.infuseurService`, à chaque passage à la base, une fois les machines posées et au moins un seau de lave versé). La face du dessus de la machine sert d'entrée et de sortie, reconfigurée par ordinateur (`setMode ITEM TOP` : `EXTRA` pour la case d'infusion, `INPUT` pour l'entrée, `OUTPUT` pour reprendre le produit) : un passage charge la machine (matières prises au dépôt, charbon au coffre du haut) et la quitte, le passage suivant reprend ce qui est fini (`etat.infuseur`). Recettes (`K.RECETTES_INFUSEUR`) : **infused alloy** = 1 cuivre + 1 poudre de redstone ; **basic control circuit** = 1 osmium + 2 poudres de redstone ; **enriched iron** = 1 fer + 1 charbon (charbon de bois d'abord) ; **steel dust** = 1 enriched iron + 1 charbon, que le four cuit en **steel ingot**. Cibles pour une Enrichment Chamber (`K.CIBLES_MEK`) : 4 alloys, 2 circuits, 4 steel. Le réservoir d'infusion est vidé (`dumpInfuseType`) quand le genre change. Les redstones gardent la réserve de 16. Les produits sont gardés au dépôt (`K.MEK_GARDES`), le reste de Mekanism reste jeté. Si `setMode` est refusé, le journal le dit (« setMode refuse »). Pas encore fait : le Steel Casing, l'Enrichment Chamber et sa propre alimentation.
 
 **Cuivre.** Le cuivre n'est plus jeté : le brut est gardé (plafond 128 au dépôt, surplus à la poubelle quand les purges sont actives) et cuit en lingots jusqu'à 64 lingots. Le minerai de cuivre n'est creusé et suivi que tant que le stock est sous 64 (`K.CUIVRE_ARRET`, « inconnu » au départ = on ne creuse pas : le stock n'est lu qu'au moment de fabriquer les machines), puis de nouveau sous 32 (on commence sous 32, on arrête à 64) (`K.CUIVRE_VOULU`) ; le stock est relu au dépôt quand elle y apporte du cuivre et quand les machines comptent leurs ingrédients. Test : `lua tests/test_machines.lua`.
+
+**Copper Generator** (mod Generator Galore, `K.machinesCuivre`, essai au labo : `pionniere cuivre`). Premier courant de l'Infuser, à la place du Heat Generator, du Basic Fluid Tank et de la lave. Recette lue dans le jar 1.21.1-1.3.4 : 7 Copper Ingot, 1 Furnace, 1 Redstone Block. Avec l'Infuser, il faut 7 cuivre, 27 redstone (16 de réserve comprise), 4 fer, 1 osmium et 24 cobblestone. Il est posé en (-8, -1, 0), contre l'Infuser, sans câble ; la tortue y laisse tomber le charbon par le dessus.
+- **Charbon** : 8 FE/t pendant 1920 ticks par Coal ou Charcoal, soit 38 400 J, presque 4 opérations. Il brûle même si l'Infuser est au repos : `K.nourrirCuivre` lit donc l'énergie déjà là et ne donne que ce qu'il faut pour le lot (`etat.machines.charbonBrule` compte). Au simulateur : 6 charbons jusqu'au premier Solar Generator, 8 jusqu'au second.
+- **Vitesse** : 20 J/t pour une machine qui en demande 50, donc environ 25 s par opération.
+- **Relais** : après l'Enrichment Chamber, l'Infuser reçoit son propre Solar Generator (`K.uniteSolaire`) et ne brûle plus rien. `K.SOLAIRE_INFUSEUR = false` le laisse au charbon.
+- **Conditions** : central, bûcheronne et fermière faits (`K.ROLES_AVANT_CUIVRE`). Une base qui a déjà un Heat Generator, ou un kit avec Solar Generator et câble, garde son chemin. `K.CUIVRE_GEN = false` revient à la lave.
+Test : tests/test_machines.lua 9.
 
 **Solar Generator de l'Enrichment Chamber** (`K.solaire`, état dans `etat.machines.u2`). La seconde unité ne demande plus ni Heat Generator ni lave : la chambre est posée seule (`u2.sansLave`), puis l'Infuser fait 7 Infused Alloy et 2 Steel Ingot, et l'établi fabrique 3 Solar Panel, 1 Energy Tablet, 8 Basic Universal Cable et 1 **Solar Generator**. Coût total : 7 cuivre, 11 osmium, 3 or, 18 redstone, 3 fer, 6 verre et 4 charbon (recettes lues dans le code de Mekanism 10.7.20). Le Solar Generator ne donne son énergie que par le **dessous**, et le dessus de la chambre sert à la tortue : il est donc posé à côté, en (-6, 0, 4), sur un câble enfoncé en (-6, -1, 4) contre la chambre. Il produit 50 J/t en plein soleil (ce que la machine consomme), rien la nuit, beaucoup moins sous la pluie. La tortue lit `canSeeSun` depuis le dessus de la chambre : si le ciel est bouché en plein jour (9 h à 15 h), elle monte retirer feuilles et troncs au-dessus (`K.degagerCiel`, 3 essais). Une unité déjà posée avec son Heat Generator le garde, et reçoit le Solar Generator en plus. `K.SOLAIRE = false` revient à la lave. Test : tests/test_machines.lua 7.
 
@@ -579,7 +613,7 @@ coffre Ender, puis retente une fois. La cible n'est effacée qu'une fois le dét
 abandonnés (chemin, liquide, carburant, place) sont comptés (`etat.geoAb`) et résumés
 en une ligne au scan suivant : « Detours abandonnes depuis le dernier scan : … ».
 
-## Départ avec un Storage Controller (23 déc.)
+## Départ avec un Storage Controller (23 déc., ancien départ)
 
 Test : `lua tests/test_depart_controller.lua` (kit réel dans un Controller de 16 cases, 4 Drawers 2x2 posés à la main). Trouvé et corrigé : `deposer` attendait sans fin quand le Controller n'avait plus de case (une case = un type d'objet) ; elle garde maintenant l'objet refusé sur elle (`etat.refuses`, une ligne au journal) et continue. `buchesDuDepot` réserve `K.STOCK_BUCHES` (10) bûches de plus, tant que le massif n'est pas plein, pour que le premier agrandissement (kit de 32 bûches, 16 gardées + 10) ait lieu au premier passage. Le simulateur sait modéliser un Controller (`tiroirs = true` : une case = un type, jusqu'à 512).
 
