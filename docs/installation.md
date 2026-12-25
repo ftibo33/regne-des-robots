@@ -6,7 +6,7 @@ Les noms d'objets sont donnés en anglais, comme dans le jeu.
 
 ## En bref : l'installation en 10 gestes
 
-1. Profil CurseForge 1.21.1 + NeoForge + les mods de la section 1, dont `regne-recettes-1.0.0.jar`.
+1. Profil CurseForge 1.21.1 + NeoForge + les mods de la section 1, dont `regne-recettes-1.1.0.jar`.
 2. Nouveau monde **Default**, graine `Claude AI`, Paisible, commandes activées (section 2).
 3. Tape les 3 commandes de règles : `/difficulty peaceful`, `/gamerule doTraderSpawning false`, `/gamerule keepInventory true`. **Laisse le cycle jour/nuit actif.**
 4. Choisis le site : arbres, eau, sable, sol en terre, et un carré d'herbe plat (section 3). **Ne coupe pas les arbres**, la tortue s'en charge.
@@ -32,7 +32,7 @@ Crée un profil CurseForge **Minecraft 1.21.1** avec le chargeur **NeoForge**, p
 | Mekanism Generators | 10.7.20.86 (**même version que Mekanism**) | Solar Generator (énergie de l'Enrichment Chamber, puis du Metallurgic Infuser) |
 | Generator Galore | 1.21.1-1.3.4 NeoForge | Copper Generator : premier courant du Metallurgic Infuser, au charbon, sans lave |
 | Ex Deorum | dernière NeoForge 1.21.1 | Porcelain Crucible : fait de la lave avec de la Cobblestone et une Torch, donc l'Obsidian des Ender Chests |
-| regne-recettes (notre mini-mod) | [regne-recettes-1.0.0.jar](../mods/regne-recettes-1.0.0.jar) (bouton *Download raw file*, à glisser dans le dossier `mods`) | Une seule recette : 8 Dirt autour d'un Water Bucket = 8 Clay Ball, le Bucket est rendu |
+| regne-recettes (notre mini-mod) | [regne-recettes-1.1.0.jar](../mods/regne-recettes-1.1.0.jar) (bouton *Download raw file*, à glisser dans le dossier `mods`) | 8 Dirt autour d'un Water Bucket = 8 Clay Ball (le Bucket est rendu), et les Shears deviennent un outil de tortue : la bûcheronne cueille des feuilles pour le Bone Meal. **Retire l'ancienne 1.0.0** si tu l'as |
 | Functional Storage | 1.5.7 | Storage Controller et Drawers, que la base fabrique elle-même (section « Stockage ») |
 | Titanium | 4.0.57 | Bibliothèque exigée par Functional Storage |
 | Trash Cans (SuperMartijn642) | dernière 1.21.1 | Item Trash Can sous la tortue à la base (elle la fabrique) |

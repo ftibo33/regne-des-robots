@@ -44,7 +44,7 @@ local DROP = {
 local PILE = { ["functionalstorage:linking_tool"] = 1, ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1, ["minecraft:water_bucket"] = 1,
   ["computercraft:disk"] = 1, ["computercraft:turtle_normal"] = 1 }
 local function pile(nom)
-  if nom:find("trash_can") or nom:find("pickaxe") then return 1 end
+  if nom:find("trash_can") or nom:find("pickaxe") or nom == "minecraft:shears" then return 1 end
   return PILE[nom] or 64
 end
 M.CUISSON = CUISSON
@@ -376,16 +376,28 @@ function M.nouveau(opts)
       if b.pret and S.temps >= b.pret then b.pret, b.state.level = nil, 8 end
       return true, { name = b.name, state = b.state or { level = 0 }, tags = b.tags or {} }
     end
-    turtle["dig" .. suf] = function()
+    turtle["dig" .. suf] = function(cote)
       tic()
       local x, y, z = devant(sens)
       local b = S.bloc(x, y, z)
       if not b or liquide(b) then return false, "Nothing to dig here" end
       if b.name == "minecraft:bedrock" then return false, "Cannot break unbreakable block" end
-      if not (T.gauche == "minecraft:diamond_pickaxe" or T.droite == "minecraft:diamond_pickaxe") then
-        return false, "No tool to dig with"
+      -- comme TurtleToolCommand : le cote gauche d'abord ; les Shears (mod
+      -- regne-recettes) ne cassent que les feuilles, et les rendent entieres
+      local outil
+      for _, o in ipairs({ cote ~= "right" and T.gauche or false, cote ~= "left" and T.droite or false }) do
+        if o == "minecraft:diamond_pickaxe" or (o == "minecraft:shears" and b.name:find("_leaves$")) then
+          outil = outil or o
+        end
       end
+      if not outil then return false, "No tool to dig with" end
       S.poser(x, y, z, nil)
+      if outil == "minecraft:shears" then
+        ajouter(b.name, 1)
+        S.cueillies = (S.cueillies or 0) + 1
+        gravite(x, y, z)
+        return true
+      end
       local nom = DROP[b.name] or b.name
       local vide = b.inv and next(b.inv) == nil
       if b.cases then       -- moitie d'un coffre double : l'autre devient un coffre simple
@@ -695,7 +707,8 @@ function M.nouveau(opts)
             and it.name ~= "computercraft:wireless_modem_normal"
             and it.name ~= "computercraft:wireless_modem_advanced"
             and it.name ~= "advancedperipherals:chunk_controller"
-            and it.name ~= "advancedperipherals:geo_scanner" then
+            and it.name ~= "advancedperipherals:geo_scanner"
+            and not (it.name == "minecraft:shears" and not S.sansMod) then
           return false, "Not a valid upgrade"
         end
         T[cote] = it.name; retirer(T.sel, 1)
@@ -975,6 +988,8 @@ function M.nouveau(opts)
     if cote == "bottom" then return S.bloc(T.x, T.y - 1, T.z) end
     local rel = ({ front = 0, right = 1, back = 2, left = 3 })[cote]
     if not rel then return nil end
+    local cache = (cote == "left" and T.gauche) or (cote == "right" and T.droite) or ""
+    if cache:find("wireless_modem", 1, true) then return nil end   -- le modem cache le bloc de son cote
     local d = (T.dir + rel) % 4
     return S.bloc(T.x + DX[d], T.y, T.z + DZ[d])
   end
@@ -1012,7 +1027,8 @@ function M.nouveau(opts)
           return res
         end }
     end
-    if equipe then return nil end
+    -- un outil (pioche, Shears) laisse voir le bloc de son cote (TurtleBlockEntity.isPeripheralBlockedOnSide)
+    if equipe and equipe ~= "minecraft:diamond_pickaxe" and equipe ~= "minecraft:shears" then return nil end
     local b = blocCote(cote)
     if b and b.name == "computercraft:computer_normal" then
       return { types = { "computer" },

@@ -7607,6 +7607,21 @@ function K.compostGarde(nom)
   if nom:match("^minecraft:.+_sapling$") or nom:match("^minecraft:.+_leaves$") then return 0 end
 end
 
+-- Une paire de Shears au depot pour la bucheronne, une seule fois : elle en
+-- cueille des feuilles sur les arbres qu'elle coupe (mod regne-recettes 1.1.0).
+-- 3 fers restent pour le Bucket.
+function K.creusetShears(stock)
+  local c = K.lireCreuset()
+  local u = lireUsine()
+  if c.shears or not (u.roles and u.roles.bucheronne) or (stock[K.FER] or 0) < 5 then return end
+  if K.faire({ [2] = K.FER, [5] = K.FER }, 1, "Shears") then
+    deposer()
+    c.shears = true
+    K.ecrireCreuset()
+    journal("Shears au depot pour la bucheronne : des feuilles pour le Bone Meal")
+  end
+end
+
 -- Composter : une fois pose, elle y met une pile ou deux de pousses par
 -- passage, jusqu'a `voulus` Bone Meal. true si elle a pu travailler.
 function K.creusetCompost(voulus)
@@ -7620,8 +7635,14 @@ function K.creusetCompost(voulus)
       total = total + k - garde
     end
   end
+  -- assez de feuilles : pas de pousses, elles servent a replanter
+  local feuilles, nf = {}, 0
+  for _, l in ipairs(lots) do
+    if l.nom:find("_leaves$") then feuilles[#feuilles + 1] = l; nf = nf + l.n end
+  end
+  if nf >= K.COMPOST_MIN then lots, total = feuilles, nf end
   if total < K.COMPOST_MIN then
-    return false, ("il me manque %d Bone Meal : j'attends des pousses en trop au depot"):format(voulus)
+    return false, ("il me manque %d Bone Meal : j'attends des feuilles ou des pousses en trop au depot"):format(voulus)
   end
   if not c.composteur and (stock[K.COMPOSTEUR] or 0) == 0 then
     local planches, buche, nb = choisirBois(stock, 6)
@@ -7728,6 +7749,7 @@ function K.creusetFabriquer()
         end
       end
       if not c.pause and n(K.OS) < manque then
+        K.creusetShears(stock)
         local ok, err = K.creusetCompost(manque - n(K.OS))
         if not ok then raison = raison or err end
       end

@@ -545,7 +545,7 @@ Le Sheep Spawn Egg du kit reste au dépôt jusqu'à ce que la base ait des Shear
 
 ## Lave et Obsidian à la base : Porcelain Crucible (`K.creuset`)
 
-Mods nécessaires : **Ex Deorum** et **regne-recettes** (`mods/regne-recettes-1.0.0.jar`, une seule recette : 8 Dirt autour d'un Water Bucket donnent 8 Clay Ball et rendent le Bucket).
+Mods nécessaires : **Ex Deorum** et **regne-recettes** (`mods/regne-recettes-1.1.0.jar`). Ce petit mod maison ajoute une recette (8 Dirt autour d'un Water Bucket donnent 8 Clay Ball et rendent le Bucket) et permet à une tortue de porter des Shears.
 
 **Fabrication, une seule fois** : 8 Dirt et 1 Water Bucket pour l'argile, environ 150 pousses ou feuilles au Composter pour 7 Bone Meal, puis 7 Porcelain Clay Ball, un Unfired Porcelain Crucible et un four. Elle va remplir le Bucket à la rivière, à 24 blocs au plus. Il faut aussi environ 5 bûches, 3 fers si elle n'a pas de Bucket, et 1 charbon.
 
@@ -561,11 +561,13 @@ Mods nécessaires : **Ex Deorum** et **regne-recettes** (`mods/regne-recettes-1.
 
 **Production** : 4 Cobblestone donnent 1 seau de lave en 8 min 20 s avec une Torch. La tortue verse la lave à côté de l'eau, elle durcit aussitôt, et elle creuse l'Obsidian. Elle en garde 4 au dépôt (`K.CREUSET_OBSIDIENNE`), de quoi faire une paire d'Ender Chests, et s'arrête là. Une fois le Crucible posé, la tortue ne cherche plus la lave du fond pour l'Obsidian.
 
-**Pousses** : la bûcheronne ramasse au sol toutes celles qu'elle peut tant que le dépôt en a moins de 64 (`POUSSES_DEPOT`). La base en garde 16 (`K.COMPOST_POUSSES`), et 16 Sugar Cane (`K.COMPOST_CANNES`) ; le reste va au Composter.
+**Feuilles** : quand le Bone Meal manque et que la bûcheronne est née, la gardienne met une paire de Shears au dépôt (2 fers, une seule fois). La bûcheronne la prend. Sur les arbres qu'elle coupe déjà, elle équipe les Shears à la place du modem et cueille les feuilles visibles depuis le tronc, sans déplacement de plus. Elle s'arrête quand le dépôt a 64 feuilles (`CIS.VOULUES` dans `bucheronne.lua`, 0 pour couper la fonction). Le Composter prend les feuilles avant les pousses. Il faut des Shears neuves : CC:Tweaked refuse un outil usé, mais elles ne s'usent pas sur la tortue. Sans regne-recettes 1.1.0, elle les rend au dépôt et l'écrit au journal.
+
+**Pousses** : sans Shears, la bûcheronne ramasse au sol toutes celles qu'elle peut tant que le dépôt en a moins de 64 (`POUSSES_DEPOT`). La base en garde 16 (`K.COMPOST_POUSSES`), et 16 Sugar Cane (`K.COMPOST_CANNES`) ; le reste va au Composter.
 
 **Essayer au labo** : `pionniere creuset`, sur la gardienne au repos (Ctrl+T) ou une tortue sans chantier à la base. Elle enchaîne tout jusqu'à une Obsidian de plus. Pour aller vite, mets au dépôt 7 Clay Ball, 7 Bone Meal, 1 Water Bucket, 1 Bucket, des bûches et de la Cobblestone. Ctrl+T l'arrête ; la commande reprend où elle en était (fichier `creuset`). `K.CREUSET = false` coupe tout.
 
-**À vérifier en jeu** : la recette des Clay Ball, le Composter cassé plein qui rend son Bone Meal, la lave puisée au Crucible, l'Obsidian dans le moule.
+**À vérifier en jeu** : les feuilles entières cueillies aux Shears, la recette des Clay Ball, le Composter cassé plein qui rend son Bone Meal, la lave puisée au Crucible, l'Obsidian dans le moule.
 
 ## Machines Mekanism, tier 1 (Metallurgic Infuser + Heat Generator)
 
