@@ -166,5 +166,21 @@ do
   verifier(bons == n, bons .. " / " .. n .. " arrets repris")
 end
 
+print("6. pionniere cannes sur la gardienne au repos : son chantier est garde")
+do
+  local S = base(riviere, { [CANNE] = 1 })
+  local function etat()
+    local f = io.open(S.dossier .. "/etat_pionniere"); local t = f:read("a"); f:close()
+    return S.textutils.unserialize(t)
+  end
+  local f = io.open(S.dossier .. "/etat_pionniere", "w")
+  f:write(S.textutils.serialize({ x = 0, y = 0, z = 0, dir = 0, type = "base", mode = "base", gardienne = true,
+    plan = "galeries", etape = 12, repere = "garde" })); f:close()
+  local ok, err = sim.lancer(S, PROG, "cannes")
+  verifier(ok and rentree(S) and #pieds(S) == 1, "un pied plante, de retour " .. tostring(err))
+  local e = etat()
+  verifier(e.gardienne and e.mode == "base" and e.etape == 12 and e.repere == "garde" and not e.canneVol, "chantier intact")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)

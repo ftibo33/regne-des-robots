@@ -9547,9 +9547,21 @@ end
 -- pionniere cannes : une sortie Sugar Cane tout de suite (la gardienne le fait
 -- toute seule a ses passages a la base).
 if args[1] == "cannes" then
-  if charger() then
-    print("Un chantier est deja en cours : la gardienne s'occupe")
-    print("des cannes toute seule. Sinon 'pionniere annuler'.")
+  etat = charger()
+  if etat and etat.gardienne and etat.mode == "base" and not etat.mouvement
+      and etat.x == 0 and etat.y == 0 and etat.z == 0 then
+    -- la gardienne au repos (Ctrl+T) : la sortie se fait dans son chantier
+    calibrer()
+    deposer()
+    K.cannes(true)
+    orienter(0)
+    print(("Sugar Cane : %d pied(s) plante(s)."):format(#K.lireCannes().pieds))
+    if etat.raisonCannes then print(etat.raisonCannes) end
+    print("Tape 'pionniere reprendre' pour relancer la gardienne.")
+    return
+  elseif etat then
+    print("Un chantier est en cours, et la tortue n'est pas une")
+    print("gardienne au repos a la base : 'pionniere reprendre'.")
     return
   end
   if not aUnePioche() then print("Il me faut une pioche !") return end
