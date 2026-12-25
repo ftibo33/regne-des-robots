@@ -639,6 +639,7 @@ local function estProtege(x, y, z)
     return true                                               -- Drawers deja poses
   end
   if K.caseMachine(x, y, z) then return true end                 -- machines Mekanism
+  if K.caseEnclos(x, y, z) then return true end                  -- enclos du mouton
   if z ~= 0 then return false end
   if x == 0 and (y == 1 or y == -1) then return true end      -- carburant, poubelle
   if x == 1 and y == 0 then return true end                   -- coffre a cuire
@@ -695,14 +696,23 @@ local function verifierMouvementInterrompu()
 end
 
 local function allerAxe(axe, cible)
+  local retour                          -- hauteur a reprendre apres l'enclos du mouton
   while etat[axe] ~= cible do
-    local ok, err
+    local ok, err = true, nil
     if axe == "y" then
       if cible > etat.y then ok, err = monter() else ok, err = descendre() end
     else
       if axe == "x" then orienter(cible > etat.x and 1 or 3)
       else orienter(cible > etat.z and 0 or 2) end
-      ok, err = avancer()
+      while ok and K.caseEnclos(etat.x + K.DX[etat.dir], etat.y, etat.z + K.DZ[etat.dir]) do
+        retour = retour or etat.y       -- passe par-dessus
+        ok, err = monter()
+      end
+      if ok then ok, err = avancer() end
+      if ok and retour and not K.surEnclos(etat.x, etat.z) then
+        ok, err = allerAxe("y", retour)
+        retour = nil
+      end
     end
     if not ok then return false, err end
   end
@@ -1827,7 +1837,8 @@ local function rentrerSable()
     if not ok then return false, err end
   end
   if not (etat.x == 0 and etat.y == 0 and etat.z == 0) then
-    local ok, err = true, nil
+    local ok, err = K.quitterEnclos()
+    if not ok then return false, err end
     if not (etat.x == 0 and etat.y == 0 and etat.z == 1) then
       ok, err = allerAxe("y", K.HAUT)
       if ok then ok, err = voyager(0, 1) end
@@ -1889,7 +1900,8 @@ local function recolterSable(force, oublier)
   local cannes = K.lireCannes()
   for _, c in ipairs(colonnesSable()) do
     local fosse = c[1] >= 0 and c[1] < cl and c[2] >= 1 and c[2] <= cL
-    if not fosse and not sab.vides[c[1] .. "," .. c[2]] and not K.presDesCannes(cannes, c[1], c[2]) then cols[#cols + 1] = c end
+    if not fosse and not sab.vides[c[1] .. "," .. c[2]] and not K.presDesCannes(cannes, c[1], c[2])
+        and not K.surEnclos(c[1], c[2]) then cols[#cols + 1] = c end
   end
   if #cols == 0 then
     return false, ("plus de sable connu dans un rayon de %d"):format(RAYON_SABLE)
@@ -4050,6 +4062,17 @@ function K.tondre()
   return compterInventaire(K.estLaine) - avant
 end
 
+-- Shears sur la tortue, fabriquees s'il n'y en a pas au depot
+function K.prendreShears(stock)
+  if (stock[K.SHEARS] or 0) == 0 then
+    if (stock[K.FER] or 0) < 2 then return false, "il me manque 2 lingots de fer pour les Shears" end
+    local ok, err = K.faire({ [2] = K.FER, [5] = K.FER }, 1, "Shears")
+    if not ok then return false, err end
+  end
+  if not avoir(K.SHEARS, 1) then return false, "Shears introuvables au depot" end
+  return true
+end
+
 -- Fin d'une sortie (appelee par finSable, aussi apres un redemarrage) : rentre
 -- par la surface jusque devant la base, puis comme la recolte de sable.
 function K.rentrerLaine()
@@ -4070,12 +4093,10 @@ function K.chercherLaine(n, stock, blanche, eau)
     end
     l = { i = 1, impair = not l.impair or nil }
   end
-  if n > 0 and (stock[K.SHEARS] or 0) == 0 then
-    if (stock[K.FER] or 0) < 2 then return false, "il me manque 2 lingots de fer pour les Shears" end
-    local ok, err = K.faire({ [2] = K.FER, [5] = K.FER }, 1, "Shears")
+  if n > 0 then
+    local ok, err = K.prendreShears(stock)
     if not ok then return false, err end
   end
-  if n > 0 and not avoir(K.SHEARS, 1) then return false, "Shears introuvables au depot" end
   if slotsLibres() < 4 then return false, "inventaire trop plein pour sortir" end
   refaireLePleinBase(0, K.LAINE_CARBURANT)
   if not carburantIllimite() and turtle.getFuelLevel() < K.LAINE_DEPART_MIN then
@@ -4151,6 +4172,370 @@ function K.chercherLaine(n, stock, blanche, eau)
   journal(("Laine : %d laine(s), retour a la base"):format(compterInventaire(K.estLaine)))
   finSable(ok, err)
   return true
+end
+
+-- ---------------------------------------------------------------------
+-- Enclos : un mouton a la base, ne d'un Sheep Spawn Egg du kit
+--
+-- L'oeuf reste au depot jusqu'a ce que la base ait 2 fers (Shears) et 24
+-- cobblestones. La tortue cherche alors, pres de la base, 3 x 3 blocs d'herbe a
+-- plat, monte autour un mur de 2 blocs (les 4 coins restent vides, un mouton
+-- n'y passe pas), pose l'oeuf au milieu et tond par-dessus, a 3 blocs du sol.
+-- L'oeuf se pose de 2 blocs au-dessus de l'herbe : plus bas, le mouton
+-- naitrait dans la case de la tortue.
+--
+-- Un meme mouton donne toujours la meme couleur. La premiere tonte donne 1 a 3
+-- laines ; s'il en manque, elle attend sur place : il mange l'herbe sous lui
+-- (environ une minute) et sa laine repousse, meme sans joueur. Mais loin de tout
+-- joueur il ne se promene plus, et l'herbe mangee ne repousse que pres d'un
+-- joueur ou dans un chunk tenu par un Chunk Controller : l'enclos donne donc
+-- surement les laines des 2 Ender Chests, pas un debit regulier sans joueur.
+--
+-- Fichier « enclos » : x, z = milieu, y = blocs d'herbe ; murs, mouton = fait ;
+-- couleur = sa laine ; i = prochain emplacement a essayer ; refus, perdu =
+-- abandon (elle retourne tondre dans la nature, K.chercherLaine).
+-- ---------------------------------------------------------------------
+K.ENCLOS = true                -- false : l'oeuf n'est jamais utilise
+K.OEUF = "minecraft:sheep_spawn_egg"
+K.FICHIER_ENCLOS = "enclos"
+K.ENCLOS_RAYON = 20            -- milieu de l'enclos : dans le /forceload de la base
+K.ENCLOS_MURS = 24             -- cobblestones
+K.ENCLOS_Y_MIN = -8            -- hauteur de l'herbe : les murs restent sous le
+K.ENCLOS_Y_MAX = 1             -- vol des Sugar Cane (y = 5)
+K.ENCLOS_TOURS = 8             -- tours de l'enclos par visite,
+K.ENCLOS_PAUSE = 45            -- et secondes entre deux tours
+K.ENCLOS_REPOS = 1200          -- s avant de revenir si la laine manque encore
+K.ENCLOS_VIDES = 3             -- visites sans aucune laine : mouton perdu
+K.ENCLOS_CARBURANT = 600       -- carburant pour sortir
+
+function K.lireEnclos()
+  if K.enclosLu then return K.enclosLu end
+  local t
+  if fs.exists(K.FICHIER_ENCLOS) then
+    local f = fs.open(K.FICHIER_ENCLOS, "r")
+    t = textutils.unserialize(f.readAll())
+    f.close()
+  end
+  K.enclosLu = type(t) == "table" and t or { i = 1 }
+  return K.enclosLu
+end
+
+function K.ecrireEnclos()
+  local f = fs.open(K.FICHIER_ENCLOS, "w")
+  f.write(textutils.serialize(K.enclosLu))
+  f.close()
+end
+
+-- Colonne de l'enclos, murs compris ?
+function K.surEnclos(x, z)
+  local l = K.lireEnclos()
+  return l.murs and math.abs(x - l.x) <= 2 and math.abs(z - l.z) <= 2 or false
+end
+
+-- Case de l'enclos (herbe, murs, mouton) : jamais creusee (estProtege)
+function K.caseEnclos(x, y, z)
+  if K.enclosOuvert then return false end        -- elle y pose l'oeuf
+  return K.surEnclos(x, z) and y >= K.lireEnclos().y and y <= K.lireEnclos().y + 2
+end
+
+-- Au-dessus de l'enclos (apres un redemarrage) : en sort avant de redescendre.
+function K.quitterEnclos()
+  local l = K.lireEnclos()
+  if not K.surEnclos(etat.x, etat.z) or etat.y < l.y then return true end
+  while etat.y < l.y + 3 do
+    local ok, err = K.pasDoux("haut", 0, 1, 0)
+    if not ok then return false, err end
+  end
+  return allerAxe("x", l.x + (l.x > 0 and -3 or 3))
+end
+
+-- Va en (x, y, z) sans rien creuser que des plantes : hauteur d'abord en
+-- montant, en dernier en descendant.
+function K.allerDoux(x, y, z)
+  local function hauteur()
+    while etat.y ~= y do
+      local s = y > etat.y and 1 or -1
+      local ok, err = K.pasDoux(s > 0 and "haut" or "bas", 0, s, 0)
+      if not ok then return false, err end
+    end
+    return true
+  end
+  if y > etat.y then
+    local ok, err = hauteur()
+    if not ok then return false, err end
+  end
+  while etat.x ~= x or etat.z ~= z do
+    local dx = etat.x < x and 1 or etat.x > x and -1 or 0
+    local dz = dx ~= 0 and 0 or (etat.z < z and 1 or -1)
+    orienter(dx > 0 and 1 or dx < 0 and 3 or dz > 0 and 0 or 2)
+    local ok, err = K.pasDoux("avant", dx, 0, dz)
+    if not ok then return false, err end
+  end
+  return hauteur()
+end
+
+-- Milieux possibles, du plus proche au plus loin : hors de la base, du bois,
+-- du chemin de la mineuse et des Sugar Cane plantees.
+function K.sitesEnclos()
+  local cannes, l = K.lireCannes(), {}
+  local function libre(x, z)
+    if math.abs(x) <= 5 and z < 0 then return false end
+    for i = -2, 2 do
+      for j = -2, 2 do
+        if K.canneInterdit(x + i, z + j) or K.zoneInterdite(x + i, z + j)
+            or K.presDesCannes(cannes, x + i, z + j) then return false end
+      end
+    end
+    return true
+  end
+  for r = 8, K.ENCLOS_RAYON, 3 do
+    local function ajouter(x, z) if libre(x, z) then l[#l + 1] = { x, z } end end
+    for z = -r, r, 3 do ajouter(r, z) end
+    for x = r - 3, -r, -3 do ajouter(x, r) end
+    for z = r - 3, -r, -3 do ajouter(-r, z) end
+  end
+  return l
+end
+
+K.ENCLOS_DEDANS = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } }
+K.ENCLOS_TOUR = { { 2, -2 }, { 2, -1 }, { 2, 0 }, { 2, 1 }, { 2, 2 }, { 1, 2 }, { 0, 2 }, { -1, 2 }, { -2, 2 },
+  { -2, 1 }, { -2, 0 }, { -2, -1 }, { -2, -2 }, { -1, -2 }, { 0, -2 }, { 1, -2 } }
+
+-- La tortue est au-dessus du milieu : 3 x 3 blocs d'herbe a la meme hauteur, et
+-- rien de plus haut que les murs autour ? Renvoie la hauteur de l'herbe, ou nil.
+function K.jugerSite(cx, cz)
+  for _ = 1, 12 do
+    if K.solDessous() then break end
+    if not K.pasDoux("bas", 0, -1, 0) then return nil end
+  end
+  local y = etat.y - 1
+  if y < K.ENCLOS_Y_MIN or y > K.ENCLOS_Y_MAX then return nil end
+  for _, c in ipairs(K.ENCLOS_DEDANS) do
+    if not K.allerDoux(cx + c[1], y + 1, cz + c[2]) then return nil end
+    local vu, bloc = turtle.inspectDown()
+    if not (vu and bloc.name == "minecraft:grass_block") then return nil end
+  end
+  for _, c in ipairs(K.ENCLOS_TOUR) do
+    if not K.allerDoux(cx + c[1], y + 3, cz + c[2]) then return nil end
+  end
+  return y
+end
+
+-- Pose une cobblestone dessous, sauf si un vrai bloc y est deja.
+function K.poserMur()
+  local vu, bloc = turtle.inspectDown()
+  if vu and not estLiquide(bloc.name) then
+    if not estPlante(bloc) and not bloc.name:find("leaves", 1, true) then return true end
+    turtle.digDown()
+  end
+  local s = trouverItem(K.COBBLE)
+  if not s then return false, "plus de cobblestone" end
+  turtle.select(s)
+  local ok, err = turtle.placeDown()
+  turtle.select(1)
+  return ok, err
+end
+
+function K.batirEnclos(l)
+  for _, c in ipairs(K.ENCLOS_TOUR) do
+    local x, z = l.x + c[1], l.z + c[2]
+    local ok, err = K.allerDoux(x, l.y + 3, z)
+    if ok and (math.abs(c[1]) < 2 or math.abs(c[2]) < 2) then
+      local vu, bloc = turtle.inspectDown()
+      if not vu or estPlante(bloc) or bloc.name:find("leaves", 1, true) then
+        ok, err = K.allerDoux(x, l.y + 2, z)
+        if ok then ok, err = K.poserMur() end
+        if ok then ok, err = K.allerDoux(x, l.y + 3, z) end
+        if ok then ok, err = K.poserMur() end
+      end
+    end
+    if not ok then return false, "mur de l'enclos : " .. tostring(err) end
+  end
+  l.murs = true
+  K.ecrireEnclos()
+  journal(("Enclos : murs finis en x=%d y=%d z=%d"):format(l.x, l.y, l.z))
+  return true
+end
+
+function K.poserOeuf(l)
+  local ok, err = K.allerDoux(l.x, l.y + 3, l.z)
+  if not ok then return false, err end
+  local s = trouverItem(K.OEUF)
+  if not s then
+    if l.mouton == "essai" then l.mouton = true; K.ecrireEnclos(); return true end
+    return false, "pas de Sheep Spawn Egg"
+  end
+  K.enclosOuvert = true
+  ok, err = K.allerDoux(l.x, l.y + 2, l.z)
+  if ok then
+    local avant = compterInventaire(estNom(K.OEUF))
+    l.mouton = "essai"                 -- coupure juste apres la pose : l'oeuf manquera
+    K.ecrireEnclos()
+    turtle.select(s)
+    ok, err = turtle.placeDown()
+    turtle.select(1)
+    ok = compterInventaire(estNom(K.OEUF)) < avant
+    l.mouton = ok or nil
+    K.ecrireEnclos()
+  end
+  K.allerDoux(l.x, l.y + 3, l.z)
+  K.enclosOuvert = nil
+  if not ok then return false, "Sheep Spawn Egg refuse : " .. tostring(err) end
+  journal("Enclos : mouton pose")
+  return true
+end
+
+-- L'enclos peut-il donner cette laine ? (sinon : moutons sauvages)
+function K.enclosPossible(stock, blanche)
+  local l = K.lireEnclos()
+  if not K.ENCLOS or l.refus or l.perdu then return false end
+  if blanche and l.couleur and l.couleur ~= "minecraft:white_wool" then return false end
+  return l.mouton ~= nil or (stock[K.OEUF] or 0) > 0
+end
+
+-- Va a l'enclos chercher n laines de la meme couleur, `stock` = celui du depot.
+-- Le batit et y pose l'oeuf s'il le faut. La tortue doit etre a la base.
+-- Renvoie true si le depot a maintenant de quoi, sinon false et la raison.
+function K.laineEnclos(n, stock, blanche)
+  local l = K.lireEnclos()
+  local heure = math.floor(os.epoch("ingame") / 72000)
+  if l.repos and heure - l.repos >= 0 and heure - l.repos < K.ENCLOS_REPOS then
+    return false, "la laine du mouton repousse"
+  end
+  if not l.murs and (stock[K.COBBLE] or 0) < K.ENCLOS_MURS then
+    return false, ("il me manque de la cobblestone pour l'enclos (%d / %d)"):format(stock[K.COBBLE] or 0, K.ENCLOS_MURS)
+  end
+  local ok, err = K.prendreShears(stock)
+  if not ok then return false, err end
+  if not l.murs and not avoir(K.COBBLE, K.ENCLOS_MURS) then return false, "cobblestone introuvable au depot" end
+  if l.mouton ~= true then avoir(K.OEUF, 1) end
+  if slotsLibres() < 3 then return false, "inventaire trop plein pour sortir" end
+  refaireLePleinBase(0, 2 * K.ENCLOS_CARBURANT)
+  if not carburantIllimite() and turtle.getFuelLevel() < K.ENCLOS_CARBURANT then
+    return false, ("carburant trop bas pour aller a l'enclos (%d / %d)"):format(turtle.getFuelLevel(), K.ENCLOS_CARBURANT)
+  end
+
+  local function assez()
+    local total = K.lainesPortees()
+    for nom, k in pairs(stock) do
+      if K.estLaine(nom) then total[nom] = (total[nom] or 0) + k end
+    end
+    return K.laineSuffisante(total, n, blanche) ~= nil
+  end
+  local function doitRentrer()
+    return not carburantIllimite()
+      and turtle.getFuelLevel() < 2 * (math.abs(etat.x) + math.abs(etat.z)) + 100 + MARGE_CARBURANT
+  end
+
+  etat.modeAvantSable = etat.mode
+  etat.mode = "sable"                  -- meme reprise que la recolte de sable
+  etat.laine = true
+  sauver()
+  journal(l.mouton and "Enclos : je vais tondre le mouton" or "Enclos : je vais installer le mouton")
+  local bloques, raison = {}, nil
+  ok, err = allerAxe("z", 1)
+  if ok then ok, err = allerAxe("y", K.HAUT) end
+  if ok then ok, err = allerAxe("z", 2) end
+  local sites = not l.y and K.sitesEnclos() or {}
+  while ok and not l.y and not doitRentrer() do
+    local c = sites[l.i]
+    if not c then
+      l.refus = true
+      raison = "pas de place a plat pour l'enclos"
+      journal("Enclos : aucun carre d'herbe de 3 x 3 a plat autour de la base, je le laisse tomber")
+      break
+    end
+    if K.allerSurface(c[1], c[2], bloques) then
+      local y = K.jugerSite(c[1], c[2])
+      if y then l.x, l.y, l.z = c[1], y, c[2] end
+    end
+    if not doitRentrer() then l.i = l.i + 1 end
+    K.ecrireEnclos()
+  end
+  if l.refus then K.ecrireEnclos() end
+  if ok and l.y then
+    local la
+    la, raison = K.allerSurface(l.x, l.z, bloques)
+    if la and not l.murs then la, raison = K.batirEnclos(l) end
+    if la and l.mouton ~= true then la, raison = K.poserOeuf(l) end
+    if la then
+      local total, tour = 0, 0
+      while not assez() and not doitRentrer() and tour < K.ENCLOS_TOURS do
+        tour = tour + 1
+        if tour > 1 then sleep(K.ENCLOS_PAUSE) end
+        for _, c in ipairs(K.ENCLOS_DEDANS) do
+          la, raison = K.allerDoux(l.x + c[1], l.y + 3, l.z + c[2])
+          if not la then break end
+          local k = K.tondre()
+          if k > 0 then
+            total = total + k
+            for nom in pairs(K.lainesPortees()) do l.couleur = nom end
+            journal(("Enclos : mouton tondu, %d laine(s)"):format(k))
+            break
+          end
+        end
+        if not la then break end
+      end
+      if la then
+        l.vides = total == 0 and not assez() and (l.vides or 0) + 1 or nil
+        if (l.vides or 0) >= K.ENCLOS_VIDES then
+          l.perdu = true
+          journal("Enclos : plus de mouton, je chercherai la laine dans la nature")
+        end
+      end
+      if not assez() then l.repos = heure; raison = raison or "la laine du mouton repousse" end
+      K.ecrireEnclos()
+    end
+  end
+  local fini = assez()
+  finSable(ok, err)
+  return fini, raison or err or "carburant trop bas pour finir l'enclos"
+end
+
+-- Etape « mouton » : renvoie true quand le depot a 2 laines de la meme couleur
+-- (ou qu'il n'y a pas d'oeuf), sinon false et la raison.
+function K.enclosMouton()
+  if not etat.base or etat.nomade or not atelierActif() then return false, "il faut l'atelier" end
+  local stock = contenuDepot()
+  if K.laineSuffisante(stock, 2) or not K.enclosPossible(stock) then return true end
+  return K.laineEnclos(2, stock)
+end
+
+-- `pionniere enclos` : installe le mouton et le tond au prochain passage, meme
+-- s'il y a deja de la laine au depot.
+function K.essaiEnclos()
+  local stock = contenuDepot()
+  local ok, raison
+  if not K.enclosPossible(stock) then ok, raison = false, "pas de Sheep Spawn Egg au depot, ou enclos abandonne"
+  else
+    for nom in pairs(stock) do if K.estLaine(nom) then stock[nom] = nil end end
+    ok, raison = K.laineEnclos(2, stock)
+  end
+  if ok then
+    etat.enclosEssai, etat.raisonEnclos = nil, nil
+    journal("Enclos : essai reussi, 2 laines de la meme couleur rapportees")
+  elseif raison ~= etat.raisonEnclos then
+    etat.raisonEnclos = raison
+    journal("Enclos : " .. tostring(raison))
+  end
+  sauver()
+end
+
+function K.commandeEnclos(arret)
+  etat = charger()
+  if not etat then print("Aucun chantier en cours.") return end
+  if not etat.base then print("Seulement avec 'pionniere base'.") return end
+  etat.enclosEssai, etat.raisonEnclos = not arret or nil, nil
+  sauver()
+  local l = K.lireEnclos()
+  if not arret then
+    -- un enclos deja la sert encore ; un abandon est oublie
+    l.refus, l.perdu, l.vides, l.repos = nil, nil, nil, nil
+    if not l.y then l.i = 1 end
+    K.ecrireEnclos()
+  end
+  print(arret and "Essai de l'enclos annule." or "Essai : enclos, mouton et tonte au prochain passage.")
+  print("Relance : pionniere reprendre")
 end
 
 -- Obsidienne : la tortue verse son seau d'eau sur la lave du fond
@@ -4278,6 +4663,13 @@ function K.coffresEnder(essai)
       end
       eau = avoir(K.SEAU, 1)
     end
+  end
+  if not laine and K.enclosPossible(stock, blanche) then
+    local ok, raison = K.laineEnclos(n, stock, blanche)
+    if not ok and K.enclosPossible(contenuDepot(), blanche) then return attendre(raison) end
+    stock = contenuDepot()
+    laine = K.laineSuffisante(stock, n, blanche)
+    if eau then eau = avoir(K.SEAU, 1) end        -- range au depot au retour
   end
   if not laine or eau then
     local sorti, raison = K.chercherLaine(laine and 0 or n, stock, blanche, eau)
@@ -6638,6 +7030,7 @@ end
 -- Colonne ou elle ne descend jamais : base, machines, hotes GPS, puits,
 -- entree de la ferme, plantation de la bucheronne.
 function K.canneInterdit(x, z)
+  if K.surEnclos(x, z) then return true end
   if math.max(math.abs(x), math.abs(z)) > K.CANNE_RAYON then return true end
   if x >= -12 and x <= 6 and z >= -8 and z <= 7 then return true end
   return x >= 3 and z <= -6
@@ -7029,6 +7422,7 @@ local function passageBase()
     if ok then deposer() end    -- vitres en trop, etc.
   end
   K.usineBase()
+  if etat.enclosEssai then K.essaiEnclos() end         -- `pionniere enclos`
   if etat.laineEssai then K.coffresEnder(true) end     -- `pionniere laine`
   K.machines()
   K.solaire()
@@ -9917,6 +10311,7 @@ if args[1] == "cuivre" then
   return
 end
 if args[1] == "obsidienne" then K.essaiObsidienne() return end
+if args[1] == "enclos" then K.commandeEnclos(args[2] == "arret") return end
 
 if args[1] == "reprendre" then
   etat = charger()

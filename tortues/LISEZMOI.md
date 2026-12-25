@@ -534,7 +534,8 @@ premier hub neuf. La pionnière garde 24 et -16.
 
 Quand la bûcheronne et la fermière sont nées et qu'il manque des Ender Chests pour la mineuse, la pionnière les fabrique. Pour les deux coffres : 8 Blaze Rod (24 poudres de blaze), 4 Obsidian, 2 laines, 2 coffres en bois et 2 perles. Si les 2 coffres du kit sont là, rien ne change.
 
-- **Pas d'élevage** : 2 laines suffisent, et une tortue ne peut pas attirer un mouton. Elle va le tondre là où il est, avec des Shears (2 fers) et `turtle.placeDown()`. Le mouton reste vivant et sa laine repousse.
+- **D'abord l'enclos** : avec un Sheep Spawn Egg au dépôt, la laine vient du mouton de la base (voir « Enclos du mouton »). Le reste de cette liste sert quand il n'y a pas d'œuf.
+- **Sans œuf, pas d'élevage** : 2 laines suffisent, et une tortue ne peut pas attirer un mouton. Elle va le tondre là où il est, avec des Shears (2 fers) et `turtle.placeDown()`. Le mouton reste vivant et sa laine repousse.
 - **Même couleur** : la couleur de la laine donne la couleur du coffre. Il faut 2 laines de la même couleur, sinon les deux coffres ne partagent pas leur contenu.
 - **Recherche à l'aveugle** : une tortue ne voit pas les animaux. Elle parcourt la surface en anneaux (22 blocs autour de la base, 64 si elle porte son contrôleur de chunks) et essaie de tondre sous chaque case. Le parcours est retenu dans le fichier `laine` et reprend là où il s'est arrêté. Zone entièrement vue : elle recommence 2 heures plus tard, sur les anneaux sautés la première fois.
 - **Rien n'est abîmé** : elle suit le relief à 2 blocs du sol, ne creuse que feuilles et herbes, et contourne la base et le bois de la bûcheronne (`K.LAINE_INTERDIT`). Au tout dernier recours, si aucun chemin n'existe, elle rentre en ligne droite comme la récolte de sable.
@@ -543,6 +544,20 @@ Quand la bûcheronne et la fermière sont nées et qu'il manque des Ender Chests
 - **Essayer sans nouvelle partie** : Ctrl+T sur la gardienne, `pionniere laine`, puis `pionniere reprendre`. Elle va tondre un mouton et fabrique 2 Ender Chests de plus ; la mineuse n'est pas touchée. `pionniere laine arret` annule.
 - **Couper** : `K.LAINE = false`.
 - **À vérifier en jeu** : « Laine : mouton tondu » puis « Ender Chests fabriques par la base » au journal, et le partage du contenu entre les deux coffres.
+
+## Enclos du mouton (Sheep Spawn Egg)
+
+Le Sheep Spawn Egg du kit reste au dépôt jusqu'à ce que la base ait des Shears (ou 2 fers) et 24 cobblestones. La pionnière installe alors le mouton toute seule, au moment où il lui faut la laine des Ender Chests.
+
+- **Où** : le premier carré de 3 x 3 blocs d'herbe à plat, entre 8 et 20 blocs de la base, hors de la base, du bois, du départ de la mineuse et des Sugar Cane plantées. Prévoir un tel carré d'herbe sur le site.
+- **Construction** : un mur de cobblestone de 2 blocs de haut autour du carré, sans les coins. Elle pose ensuite l'œuf avec `turtle.placeDown()`, 2 blocs au-dessus de l'herbe.
+- **Tonte** : par-dessus, à 3 blocs du sol, 1 à 3 laines. S'il en manque, elle attend sur place que la laine repousse (6 minutes au plus), sinon elle revient 20 minutes plus tard.
+- **Protection** : l'enclos ne peut pas être creusé par la pionnière ; ses trajets de surface passent par-dessus.
+- **Limite** : le mouton mange l'herbe sous lui même sans joueur, mais loin de tout joueur il ne se promène plus, et l'herbe mangée ne repousse que près d'un joueur ou dans un chunk tenu par un Chunk Controller. L'enclos suffit pour les 2 Ender Chests ; ce n'est pas un débit régulier de laine sans joueur.
+- **Échecs** : aucun terrain plat, ou trois visites sans laine : elle l'écrit au journal et va tondre un mouton sauvage.
+- **Essayer sans nouvelle partie** : mets un Sheep Spawn Egg, 24 Cobblestone et 2 Iron Ingot au dépôt, Ctrl+T sur la gardienne, `pionniere enclos`, puis `pionniere reprendre`. `pionniere enclos arret` annule.
+- **Dans le code** : `K.enclosMouton()` fait l'étape seule (vrai quand 2 laines de la même couleur sont au dépôt, ou sans œuf) ; `K.coffresEnder` s'en sert déjà. Emplacement et avancement dans le fichier `enclos`. `K.ENCLOS = false` coupe tout. Test : tests/test_enclos.lua.
+- **À vérifier en jeu** : « Enclos : mouton pose », puis « Enclos : mouton tondu ».
 
 ## Machines Mekanism, tier 1 (Metallurgic Infuser + Heat Generator)
 
