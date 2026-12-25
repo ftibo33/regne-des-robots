@@ -2283,9 +2283,8 @@ local function buchesDuDepot()
   reste = reste - BUCHES_A_GARDER           -- le depot en garde toujours
   -- Storage Controller : de quoi fabriquer 4 Drawers 2x2 en plus (K.STOCK_BUCHES),
   -- tant que le massif n'est pas plein : le kit n'a que 16 cases au depart
-  if K.depotControleur() and not (etat.stock and etat.stock.plein) then
-    reste = reste - K.STOCK_BUCHES
-  end
+  reste = reste - K.buchesPourDrawers()
+  reste = reste - (etat.colonieBuches or 0)  -- mises de cote pour le kit de colonie
   for nom, n in pairs(compte) do
     local a = math.min(n, reste, voulu - total)
     while a > 0 and slotsLibres() > CASES_LIBRES_BUCHES do
@@ -3305,6 +3304,145 @@ local function contenuDepot()
     if d then r[d.name] = (r[d.name] or 0) + d.count end
   end
   return r
+end
+
+-- ---------------------------------------------------------------------
+-- Kit de la prochaine colonie : un Bucket et un Storage Controller
+--
+-- La gardienne en garde un exemplaire de chacun au depot. Elle ne prend que
+-- ce qui depasse les reserves de la base, apres le Geo Scanner. S'il ne
+-- manque que du bois, buchesDuDepot met de cote les buches qu'il faut.
+--
+-- Recettes (Storage Controller et Drawer : jar Functional Storage 1.5.7) :
+--   Bucket             = 3 lingots de fer
+--   Storage Controller = 2 Drawers 1x1 + 2 blocs de quartz + 1 comparateur
+--                        + 4 stone
+--   Drawer 1x1         = 8 planches + 1 coffre
+--   comparateur        = 3 torches de redstone + 1 quartz + 3 stone
+-- soit 9 buches, 9 quartz, 7 stone et 3 redstone. Ce qui est deja fabrique
+-- (fabrication interrompue) est utilise tel quel.
+-- ---------------------------------------------------------------------
+K.COLONIE = true              -- false : ne prepare pas le kit de colonie
+K.STORAGE_CONTROLLER = "functionalstorage:storage_controller"
+K.COLONIE_QUARTZ_GARDE = 4    -- quartz laisse au depot
+K.COLONIE_STONE_GARDEE = 16   -- stone laissee au depot (plafond : PIERRE_VOULUE)
+
+-- Buches que buchesDuDepot laisse au depot pour les Drawers du massif.
+function K.buchesPourDrawers()
+  if K.depotControleur() and not (etat.stock and etat.stock.plein) then return K.STOCK_BUCHES end
+  return 0
+end
+
+-- Fabrique grille x nb en prenant les ingredients au depot.
+function K.fabriquerDuDepot(grille, nb, quoi)
+  local besoin = {}
+  for _, nom in pairs(grille) do besoin[nom] = (besoin[nom] or 0) + nb end
+  for nom, k in pairs(besoin) do
+    if not avoir(nom, k) then return false, "introuvable au depot : " .. nom end
+  end
+  return fabriquer(grille, nb, quoi)
+end
+
+-- Le seau de rechange. Renvoie true, ou false et la raison.
+function K.colonieSeau(n)
+  -- un sur la tortue + un pour la colonie (plein de lave, il compte aussi)
+  if n("minecraft:bucket") + n("minecraft:lava_bucket") >= 2 then return true end
+  local F = K.FER
+  if n(F) < K.FER_RESERVE + 3 then
+    return false, ("Bucket : il manque lingots de fer %d/%d"):format(n(F), K.FER_RESERVE + 3)
+  end
+  return K.fabriquerDuDepot({ [1] = F, [3] = F, [6] = F }, 1, "Bucket")
+end
+
+-- Le Storage Controller. Renvoie true, ou false et la raison.
+function K.colonieControleur(n, stock)
+  if n(K.STORAGE_CONTROLLER) >= 1 then return true end
+  local Q, P, R, C = K.QUARTZ, K.PIERRE, K.REDSTONE, K.COFFRE
+  local BLOC, COMP, TORCHE = "minecraft:quartz_block", "minecraft:comparator", "minecraft:redstone_torch"
+  -- l'essence la mieux fournie (buches + planches)
+  local bois, mieux = "oak", -1
+  for b in pairs(K.BOIS_DRAWER) do
+    local k = 4 * n("minecraft:" .. b .. "_log") + n("minecraft:" .. b .. "_planks")
+    if k > mieux then bois, mieux = b, k end
+  end
+  local buche, W = "minecraft:" .. bois .. "_log", "minecraft:" .. bois .. "_planks"
+  local drawer = "functionalstorage:" .. bois .. "_1"
+
+  -- ce qu'il reste a fabriquer
+  local comp = n(COMP) < 1
+  local drawers = math.max(0, 2 - n(drawer))
+  local coffres = math.max(0, drawers - n(C))
+  local blocs = math.max(0, 2 - n(BLOC))
+  local torches = comp and math.max(0, 3 - n(TORCHE)) or 0
+  local batons = n(K.BATON) < torches and 1 or 0
+  local planches = 8 * drawers + 8 * coffres + 2 * batons
+  local buches = math.ceil(math.max(0, planches - n(W)) / 4)
+
+  local manque = {}
+  local function exiger(quoi, a, besoin, garde)
+    if besoin > 0 and a < besoin + garde then
+      manque[#manque + 1] = ("%s %d/%d"):format(quoi, a, besoin + garde)
+    end
+  end
+  exiger("quartz", n(Q), 4 * blocs + (comp and 1 or 0), K.COLONIE_QUARTZ_GARDE)
+  exiger("stone", n(P), 4 + (comp and 3 or 0), K.COLONIE_STONE_GARDEE)
+  exiger("redstone", n(R), torches, K.reserveRedstone())
+  local boisSeul = #manque == 0
+  local total = 0
+  for nom, k in pairs(stock) do if estBuche(nom) then total = total + k end end
+  exiger("buches", total, buches, BUCHES_A_GARDER + K.buchesPourDrawers())
+  exiger("buches de " .. bois, n(buche), buches, 0)
+  if #manque > 0 then
+    -- le charbon passe avant : rien de cote tant qu'il est bas
+    etat.colonieBuches = boisSeul and (compterDans("top", estCombustible) or 0) >= K.CHARBON_BAS
+      and buches or nil
+    return false, "Storage Controller : il manque " .. table.concat(manque, ", ")
+  end
+
+  local anneau = function(centre)
+    return { [1] = W, [2] = W, [3] = W, [5] = W, [6] = centre, [7] = W, [9] = W, [10] = W, [11] = W }
+  end
+  for _, e in ipairs({
+    { buches, { [1] = buche }, "planches" },
+    { coffres, anneau(nil), "coffre(s)" },
+    { drawers, anneau(C), "Drawer(s) 1x1" },
+    { batons, { [1] = W, [5] = W }, "batons" },
+    { torches, { [1] = R, [5] = K.BATON }, "torche(s) de redstone" },
+    { blocs, { [1] = Q, [2] = Q, [5] = Q, [6] = Q }, "bloc(s) de quartz" },
+    { comp and 1 or 0, { [2] = TORCHE, [5] = TORCHE, [6] = Q, [7] = TORCHE,
+      [9] = P, [10] = P, [11] = P }, "comparateur" },
+    { 1, { [1] = P, [2] = BLOC, [3] = P, [5] = drawer, [6] = COMP, [7] = drawer,
+      [9] = P, [10] = BLOC, [11] = P }, "Storage Controller" },
+  }) do
+    if e[1] > 0 then
+      local ok, err = K.fabriquerDuDepot(e[2], e[1], e[3])
+      if not ok then return false, "Storage Controller : " .. tostring(err) end
+    end
+  end
+  return true
+end
+
+function K.kitColonie()
+  if not (K.COLONIE and etat.gardienne) then return end
+  if K.GEO_FABRIQUER and not etat.scannerFait then return end
+  if not atelierActif() then return end      -- en dernier : elle se tourne
+  etat.colonieBuches = nil
+  local stock = contenuDepot()
+  local function n(nom) return stock[nom] or 0 end
+  local raisons = {}
+  for _, f in ipairs({ K.colonieSeau, K.colonieControleur }) do
+    local ok, raison = f(n, stock)
+    if not ok then raisons[#raisons + 1] = raison end
+  end
+  local raison = #raisons > 0 and table.concat(raisons, " ; ") or "complet"
+  -- au journal quand ce qui manque change, pas a chaque lingot
+  local cle = raison:gsub("%d+/", "")
+  if cle ~= etat.raisonColonie then
+    etat.raisonColonie = cle
+    journal("Kit de colonie : " .. raison)
+  end
+  sauver()
+  deposer()
 end
 
 -- Choisit le bois pour n planches : des planches deja la, sinon une sorte
@@ -5713,6 +5851,7 @@ local function passageBase()
   K.chambreService()
   K.modemEnder()
   K.scannerGeo()
+  K.kitColonie()
   K.gps()
   K.gpsVerifier()
   K.cannes()

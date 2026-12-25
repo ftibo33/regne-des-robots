@@ -562,3 +562,21 @@ en une ligne au scan suivant : « Detours abandonnes depuis le dernier scan : �
 ## Départ avec un Storage Controller (23 déc.)
 
 Test : `lua tests/test_depart_controller.lua` (kit réel dans un Controller de 16 cases, 4 Drawers 2x2 posés à la main). Trouvé et corrigé : `deposer` attendait sans fin quand le Controller n'avait plus de case (une case = un type d'objet) ; elle garde maintenant l'objet refusé sur elle (`etat.refuses`, une ligne au journal) et continue. `buchesDuDepot` réserve `K.STOCK_BUCHES` (10) bûches de plus, tant que le massif n'est pas plein, pour que le premier agrandissement (kit de 32 bûches, 16 gardées + 10) ait lieu au premier passage. Le simulateur sait modéliser un Controller (`tiroirs = true` : une case = un type, jusqu'à 512).
+
+## Kit de la prochaine colonie (`K.kitColonie`)
+
+La gardienne garde au dépôt **un Bucket et un Storage Controller** de rechange, pour
+le kit de la prochaine colonie. À chaque passage à la base, une fois le Geo Scanner
+fait, elle fabrique ce qui manque avec ce qui dépasse les réserves :
+
+- **Bucket** : 3 lingots de fer, à partir de 35 (réserve de 32 intacte).
+- **Storage Controller** : 9 bûches, 9 quartz, 7 stone, 3 redstone. Il faut 13 quartz,
+  23 stone, la réserve de redstone + 3, et 25 bûches (35 tant que le massif de Drawers
+  n'est pas plein). Recette (Functional Storage 1.5.7) : **2** Drawers 1x1, 2 blocs de
+  quartz, 1 comparateur, 4 stone.
+
+S'il ne manque que le bois et que le coffre du haut a au moins 64 charbons
+(`K.CHARBON_BAS`), les bûches nécessaires restent au dépôt au lieu d'être cuites
+(`etat.colonieBuches`). Le journal dit « Kit de colonie : ... » avec ce qui manque, ou
+« complet ». Un exemplaire retiré du dépôt est refabriqué. `K.COLONIE = false` coupe tout.
+Test : `lua tests/test_colonie.lua`.
