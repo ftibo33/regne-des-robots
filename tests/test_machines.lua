@@ -411,6 +411,40 @@ do
   verifier(not table.concat(S.sortie, "|"):find("ne voit pas", 1, true), "7c la nuit, aucun degagement du ciel")
 end
 
+print("8. kit avec 2 Solar Generators et 2 cables : Infuser et chambre sans une goutte de lave")
+do
+  local kit = { { "mekanismgenerators:solar_generator", 2 }, { "mekanism:basic_universal_cable", 2 } }
+  for _, it in ipairs(MATIERES) do kit[#kit + 1] = it end
+  local S = base(kit)
+  S.carbu.inv[2] = { name = "minecraft:charcoal", count = 40 }
+  local ok, err = passages(S, 20)
+  verifier(ok, "8a sans erreur " .. tostring(err))
+  verifier(nomEn(S, -7, -1, 0) == "mekanism:metallurgic_infuser", "8a Infuser en (-7,-1,0)")
+  verifier(nomEn(S, -6, -1, 0) == "mekanism:basic_universal_cable" and nomEn(S, -6, 0, 0) == "mekanismgenerators:solar_generator",
+    "8a cable et Solar Generator a sa droite")
+  verifier(nomEn(S, -7, -1, 4) == "mekanism:enrichment_chamber" and nomEn(S, -6, -1, 4) == "mekanism:basic_universal_cable"
+    and nomEn(S, -6, 0, 4) == "mekanismgenerators:solar_generator", "8a chambre sur le second")
+  verifier(S.fabrique["mekanismgenerators:heat_generator"] == nil and S.fabrique["mekanismgenerators:solar_generator"] == nil,
+    "8a aucun generateur fabrique")
+  verifier(nomEn(S, -8, -1, 0) == "minecraft:grass_block", "8a pas de cavite")
+  verifier(tout(S, "minecraft:gold_ingot") == 5 and tout(S, "minecraft:copper_ingot") == 10, "8a ni or ni cuivre depense")
+  verifier(S.fabrique["mekanism:metallurgic_infuser"] == 1 and S.fabrique["mekanism:enrichment_chamber"] == 1, "8a une seule machine de chaque")
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0 and not S.casse, "8a retour a la base, rien de casse")
+end
+do
+  -- arret entre la pose de l'Infuser et celle du solaire
+  local kit = { { "mekanismgenerators:solar_generator", 1 }, { "mekanism:basic_universal_cable", 1 } }
+  for _, it in ipairs(MATIERES) do kit[#kit + 1] = it end
+  local S = base(kit)
+  S.poser(-7, -1, 0, { name = "mekanism:metallurgic_infuser", mek = { mode = "NONE", quantite = 0 } })
+  local f = io.open(S.dossier .. "/etat_pionniere", "w")
+  f:write(S.textutils.serialize({ x = 0, y = 0, z = 0, dir = 0, type = "machines", mode = "base",
+    machines = { sansLave = true, infuseur = true } })); f:close()
+  local ok, err = passages(S, 2)
+  verifier(ok and nomEn(S, -6, 0, 0) == "mekanismgenerators:solar_generator", "8b reprise : solaire pose " .. tostring(err))
+  verifier(not (S.fabrique and S.fabrique["mekanism:metallurgic_infuser"]), "8b pas de second Infuser")
+end
+
 print("3. brut de cuivre garde, plafonne ; minerai creuse seulement s'il manque")
 do
   local S = base({})

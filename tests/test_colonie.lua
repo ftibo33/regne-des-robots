@@ -12,7 +12,9 @@ do
   local n, m
   t, n = t:gsub("if not %(K%.COLONIE and etat%.gardienne%) then", "if not K.COLONIE then")
   t, m = t:gsub("if K%.GEO_FABRIQUER and not etat%.scannerFait then return end", "")
-  assert(n == 1 and m == 1, "conditions de K.kitColonie introuvables")
+  local k      -- les Solar Generators du kit ont leur propre test (5)
+  t, k = t:gsub("K%.COLONIE_SOLAIRES = 2", "K.COLONIE_SOLAIRES = 0")
+  assert(n == 1 and m == 1 and k == 1, "conditions de K.kitColonie introuvables")
   f = assert(io.open(PROG, "w")); f:write(t); f:close()
 end
 local echecs = 0
@@ -174,5 +176,43 @@ do
 end
 
 os.remove(PROG)
+print("8. deux Solar Generators et leurs cables, une fois la base au solaire et le GPS fini")
+do
+  local function monde(fer, orLingots)
+    local S = base({ { "minecraft:iron_ingot", fer }, { "minecraft:copper_ingot", 40 }, { "minecraft:redstone", 64 },
+      { "minecraft:redstone", 64 }, { "mekanism:ingot_osmium", 40 }, { "minecraft:gold_ingot", orLingots },
+      { SEAU, 1 }, { CTL, 1 } })
+    S.poser(-7, -1, 0, { name = "mekanism:metallurgic_infuser", mek = { mode = "NONE", quantite = 0 } })
+    passage(S, ORIGINAL, 60)
+    local function lire(nom) local f = assert(io.open(S.dossier .. "/" .. nom, "r")); local t = f:read("a"); f:close(); return S.textutils.unserialize(t) end
+    local e = lire("etat_pionniere")
+    e.gardienne, e.scannerFait, e.fours = true, true, 4
+    e.machines = { generateur = true, infuseur = true, poches = true, lave = 3,
+      u2 = { chambre = true, sansLave = true, cable = true, solaire = true, solaireVu = true } }
+    local f = assert(io.open(S.dossier .. "/etat_pionniere", "w")); f:write(S.textutils.serialize(e)); f:close()
+    return S
+  end
+  local function gps(S)
+    local f = assert(io.open(S.dossier .. "/base_gps", "w")); f:write(S.textutils.serialize({ fini = true })); f:close()
+  end
+  local SOLAR, CABLE = "mekanismgenerators:solar_generator", "mekanism:basic_universal_cable"
+  local S = monde(80, 20)
+  for _ = 1, 4 do passage(S, ORIGINAL) end
+  verifier(tout(S, SOLAR) == 0 and tout(S, "minecraft:gold_ingot") == 20, "8a rien avant la fin du GPS")
+  gps(S)
+  for _ = 1, 16 do passage(S, ORIGINAL) end
+  verifier(compte(S.depot.inv, SOLAR) == 2, "8b deux Solar Generators au depot (" .. compte(S.depot.inv, SOLAR) .. ")")
+  verifier(compte(S.depot.inv, CABLE) == 8, "8b un seul lot de cables (" .. compte(S.depot.inv, CABLE) .. ")")
+  verifier(tout(S, "minecraft:gold_ingot") == 14 and tout(S, "minecraft:copper_ingot") == 26, "8b 6 ors et 14 cuivres")
+  verifier(tout(S, "mekanism:ingot_osmium") == 18, "8b 22 osmiums (" .. tout(S, "mekanism:ingot_osmium") .. " restent)")
+  verifier(tout(S, "mekanism:alloy_infused") + tout(S, "mekanism:ingot_steel") + tout(S, "mekanism:dust_steel")
+    + tout(S, "mekanismgenerators:solar_panel") + tout(S, "mekanism:energy_tablet") == 0, "8b aucun intermediaire en trop")
+  verifier(journal(S):find("Kit de colonie : complet", 1, true) ~= nil, "8b journal : complet")
+  verifier(not S.casse, "8b rien de casse")
+  S = monde(30, 20); gps(S)       -- fer sous la reserve de la base
+  for _ = 1, 8 do passage(S, ORIGINAL) end
+  verifier(tout(S, SOLAR) == 0, "8c fer sous la reserve : pas de Solar Generator")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)

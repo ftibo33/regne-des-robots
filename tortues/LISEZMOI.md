@@ -537,6 +537,7 @@ Quand la bûcheronne et la fermière sont nées et qu'il manque des Ender Chests
 - **Recherche à l'aveugle** : une tortue ne voit pas les animaux. Elle parcourt la surface en anneaux (22 blocs autour de la base, 64 si elle porte son contrôleur de chunks) et essaie de tondre sous chaque case. Le parcours est retenu dans le fichier `laine` et reprend là où il s'est arrêté. Zone entièrement vue : elle recommence 2 heures plus tard, sur les anneaux sautés la première fois.
 - **Rien n'est abîmé** : elle suit le relief à 2 blocs du sol, ne creuse que feuilles et herbes, et contourne la base et le bois de la bûcheronne (`K.LAINE_INTERDIT`). Au tout dernier recours, si aucun chemin n'existe, elle rentre en ligne droite comme la récolte de sable.
 - **Obsidienne** : pas encore fabriquée ; celle que la pionnière croise en minant est creusée comme un minerai tant qu'il en manque.
+- **Essayer sans nouvelle partie** : Ctrl+T sur la gardienne, `pionniere laine`, puis `pionniere reprendre`. Elle va tondre un mouton et fabrique 2 Ender Chests de plus ; la mineuse n'est pas touchée. `pionniere laine arret` annule.
 - **Couper** : `K.LAINE = false`.
 - **À vérifier en jeu** : « Laine : mouton tondu » puis « Ender Chests fabriques par la base » au journal, et le partage du contenu entre les deux coffres.
 
@@ -558,7 +559,9 @@ Quand le central est posé, que la bûcheronne, la fermière et la mineuse sont 
 
 **Solar Generator de l'Enrichment Chamber** (`K.solaire`, état dans `etat.machines.u2`). La seconde unité ne demande plus ni Heat Generator ni lave : la chambre est posée seule (`u2.sansLave`), puis l'Infuser fait 7 Infused Alloy et 2 Steel Ingot, et l'établi fabrique 3 Solar Panel, 1 Energy Tablet, 8 Basic Universal Cable et 1 **Solar Generator**. Coût total : 7 cuivre, 11 osmium, 3 or, 18 redstone, 3 fer, 6 verre et 4 charbon (recettes lues dans le code de Mekanism 10.7.20). Le Solar Generator ne donne son énergie que par le **dessous**, et le dessus de la chambre sert à la tortue : il est donc posé à côté, en (-6, 0, 4), sur un câble enfoncé en (-6, -1, 4) contre la chambre. Il produit 50 J/t en plein soleil (ce que la machine consomme), rien la nuit, beaucoup moins sous la pluie. La tortue lit `canSeeSun` depuis le dessus de la chambre : si le ciel est bouché en plein jour (9 h à 15 h), elle monte retirer feuilles et troncs au-dessus (`K.degagerCiel`, 3 essais). Une unité déjà posée avec son Heat Generator le garde, et reçoit le Solar Generator en plus. `K.SOLAIRE = false` revient à la lave. Test : tests/test_machines.lua 7.
 
-**Pourquoi l'Infuser garde sa lave.** Il doit tourner avant qu'un Solar Generator existe : 7 alliages et 2 aciers demandent 11 opérations de 10 000 J. Trois blocs de lave donnent environ 32 J/t, jour et nuit, sans s'user ; avec du Charcoal seul, il en faudrait environ 130 (calcul d'après le code du Heat Generator, qui perd une bonne partie de la chaleur).
+**Kit solaire** (`m.sansLave`, `K.poserInfuseurSolaire`). S'il y a un Solar Generator et un Basic Universal Cable au dépôt au moment de fabriquer le Metallurgic Infuser, il n'y a ni Heat Generator, ni cavités, ni lave : câble en (-6, -1, 0), Solar Generator en (-6, 0, 0). Le second Solar Generator du kit sert à l'Enrichment Chamber. C'est ainsi que démarre une colonie ; l'Infuser ne travaille alors que le jour. Test : tests/test_machines.lua 8.
+
+**Pourquoi l'Infuser garde sa lave, sans ce kit.** Il doit tourner avant qu'un Solar Generator existe : 7 alliages et 2 aciers demandent 11 opérations de 10 000 J. Trois blocs de lave donnent environ 32 J/t, jour et nuit, sans s'user ; avec du Charcoal seul, il en faudrait environ 130 (calcul d'après le code du Heat Generator, qui perd une bonne partie de la chaleur).
 
 **Enrichment Chamber (seconde unité, z = +4), avant le solaire.** Quand l'Infuser a produit 2 Basic Control Circuit et 4 Steel Ingot (cibles `K.CIBLES_MEK`, sans réserve de plus) et que ses 3 seaux de lave sont posés, `K.chambre` fabrique un **Steel Casing** (4 acier, 4 verre, 1 osmium), l'**Enrichment Chamber** (**4 Redstone**, 2 circuits, 2 fers, le boîtier ; la recette Mekanism 1.21.x demande le tag `mekanism:alloys/basic`, qui ne contient que la poudre de redstone : l'Infused Alloy est dans `alloys/infused`, il n'en faut pas) et un **second Heat Generator**, puis les pose comme la première unité mais décalés de 4 en z : Heat Generator x = -8, chambre x = -7, trois cavités (x = -9, z = 3 et z = 5). Les 3 seaux de lave suivants (`K.laveGenerateur(true)`) et ~24 cobblestones sont pris au dépôt. Chaque machine a son propre générateur. Dès que le Steel Casing existe, l'Infuser ne refait plus d'acier (les poudres qui cuisent au four sont aussi comptées, `etat.acierFait`) ; une fois la chambre fabriquée, ses cibles tombent à 0 (`K.CIBLES_APRES`). État dans `etat.machines.u2`.
 
@@ -590,6 +593,11 @@ fait, elle fabrique ce qui manque avec ce qui dépasse les réserves :
   23 stone, la réserve de redstone + 3, et 25 bûches (35 tant que le massif de Drawers
   n'est pas plein). Recette (Functional Storage 1.5.7) : **2** Drawers 1x1, 2 blocs de
   quartz, 1 comparateur, 4 stone.
+- **2 Solar Generators et 8 Basic Universal Cable** (`K.colonieSolaire`, un par machine),
+  une fois l'Enrichment Chamber de la base au solaire et le GPS fini (son or passe
+  d'abord). L'Infuser fait les alliages et l'acier, un Solar Generator à la fois. Coût
+  des deux : 14 cuivre, 22 osmium, 6 or, 35 redstone, 4 fer, 12 verre au plus, 4 charbon ;
+  la réserve de 32 fers reste intacte. `K.COLONIE_SOLAIRES = 0` coupe seulement cette partie.
 
 S'il ne manque que le bois et que le coffre du haut a au moins 64 charbons
 (`K.CHARBON_BAS`), les bûches nécessaires restent au dépôt au lieu d'être cuites
