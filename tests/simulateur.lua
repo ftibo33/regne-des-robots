@@ -389,6 +389,19 @@ function M.nouveau(opts)
         end
         return false
       end
+      -- Shears : tond un mouton (S.moutons = { { x, y, z, laine, nom } }) situe
+      -- a 1 ou 2 blocs dans ce sens (portee de 1,5 bloc, mouton de 1,3 de haut)
+      if it.name == "minecraft:shears" then
+        for _, m in ipairs(S.moutons or {}) do
+          if m.x == x and m.z == z and (y == m.y or (sens == "bas" and y == m.y + 1)) and (m.laine or 0) > 0 then
+            ajouter(m.nom or "minecraft:white_wool", m.laine)
+            m.laine = 0
+            S.tontes = (S.tontes or 0) + 1
+            return true
+          end
+        end
+        return false, "Cannot place item here"
+      end
       -- Linking Tool (Functional Storage) : utilise sur le Controller puis sur un Drawer
       if it.name == "functionalstorage:linking_tool" then
         if not b then return false, "Nothing to use the tool on" end
@@ -579,6 +592,14 @@ function M.nouveau(opts)
   local RECETTES = {
     { produit = "minecraft:furnace", n = 1,
       grille = { [1] = C, [2] = C, [3] = C, [5] = C, [7] = C, [9] = C, [10] = C, [11] = C } },
+    -- Ender Chests (Ender Storage)
+    { produit = "minecraft:shears", n = 1, grille = { [2] = "minecraft:iron_ingot", [5] = "minecraft:iron_ingot" } },
+    { produit = "minecraft:blaze_rod", n = 1, grille = { [1] = "minecraft:blaze_powder",
+      [5] = "minecraft:blaze_powder", [9] = "minecraft:blaze_powder" } },
+    { produit = "enderstorage:ender_chest", n = 1,
+      grille = { [1] = "minecraft:blaze_rod", [2] = "minecraft:white_wool", [3] = "minecraft:blaze_rod",
+                 [5] = "minecraft:obsidian", [6] = "minecraft:chest", [7] = "minecraft:obsidian",
+                 [9] = "minecraft:blaze_rod", [10] = "minecraft:ender_pearl", [11] = "minecraft:blaze_rod" } },
     { produit = "minecraft:glass_pane", n = 16,
       grille = { [1] = V, [2] = V, [3] = V, [5] = V, [6] = V, [7] = V } },
     { produit = "computercraft:computer_normal", n = 1,

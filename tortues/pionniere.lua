@@ -1836,6 +1836,7 @@ end
 -- Fin d'une sortie : retour, depot, mode d'avant. Si la tortue ne
 -- retrouve pas la base, le programme s'arrete (rien n'est creuse au hasard).
 local function finSable(ok, err)
+  if etat.laine then K.rentrerLaine() end     -- sortie de tonte (K.chercherLaine)
   if not ok then journal("Sable : " .. tostring(err)) end
   local ok2, err2 = rentrerSable()
   if not ok2 then
@@ -1846,6 +1847,7 @@ local function finSable(ok, err)
   end
   etat.mode = etat.modeAvantSable or "base"
   etat.modeAvantSable = nil
+  etat.laine = nil
   sauver()
   deposer()
 end
@@ -3764,6 +3766,8 @@ function K.usineBase()
     if not (u.roles and u.roles[r]) then role = r; break end
   end
   if not role then return end
+  -- la mineuse a besoin de 2 Ender Chests : ceux du kit, sinon faits ici
+  if role == "mineuse" and not K.coffresEnder() then return end
   local ok, raison = fabriquerTortue(role)
   if ok then
     etat.raisonUsine = nil
@@ -3775,6 +3779,406 @@ function K.usineBase()
     sauver()
     journal(("Usine (%s) : %s"):format(role, tostring(raison)))
   end
+end
+
+-- ---------------------------------------------------------------------
+-- Laine et Ender Chests : la base se passe des 2 Ender Chests du kit
+--
+-- Recette (Ender Storage 1.21.1, lue dans le depot du mod), par coffre :
+--   4 Blaze Rod (3 poudres de blaze chacune), 2 Obsidian, 1 Wool,
+--   1 coffre en bois, 1 perle.
+-- La couleur de la laine donne la couleur du coffre : il faut donc 2 laines
+-- de la MEME couleur, sinon les 2 coffres ne partagent pas leur contenu.
+--
+-- Pas d'elevage : 2 laines suffisent, et une tortue ne peut ni attirer ni
+-- tenir en laisse un mouton. Elle va le tondre la ou il est : avec des
+-- Shears (2 fers) choisies dans l'inventaire, turtle.placeDown() tond le
+-- mouton qui est dessous (prevu et teste par CC:Tweaked), 1 a 3 laines. Le
+-- mouton reste vivant et sa laine repousse.
+-- Une tortue ne voit pas les animaux : elle parcourt la surface en anneaux
+-- de plus en plus grands et essaie de tondre sous chaque case. Elle suit le
+-- relief a 2 blocs du sol, ne creuse que des feuilles et des herbes, et
+-- contourne la base et le bois de la bucheronne.
+-- Rien de tout cela ne sert si les 2 coffres du kit sont la.
+-- ---------------------------------------------------------------------
+K.LAINE = true                 -- false : pas de recherche de laine ni d'Ender Chest fait maison
+K.LAINE_RAYON = 64             -- distance max avec le controleur de chunks
+K.LAINE_RAYON_BASE = 22        -- sans lui : on reste dans le /forceload de la base
+K.LAINE_CARBURANT = 2000       -- carburant vise au depart d'une sortie
+K.LAINE_DEPART_MIN = 1200      -- en dessous, pas de sortie (trop courte pour valoir le trajet)
+K.LAINE_REPOS = 7200           -- s avant de recommencer quand toute la zone a ete vue
+K.LAINE_SONDE = 4              -- cases entre deux mesures de la hauteur du sol
+K.LAINE_CLIMB = 14             -- blocs montes au plus devant un obstacle
+K.FICHIER_LAINE = "laine"      -- ou en est le parcours
+K.SHEARS = "minecraft:shears"
+K.OBSIDIENNE = "minecraft:obsidian"
+K.BLAZE_ROD = "minecraft:blaze_rod"
+-- rectangles jamais survoles : { x1, x2, z1, z2 }
+K.LAINE_INTERDIT = {
+  { -13, 3, -8, 1 },           -- base, Drawers, machines
+  { 2, 24, -23, -4 },          -- bois et voie de la bucheronne
+}
+
+function K.estLaine(nom) return nom:match("^minecraft:.+_wool$") ~= nil end
+
+function K.zoneInterdite(x, z)
+  for _, r in ipairs(K.LAINE_INTERDIT) do
+    if x >= r[1] and x <= r[2] and z >= r[3] and z <= r[4] then return true end
+  end
+  return false
+end
+
+-- Sorte de laine dont il y a au moins n dans ce stock ({ nom = nombre }),
+-- la blanche d'abord. `blanche` : elle seule convient (le coffre deja la vient
+-- du kit, il est blanc).
+function K.laineSuffisante(stock, n, blanche)
+  if (stock["minecraft:white_wool"] or 0) >= n then return "minecraft:white_wool" end
+  if blanche then return nil end
+  for nom, k in pairs(stock) do
+    if K.estLaine(nom) and k >= n then return nom end
+  end
+end
+
+-- Un pas sans creuser : seulement les feuilles et les herbes. Meme suivi de
+-- position que pas(). Renvoie true, ou false et la raison.
+function K.pasDoux(sens, dx, dy, dz)
+  if estProtege(etat.x + dx, etat.y + dy, etat.z + dz) then return false, "case protegee" end
+  local bouger = ({ avant = turtle.forward, haut = turtle.up, bas = turtle.down })[sens]
+  local derniere
+  for _ = 1, 4 do
+    if not carburantIllimite() and turtle.getFuelLevel() == 0 then
+      refaireLePleinInventaire(1)
+      if turtle.getFuelLevel() == 0 then return false, "panne de carburant" end
+    end
+    etat.mouvement = { fuel = turtle.getFuelLevel(), x = etat.x + dx, y = etat.y + dy, z = etat.z + dz }
+    sauver()
+    local bouge, raison = bouger()
+    etat.mouvement = nil
+    if bouge then
+      etat.x, etat.y, etat.z = etat.x + dx, etat.y + dy, etat.z + dz
+      sauver()
+      signaler()
+      return true
+    end
+    sauver()
+    derniere = tostring(raison)
+    local vu, bloc = K.INSPECTER[sens]()
+    if vu then
+      local mou = bloc.name ~= "minecraft:sugar_cane"
+        and (bloc.name:find("leaves", 1, true) or estPlante(bloc))
+      if not mou or not K.CREUSER[sens]() then return false, derniere end
+    elseif derniere:find("loaded", 1, true) then
+      return false, derniere                  -- bord des chunks charges
+    else
+      sleep(0.5)                              -- un animal : il va bouger
+    end
+  end
+  return false, derniere
+end
+
+-- Le sol (ou l'eau) est-il juste sous la tortue ?
+function K.solDessous()
+  local vu, bloc = turtle.inspectDown()
+  if not vu then return false end
+  -- l'eau et la lave ont aussi le tag « replaceable » : a tester avant les plantes
+  if estLiquide(bloc.name) or bloc.name == "minecraft:lava" then return true end
+  return not estPlante(bloc)
+end
+
+-- Passe a la case voisine (x, z) en suivant le relief. `mesurer` : redescend
+-- jusqu'au sol puis remonte d'un bloc, pour rester a 2 blocs du sol.
+function K.pasSurface(x, z, mesurer)
+  local dx, dz = x - etat.x, z - etat.z
+  orienter(dx > 0 and 1 or dx < 0 and 3 or dz > 0 and 0 or 2)
+  local ok, err
+  for i = 0, K.LAINE_CLIMB do
+    ok, err = K.pasDoux("avant", dx, 0, dz)
+    if ok then break end
+    if err:find("loaded", 1, true) or err:find("panne", 1, true) or i == K.LAINE_CLIMB then return false, err end
+    if not K.pasDoux("haut", 0, 1, 0) then return false, err end
+  end
+  if mesurer then
+    for _ = 1, 8 do
+      if etat.y <= -12 or K.solDessous() then break end
+      if not K.pasDoux("bas", 0, -1, 0) then break end
+    end
+  end
+  if K.solDessous() then K.pasDoux("haut", 0, 1, 0) end
+  return true
+end
+
+-- Plus court chemin en surface jusqu'a (cx, cz), sans zone interdite ni case
+-- bloquee. Liste de cases { x, z }, ou nil.
+function K.routeSurface(cx, cz, bloques)
+  local R = math.max(math.abs(cx), math.abs(cz), math.abs(etat.x), math.abs(etat.z), 26) + 4
+  local L = 2 * R + 1
+  local function id(x, z) return (x + R) * L + z + R end
+  local depart, but = id(etat.x, etat.z), id(cx, cz)
+  local parent, file, tete = { [depart] = depart }, { depart }, 1
+  while file[tete] and not parent[but] do
+    local c = file[tete]
+    tete = tete + 1
+    local x, z = math.floor(c / L) - R, c % L - R
+    for d = 0, 3 do
+      local nx, nz = x + K.DX[d], z + K.DZ[d]
+      if math.abs(nx) <= R and math.abs(nz) <= R then
+        local n = id(nx, nz)
+        if not parent[n] and not bloques[nx .. "," .. nz] and not K.zoneInterdite(nx, nz) then
+          parent[n] = c
+          file[#file + 1] = n
+        end
+      end
+    end
+  end
+  if not parent[but] then return nil end
+  local chemin, c = {}, but
+  while c ~= depart do
+    table.insert(chemin, 1, { math.floor(c / L) - R, c % L - R })
+    c = parent[c]
+  end
+  return chemin
+end
+
+-- Va a (cx, cz) en surface ; une case infranchissable est contournee.
+-- `aChaquePas` est appelee sur chaque case.
+function K.allerSurface(cx, cz, bloques, aChaquePas)
+  for _ = 1, 40 do
+    if etat.x == cx and etat.z == cz then return true end
+    local chemin
+    if math.abs(etat.x - cx) + math.abs(etat.z - cz) == 1 then chemin = { { cx, cz } }
+    else chemin = K.routeSurface(cx, cz, bloques) end
+    if not chemin then return false, "pas de chemin en surface" end
+    for _, c in ipairs(chemin) do
+      K.pasLaine = (K.pasLaine or 0) + 1
+      local ok, err = K.pasSurface(c[1], c[2], K.pasLaine % K.LAINE_SONDE == 0)
+      if not ok then
+        if err:find("panne", 1, true) then return false, err end
+        bloques[c[1] .. "," .. c[2]] = true
+        if c[1] == cx and c[2] == cz then return false, err end
+        break
+      end
+      if aChaquePas and aChaquePas() then return true end
+    end
+  end
+  return false, "trop d'obstacles"
+end
+
+-- Cases a visiter : anneaux carres, un sur deux, du plus proche au plus loin.
+-- `impair` : les anneaux sautes au parcours precedent.
+function K.casesLaine(rayon, impair)
+  local l = {}
+  local function ajouter(x, z)
+    if not K.zoneInterdite(x, z) then l[#l + 1] = { x, z } end
+  end
+  for r = impair and 5 or 4, rayon, 2 do
+    for z = -r, r do ajouter(r, z) end
+    for x = r - 1, -r, -1 do ajouter(x, r) end
+    for z = r - 1, -r, -1 do ajouter(-r, z) end
+    for x = -r + 1, r - 1 do ajouter(x, -r) end
+  end
+  return l
+end
+
+function K.lireLaine()
+  if not fs.exists(K.FICHIER_LAINE) then return { i = 1 } end
+  local f = fs.open(K.FICHIER_LAINE, "r")
+  local t = textutils.unserialize(f.readAll())
+  f.close()
+  return type(t) == "table" and t.i and t or { i = 1 }
+end
+function K.ecrireLaine(l)
+  local f = fs.open(K.FICHIER_LAINE, "w")
+  f.write(textutils.serialize(l))
+  f.close()
+end
+
+-- Laines sur la tortue : { nom = nombre }
+function K.lainesPortees()
+  local r = {}
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d and K.estLaine(d.name) then r[d.name] = (r[d.name] or 0) + d.count end
+  end
+  return r
+end
+
+-- Essaie de tondre un mouton sous la tortue. Renvoie le nombre de laines.
+function K.tondre()
+  local s = trouverItem(K.SHEARS)
+  if not s then return 0 end
+  local avant = compterInventaire(K.estLaine)
+  turtle.select(s)
+  turtle.placeDown()
+  turtle.select(1)
+  return compterInventaire(K.estLaine) - avant
+end
+
+-- Fin d'une sortie (appelee par finSable, aussi apres un redemarrage) : rentre
+-- par la surface jusque devant la base, puis comme la recolte de sable.
+function K.rentrerLaine()
+  if etat.x == 0 and etat.z >= 0 and etat.z <= 1 then return end   -- deja au seuil
+  local ok, err = K.allerSurface(0, 2, {})
+  if not ok then journal("Laine : retour en surface impossible (" .. tostring(err) .. "), je rentre en ligne droite") end
+end
+
+-- Sort chercher de la laine : n de la meme couleur, `stock` = celle du depot.
+-- La tortue doit etre a la base. Renvoie true si elle est sortie.
+function K.chercherLaine(n, stock, blanche)
+  local l = K.lireLaine()
+  local heure = math.floor(os.epoch("ingame") / 72000)
+  if l.fini then
+    if heure - l.fini >= 0 and heure - l.fini < K.LAINE_REPOS then
+      return false, "aucun mouton trouve autour de la base, je recommencerai plus tard"
+    end
+    l = { i = 1, impair = not l.impair or nil }
+  end
+  if (stock[K.SHEARS] or 0) == 0 then
+    if (stock[K.FER] or 0) < 2 then return false, "il me manque 2 lingots de fer pour les Shears" end
+    local ok, err = K.faire({ [2] = K.FER, [5] = K.FER }, 1, "Shears")
+    if not ok then return false, err end
+  end
+  if not avoir(K.SHEARS, 1) then return false, "Shears introuvables au depot" end
+  if slotsLibres() < 4 then return false, "inventaire trop plein pour sortir" end
+  refaireLePleinBase(0, K.LAINE_CARBURANT)
+  if not carburantIllimite() and turtle.getFuelLevel() < K.LAINE_DEPART_MIN then
+    return false, ("carburant trop bas pour chercher de la laine (%d / %d)")
+      :format(turtle.getFuelLevel(), K.LAINE_DEPART_MIN)
+  end
+  -- le controleur de chunks permet d'aller plus loin que le /forceload
+  local chunky = trouverItem(K.CONTROLEUR) ~= nil
+  for _, f in ipairs({ turtle.getEquippedLeft, turtle.getEquippedRight }) do
+    local ok, it = pcall(f)
+    if ok and it and it.name == K.CONTROLEUR then chunky = true end
+  end
+  local cases = K.casesLaine(chunky and K.LAINE_RAYON or K.LAINE_RAYON_BASE, l.impair)
+
+  local function assez()
+    local total = K.lainesPortees()
+    for nom, k in pairs(stock) do
+      if K.estLaine(nom) then total[nom] = (total[nom] or 0) + k end
+    end
+    return K.laineSuffisante(total, n, blanche) ~= nil
+  end
+  local function doitRentrer()
+    if carburantIllimite() then return false end
+    return turtle.getFuelLevel() < 2 * (math.abs(etat.x) + math.abs(etat.z)) + 150 + MARGE_CARBURANT
+  end
+
+  etat.modeAvantSable = etat.mode
+  etat.mode = "sable"            -- meme reprise que la recolte de sable
+  etat.laine = true
+  sauver()
+  journal(("Laine : je cherche des moutons (case %d / %d)"):format(l.i, #cases))
+  local bloques, troupeau = {}, nil
+  local function surCase()
+    local k = K.tondre()
+    if k > 0 then
+      journal(("Laine : mouton tondu, %d laine(s)"):format(k))
+      troupeau = troupeau or { etat.x, etat.z }
+    end
+    return assez() or doitRentrer()
+  end
+  local ok, err = allerAxe("z", 1)
+  if ok then ok, err = allerAxe("y", K.HAUT) end
+  if ok then ok, err = allerAxe("z", 2) end
+  while ok and l.i <= #cases and not assez() and not doitRentrer() and slotsLibres() >= 2 do
+    local c = cases[l.i]
+    if not bloques[c[1] .. "," .. c[2]] then K.allerSurface(c[1], c[2], bloques, surCase) end
+    if troupeau and not assez() then
+      -- les moutons vivent en troupeau : elle fouille tout autour du premier
+      local tx, tz = troupeau[1], troupeau[2]
+      for r = 1, 4 do
+        for x = -r, r do
+          for z = -r, r do
+            if math.max(math.abs(x), math.abs(z)) == r and not assez() and not doitRentrer()
+                and not K.zoneInterdite(tx + x, tz + z) and not bloques[(tx + x) .. "," .. (tz + z)] then
+              K.allerSurface(tx + x, tz + z, bloques, surCase)
+            end
+          end
+        end
+      end
+      troupeau = nil
+    end
+    if not doitRentrer() then l.i = l.i + 1 end
+    if l.i % 8 == 0 then K.ecrireLaine(l) end
+  end
+  if l.i > #cases then l = { i = 1, fini = heure, impair = l.impair } end
+  K.ecrireLaine(l)
+  journal(("Laine : %d laine(s), retour a la base"):format(compterInventaire(K.estLaine)))
+  finSable(ok, err)
+  return true
+end
+
+-- A chaque passage a la base, une fois la bucheronne et la fermiere nees : s'il
+-- manque des Ender Chests pour la mineuse, reunit de quoi les fabriquer.
+-- Renvoie true si les 2 coffres sont la (la mineuse peut naitre).
+function K.coffresEnder()
+  if not K.LAINE or not etat.base or etat.nomade then return true end
+  local stock = contenuDepot()
+  local coffres = 0
+  for nom, k in pairs(stock) do if K.estCoffreEnder(nom) then coffres = coffres + k end end
+  local n = 2 - coffres
+  if n <= 0 then
+    etat.raisonCoffres, etat.obsidienneVoulue = nil, nil
+    return true
+  end
+  local function attendre(raison)
+    if raison ~= etat.raisonCoffres then
+      etat.raisonCoffres = raison
+      sauver()
+      journal("Ender Chests : " .. tostring(raison))
+    end
+    return false
+  end
+  etat.obsidienneVoulue = (stock[K.OBSIDIENNE] or 0) < 2 * n or nil
+  if not atelierActif() then return attendre("il faut l'atelier") end
+  local blanche = coffres > 0
+  local laine = K.laineSuffisante(stock, n, blanche)
+  if not laine then
+    local sorti, raison = K.chercherLaine(n, stock, blanche)
+    if not sorti then return attendre(raison) end
+    stock = contenuDepot()
+    laine = K.laineSuffisante(stock, n, blanche)
+    if not laine then return attendre("il me manque de la laine (" .. n .. " de la meme couleur), je repartirai en chercher") end
+  end
+  -- Blaze Rods : sans prendre la poudre des yeux des hotes GPS
+  local rods = 4 * n - (stock[K.BLAZE_ROD] or 0)
+  if rods > 0 then
+    local poudre = 3 * rods + (K.GPS and not K.gpsFini() and 4 or 0)
+    if (stock[K.POUDRE] or 0) < poudre then
+      return attendre(("laine prete ; poudre de blaze %d / %d"):format(stock[K.POUDRE] or 0, poudre))
+    end
+    local ok, err = K.faire({ [1] = K.POUDRE, [5] = K.POUDRE, [9] = K.POUDRE }, rods, "Blaze Rod")
+    if not ok then return attendre(err) end
+  end
+  if (stock[K.OBSIDIENNE] or 0) < 2 * n then
+    return attendre(("laine et Blaze Rods prets ; Obsidian %d / %d"):format(stock[K.OBSIDIENNE] or 0, 2 * n))
+  end
+  orienter(2)
+  local perle = K.chercherPerle()
+  if (stock[perle] or 0) < n then return attendre("il me manque des perles") end
+  local bois = n - (stock[K.COFFRE] or 0)
+  if bois > 0 then
+    local planches, buche, nb = choisirBois(stock, 8 * bois)
+    if not planches then return attendre("il me manque des buches pour les coffres en bois") end
+    local ok, err = true, nil
+    if buche then ok, err = K.faire({ [1] = buche }, nb, "lot(s) de planches") end
+    if ok then
+      local g = {}
+      for _, c in ipairs(K.GRILLE_FOUR) do g[c] = planches end
+      ok, err = K.faire(g, bois, "coffre(s)")
+    end
+    if not ok then return attendre(err) end
+  end
+  local B, O = K.BLAZE_ROD, K.OBSIDIENNE
+  local ok, err = K.faire({ [1] = B, [2] = laine, [3] = B, [5] = O, [6] = K.COFFRE, [7] = O,
+    [9] = B, [10] = perle, [11] = B }, n, "Ender Chest")
+  if not ok then return attendre(err) end
+  etat.raisonCoffres, etat.obsidienneVoulue = nil, nil
+  sauver()
+  journal("Ender Chests fabriques par la base")
+  deposer()
+  return true
 end
 
 -- ---------------------------------------------------------------------
@@ -6436,6 +6840,7 @@ end
 
 function K.estMinerai(nom)
   if nom:find("copper_ore", 1, true) then return etat.cuivreManque == true end
+  if nom == K.OBSIDIENNE then return etat.obsidienneVoulue == true end   -- Ender Chests (K.coffresEnder)
   return (nom:match("_ore$") ~= nil or nom == "minecraft:ancient_debris")
     and not estAJeter(nom)
 end
