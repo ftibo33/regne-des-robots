@@ -26,6 +26,7 @@ local CUISSON = {
   ["mekanism:dust_gold"] = "minecraft:gold_ingot",
   ["mekanism:dust_osmium"] = "mekanism:ingot_osmium",
   ["mekanism:dust_copper"] = "minecraft:copper_ingot",
+  ["mekanism:dust_steel"] = "mekanism:ingot_steel",
 }
 local VALEUR_FOUR = { ["minecraft:coal"] = 8, ["minecraft:charcoal"] = 8,
   ["minecraft:coal_block"] = 80, ["minecraft:oak_log"] = 1.5, ["minecraft:lava_bucket"] = 100,
