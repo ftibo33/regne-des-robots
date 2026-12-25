@@ -62,7 +62,7 @@ local RESERVE = 60          -- carburant jamais depense en tournee (de quoi rent
 local DEPANNAGE = 150       -- sous ce niveau, sans charbon au coffre, elle brule des buches de sa recolte
 local POUSSES_MIN = 1       -- sans pousse du tout au moment de couper, elle balaie les feuilles (dernier recours : ~90 de carburant pour ~2 pousses)
 local POUSSES_CIBLE = 4     -- sous ce stock, elle ramasse au sol les pousses tombees des feuilles qui se decomposent
-local POUSSES_DEPOT = 64    -- tant que le depot en a moins, elle ramasse au sol tout ce qu'elle peut (Bone Meal du Crucible)
+local POUSSES_DEPOT = 64    -- sans Shears : tant que le depot en a moins, elle ramasse au sol tout ce qu'elle peut (Bone Meal du Crucible)
 local poussesDepot = nil    -- pousses de chene vues au depot a son dernier passage
 local aRamasser = {}        -- ramassages au sol en attente (voir tournee)
 local DELAI_RAMASSAGE = 150 -- s apres la coupe : ~90 % des feuilles sont tombees, les pousses restent 5 min au sol
@@ -250,6 +250,83 @@ local function carburant()
 end
 
 -- ---------------------------------------------------------------------
+-- Shears : des feuilles entieres pour le Composter de la base (Bone Meal du
+-- Porcelain Crucible). Le mod regne-recettes (1.1.0 ou plus) en fait un outil de
+-- tortue. Elles prennent la place du modem le temps d'une coupe, et ne cassent
+-- que les feuilles vues en chemin : pas de carburant en plus. Neuves seulement
+-- (CC:Tweaked refuse un outil use) ; elles ne s'usent pas sur la tortue.
+-- Elle les trouve au depot, et s'arrete a CIS.VOULUES feuilles au depot.
+-- ---------------------------------------------------------------------
+local CIS = {
+  NOM = "minecraft:shears",
+  VOULUES = 64,             -- feuilles au depot (0 : ne cueille jamais)
+  depot = nil,              -- feuilles vues au depot a son dernier passage
+  cote = nil,               -- "left" ou "right" quand elles sont equipees
+  refus = false,            -- la tortue ne peut pas les porter (mod absent) : jusqu'au prochain demarrage
+}
+function CIS.est(nom) return nom == CIS.NOM end
+function CIS.estModem(nom) return nom:find("^computercraft:wireless_modem") ~= nil end
+
+-- Cote d'un outil equipe dont le nom verifie test.
+function CIS.coteDe(test)
+  for cote, lire in pairs({ left = turtle.getEquippedLeft, right = turtle.getEquippedRight }) do
+    local it = lire()
+    if it and test(it.name) then return cote end
+  end
+end
+
+function CIS.changer(cote, slot)
+  turtle.select(slot)
+  local ok = (cote == "left" and turtle.equipLeft or turtle.equipRight)()
+  turtle.select(1)
+  return ok
+end
+
+-- En a-t-elle, et peuvent-elles servir ?
+function CIS.pretes()
+  return not CIS.refus and (CIS.cote ~= nil or trouver(CIS.est) ~= nil)
+end
+
+-- Faut-il cueillir sur cet arbre ? Les pousses pour replanter d'abord : les
+-- feuilles cueillies n'en donnent pas.
+function CIS.utile()
+  return CIS.pretes() and CIS.depot ~= nil and compter(estLaPousse) >= POUSSES_CIBLE
+    and CIS.depot + compter(estFeuille) < CIS.VOULUES
+end
+
+-- Shears a la place du modem, jamais de la pioche.
+function CIS.equiper()
+  local pioche = CIS.coteDe(function(nom) return nom:find("pickaxe", 1, true) ~= nil end)
+  local slot = trouver(CIS.est)
+  if not (pioche and slot) then return false end
+  local cote = pioche == "left" and "right" or "left"
+  if CIS.changer(cote, slot) then CIS.cote = cote; return true end
+  CIS.refus = true
+  journal("Shears refusees comme outil (mod regne-recettes 1.1.0 absent, ou Shears usees) : je les rends au depot")
+  return false
+end
+
+-- Remet le modem (ou libere le cote). Aussi au demarrage : elle a pu etre
+-- arretee en pleine coupe.
+function CIS.ranger()
+  local cote = CIS.coteDe(CIS.est)
+  CIS.cote = nil
+  if not cote then return end
+  local slot = trouver(CIS.estModem)
+  if not slot then
+    for s = 1, 16 do if turtle.getItemCount(s) == 0 then slot = s; break end end
+  end
+  if not slot then CIS.cote = cote; return end      -- inventaire plein : au prochain arbre
+  CIS.changer(cote, slot)
+  if radio and radio.ouvrir then pcall(radio.ouvrir) end
+end
+
+-- Casse la feuille qu'elle regarde, si les Shears sont en place.
+function CIS.cueillir()
+  if CIS.cote and libres() >= 2 then turtle.dig(CIS.cote) end
+end
+
+-- ---------------------------------------------------------------------
 -- Deplacements (coordonnees de la base, comptees pas a pas)
 -- ---------------------------------------------------------------------
 -- Pres de la base (coffres, fours, central, berceau), elle ne creuse que
@@ -338,7 +415,7 @@ local function pas(sens, dx, dy, dz)
         sleep(2)                 -- une tortue : elle va passer
       elseif peutCreuser(nx, ny, nz, bloc.name) then
         if estBuche(bloc.name) and not TRONCS[nx .. "," .. nz] then noterBout(nx, ny, nz) end
-        CREUSER[sens]()
+        CREUSER[sens](CIS.cote and estFeuille(bloc.name) and CIS.cote or nil)
         sleep(0.2)               -- sable, gravier qui tombent
       else
         return false, ("bloc interdit en %d,%d,%d : %s"):format(nx, ny, nz, bloc.name)
@@ -635,7 +712,8 @@ end
 local function regarderCotes_(graines)
   for d = 0, 3 do
     local nom = inspecter(d)
-    if nom and estBuche(nom) then graines[#graines + 1] = { posVoisin(d) } end
+    if nom and estBuche(nom) then graines[#graines + 1] = { posVoisin(d) }
+    elseif nom and estFeuille(nom) then CIS.cueillir() end
   end
 end
 
@@ -752,6 +830,7 @@ local function couper(a, peutBalayer, urgence, aussiRatisser)
   local ok, err = pas("avant", DX[2], 0, DZ[2])
   if not ok then return false, err end
   doux = true
+  if CIS.utile() then CIS.equiper() end
   local graines = {}
   local function regarderCotes() regarderCotes_(graines) end
   -- tronc : en montant, elle regarde les 4 cotes
@@ -789,6 +868,7 @@ local function couper(a, peutBalayer, urgence, aussiRatisser)
     journal(("Branches suivies en %s : %d case(s), %d buche(s) en plus%s"):format(a.cle, cases,
       compter(estBuche) - avant, f and "" or " (pas fini : carburant ou limite)"))
   end
+  CIS.ranger()                    -- balayer cherche des pousses, pas des feuilles
   -- retour dans la colonne du tronc, puis en bas
   allerCase(a.x, etat.y, a.z)
   local balayer_ = compter(estLaPousse) < POUSSES_MIN
@@ -957,7 +1037,7 @@ local function aDeposer()
       if estLaPousse(d.name) then
         pousses = pousses + d.count
         if pousses > POUSSES_GARDEES then return true end
-      else
+      elseif not CIS.est(d.name) or CIS.refus then
         return true
       end
     end
@@ -987,6 +1067,65 @@ local function versLeDepot()
   return false, err
 end
 
+-- Prend au depot (devant elle) une paire de Shears neuves. turtle.suck ne prend
+-- que la premiere case : elles y sont d'abord amenees. Un Storage Controller ne
+-- sait pas le faire : il les pousse dans le coffre a cuire (1, 0, 0). Un modem
+-- equipe cache le bloc de son cote : l'echange passe par le cote de la pioche.
+function CIS.prendre()
+  if CIS.refus or CIS.pretes() or CIS.VOULUES <= 0 or CIS.depot >= CIS.VOULUES or libres() < 3 then return end
+  local function lire(cote)
+    local ok, c = pcall(peripheral.call, cote, "list")
+    return ok and type(c) == "table" and c or {}
+  end
+  local function chercher(cote)
+    for s, it in pairs(lire(cote)) do
+      if CIS.est(it.name) then
+        local ok, d = pcall(peripheral.call, cote, "getItemDetail", s)
+        if not (ok and type(d) == "table" and (d.damage or 0) > 0) then return s end
+      end
+    end
+  end
+  local dir0 = etat.dir
+  if tostring(peripheral.getType("front")):find("functionalstorage", 1, true) then
+    if etat.x ~= 1 or etat.z ~= -1 then return end
+    tourner(0)                                       -- face au coffre a cuire
+    if not chercher("front") then                    -- sinon : laissees la par un arret
+      local de, vers = "left", "front"
+      if CIS.coteDe(function(nom) return nom:find("pickaxe", 1, true) ~= nil end) == "right" then
+        tourner(dir0)
+        de, vers = "front", "right"
+      end
+      local s = chercher(de)
+      if s then pcall(peripheral.call, de, "pushItems", vers, s, 1) end
+      tourner(0)
+    end
+  end
+  local k = chercher("front")
+  if k then
+    local contenu, place = lire("front"), true
+    if k ~= 1 then
+      if contenu[1] then
+        local ok, taille = pcall(peripheral.call, "front", "size")
+        local libre
+        for s = 2, (ok and taille or 27) do if not contenu[s] then libre = s; break end end
+        if libre then pcall(peripheral.call, "front", "pushItems", "front", 1, 64, libre) else place = false end
+      end
+      if place then pcall(peripheral.call, "front", "pushItems", "front", k, 1, 1) end
+    end
+    if place then
+      local vide
+      for s = 1, 16 do if turtle.getItemCount(s) == 0 then vide = s; break end end
+      turtle.select(vide)
+      turtle.suck(1)
+      local d = turtle.getItemDetail(vide)
+      if d and not CIS.est(d.name) then turtle.drop() end    -- le coffre a change entre-temps
+      turtle.select(1)
+    end
+  end
+  tourner(dir0)
+  if trouver(CIS.est) then journal("Shears prises au depot : je cueille des feuilles en coupant, pour le Composter") end
+end
+
 local function deposer()
   local ok, err = versLeDepot()
   if not ok then return nil, err end
@@ -999,6 +1138,8 @@ local function deposer()
         local garde = math.max(0, math.min(d.count, POUSSES_GARDEES - pousses))
         pousses = pousses + garde
         n = d.count - garde
+      elseif CIS.est(d.name) and not CIS.refus then
+        n = d.count - 1
       end
       if n > 0 then
         turtle.select(s)
@@ -1016,11 +1157,13 @@ local function deposer()
     return nil, "rien de lisible devant moi (" .. tostring(peripheral.getType("front")) .. ")"
   end
   local n = 0
-  poussesDepot = 0
+  poussesDepot, CIS.depot = 0, 0
   for _, it in pairs(contenu) do
     if estBuche(it.name) then n = n + it.count end
     if estLaPousse(it.name) then poussesDepot = poussesDepot + it.count end
+    if estFeuille(it.name) then CIS.depot = CIS.depot + it.count end
   end
+  CIS.prendre()
   return n
 end
 
@@ -1164,10 +1307,11 @@ local function mesurer(cout, cle, depense)
 end
 
 -- Assez de pousses sur elle ? Le depot en veut d'abord POUSSES_DEPOT : le
--- Composter de la base en fait le Bone Meal du Porcelain Crucible.
+-- Composter de la base en fait le Bone Meal du Porcelain Crucible. Avec des
+-- Shears, les feuilles suffisent : pas de carburant depense pour ces pousses.
 local function assezDePousses()
   local cible = POUSSES_CIBLE
-  if poussesDepot and poussesDepot < POUSSES_DEPOT then cible = POUSSES_GARDEES + POUSSES_DEPOT - poussesDepot end
+  if poussesDepot and poussesDepot < POUSSES_DEPOT and not CIS.pretes() then cible = POUSSES_GARDEES + POUSSES_DEPOT - poussesDepot end
   return compter(estLaPousse) >= cible
 end
 
@@ -1259,6 +1403,7 @@ local function tournee(permis, buches, urgence)
         s.degage, s.ratisse = true, true -- un arbre a pousse ici : la place est libre (ses branches se suivent a la coupe)
         if permis and coupes < COUPES_PAR_TOUR and (buches or 0) + recolte < LIMITE_BUCHES then
           local avant, f0, br0 = compter(estBuche), carburant(), brulees
+          local feuillesAvant = compter(estFeuille)
           local c, balaye, fini = couper(a, function() return not urgence and peutPayer(a, cout.balai) end, urgence, veutRat)
           if not c then return false, balaye end
           coupes = coupes + 1
@@ -1268,8 +1413,10 @@ local function tournee(permis, buches, urgence)
           recolte = recolte + gain
           b = lireBois()
           b.buches = (b.buches or 0) + gain
-          journal(("Arbre %s coupe : %d buche(s), %s carburant%s"):format(a.cle, gain,
-            tostring(depense), balaye and ", feuilles balayees" or ""))
+          local feuilles = compter(estFeuille) - feuillesAvant
+          journal(("Arbre %s coupe : %d buche(s), %s carburant%s%s"):format(a.cle, gain,
+            tostring(depense), balaye and ", feuilles balayees" or "",
+            feuilles > 0 and (", %d feuille(s) cueillie(s)"):format(feuilles) or ""))
           s = { degage = true, ratisse = true, reste = (fini == false) or nil }   -- reste : a finir depuis le haut du site
           local tCoupe = maintenant()
           local p, pe = planter(a, s)
@@ -1426,6 +1573,7 @@ end
 
 -- carburant donne par la pionniere
 bruler(CARBURANT_VISE)
+CIS.ranger()                -- arretee en pleine coupe : le modem d'abord
 print(("Bucheronne #%d (%s), carburant %s"):format(os.getComputerID(),
   os.getComputerLabel() or "sans nom", tostring(turtle.getFuelLevel())))
 if radio and (radio.actif() or radio.equiper()) then

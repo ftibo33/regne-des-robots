@@ -146,5 +146,26 @@ do
   installe(S)
 end
 
+print("7. Shears pour la bucheronne, une seule fois, et les feuilles avant les pousses")
+do
+  local FEUILLES, SHEARS = "minecraft:oak_leaves", "minecraft:shears"
+  local function essai(nee)
+    local S = base({ { "minecraft:dirt", 24 }, { "minecraft:oak_sapling", 64 }, { FEUILLES, 64 }, { FEUILLES, 64 },
+      { FEUILLES, 64 }, { FEUILLES, 64 }, { "minecraft:oak_log", 20 }, { "minecraft:cobblestone", 64 },
+      { "minecraft:cobblestone", 32 }, { "minecraft:iron_ingot", 12 }, { "minecraft:sugar_cane", 12 } })
+    if nee then
+      local f = S.fs.open("usine", "w")
+      f.write('{ roles = { bucheronne = 5 } }')
+      f.close()
+    end
+    verifier(lancer(S) and total(S, OBS) == 1, "1 Obsidian")
+    verifier(total(S, "minecraft:oak_sapling") == 64, "aucune pousse au Composter")
+    return S
+  end
+  local S = essai(true)
+  verifier(total(S, SHEARS) == 1, "1 Shears au depot : " .. total(S, SHEARS))
+  verifier(total(essai(false), SHEARS) == 0, "pas de Shears sans bucheronne")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
