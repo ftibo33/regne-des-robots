@@ -837,6 +837,7 @@ local function couper(a, peutBalayer, urgence, aussiRatisser)
   local ok, err = pas("avant", DX[2], 0, DZ[2])
   if not ok then return false, err end
   doux = true
+  local feuillesAvant = compter(estFeuille)
   if CIS.utile() then CIS.equiper() end
   local graines = {}
   local function regarderCotes() regarderCotes_(graines) end
@@ -874,6 +875,11 @@ local function couper(a, peutBalayer, urgence, aussiRatisser)
     fini = f
     journal(("Branches suivies en %s : %d case(s), %d buche(s) en plus%s"):format(a.cle, cases,
       compter(estBuche) - avant, f and "" or " (pas fini : carburant ou limite)"))
+  end
+  -- ecrit ici, en haut de l'arbre : meme si le retour echoue
+  local cueillies = compter(estFeuille) - feuillesAvant
+  if cueillies > 0 then
+    journal(("Feuilles : %d cueillie(s) aux Shears en %s, %d sur moi"):format(cueillies, a.cle, feuillesAvant + cueillies))
   end
   CIS.ranger()                    -- balayer cherche des pousses, pas des feuilles
   -- retour dans la colonne du tronc, puis en bas
@@ -1136,6 +1142,7 @@ end
 local function deposer()
   local ok, err = versLeDepot()
   if not ok then return nil, err end
+  local feuilles = compter(estFeuille)
   local pousses = 0
   for s = 1, 16 do
     local d = turtle.getItemDetail(s)
@@ -1169,6 +1176,9 @@ local function deposer()
     if estBuche(it.name) then n = n + it.count end
     if estLaPousse(it.name) then poussesDepot = poussesDepot + it.count end
     if estFeuille(it.name) then CIS.depot = CIS.depot + it.count end
+  end
+  if feuilles > 0 then
+    journal(("Feuilles : %d deposee(s), %d au depot (j'arrete a %d)"):format(feuilles, CIS.depot, CIS.VOULUES))
   end
   CIS.prendre()
   return n
@@ -1410,7 +1420,6 @@ local function tournee(permis, buches, urgence)
         s.degage, s.ratisse = true, true -- un arbre a pousse ici : la place est libre (ses branches se suivent a la coupe)
         if permis and coupes < COUPES_PAR_TOUR and (buches or 0) + recolte < LIMITE_BUCHES then
           local avant, f0, br0 = compter(estBuche), carburant(), brulees
-          local feuillesAvant = compter(estFeuille)
           local c, balaye, fini = couper(a, function() return not urgence and peutPayer(a, cout.balai) end, urgence, veutRat)
           if not c then return false, balaye end
           coupes = coupes + 1
@@ -1420,10 +1429,8 @@ local function tournee(permis, buches, urgence)
           recolte = recolte + gain
           b = lireBois()
           b.buches = (b.buches or 0) + gain
-          local feuilles = compter(estFeuille) - feuillesAvant
-          journal(("Arbre %s coupe : %d buche(s), %s carburant%s%s"):format(a.cle, gain,
-            tostring(depense), balaye and ", feuilles balayees" or "",
-            feuilles > 0 and (", %d feuille(s) cueillie(s)"):format(feuilles) or ""))
+          journal(("Arbre %s coupe : %d buche(s), %s carburant%s"):format(a.cle, gain,
+            tostring(depense), balaye and ", feuilles balayees" or ""))
           jalon("Premier arbre coupe", gain .. " buches")
           s = { degage = true, ratisse = true, reste = (fini == false) or nil }   -- reste : a finir depuis le haut du site
           local tCoupe = maintenant()

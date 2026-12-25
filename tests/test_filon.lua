@@ -66,6 +66,21 @@ do
   verifier(not io.open(S.dossier .. "/etat_pionniere", "r"), "etat efface a la fin")
 end
 
+print("1a. minerai de redstone : pris, sauf si le depot en a 512")
+for _, pleine in ipairs({ false, true }) do
+  local S = base({ minerais = { ["1,-35,3"] = "minecraft:deepslate_redstone_ore", ["1,-35,6"] = "minecraft:iron_ore" } })
+  S.limiteActions = S.actions + 60             -- en route : l'etat existe
+  sim.lancer(S, PROG, "galeries", "6", "4")
+  local f = io.open(S.dossier .. "/etat_pionniere"); local t = f:read("a"); f:close()
+  if pleine then t = t:gsub("^{", "{ redstonePleine = true,", 1) end
+  f = io.open(S.dossier .. "/etat_pionniere", "w"); f:write(t); f:close()
+  S.limiteActions = nil
+  local ok, err = sim.lancer(S, PROG, "reprendre")
+  verifier(ok, "termine " .. tostring(err))
+  verifier(libre(S, 1, -35, 3) == not pleine, pleine and "minerai laisse" or "minerai pris")
+  verifier(libre(S, 1, -35, 6), "le fer est toujours pris")
+end
+
 print("1b. parois : flancs du haut et du bas, plafond et sol de la galerie")
 do
   local S = base({ minerais = {

@@ -195,6 +195,19 @@ do
   S.limiteActions = S.actions + 3000
   sim.lancer(S, PROG, "reprendre")
   verifier(nb(S.ender, "minecraft:cobblestone") == 0, "voeu retire quand ni fer ni or ne manquent")
+  -- 512 redstone au depot : trois cobblestones (le fond, sans le minerai de redstone)
+  local avant = {}
+  for i = 1, 27 do avant[i] = S.depot.inv[i]; S.depot.inv[i] = nil end
+  for i = 1, 9 do S.depot.inv[i] = { name = "minecraft:redstone", count = 64 } end
+  for i = 10, 11 do S.depot.inv[i] = { name = "minecraft:blaze_powder", count = 64 } end
+  for i = 12, 13 do S.depot.inv[i] = { name = "minecraft:iron_ingot", count = 64 } end
+  for i = 14, 15 do S.depot.inv[i] = { name = "minecraft:gold_ingot", count = 64 } end
+  for i = 1, 3 do S.carbu.inv[i] = { name = "minecraft:coal", count = 64 } end
+  S.ajouter("minecraft:cobblestone", 32)
+  S.limiteActions = S.actions + 3000
+  sim.lancer(S, PROG, "reprendre")
+  verifier(nb(S.ender, "minecraft:cobblestone") == 3, "assez de redstone : trois cobblestones (" .. nb(S.ender, "minecraft:cobblestone") .. ")")
+  for i = 1, 27 do S.depot.inv[i] = avant[i] end
   -- la mineuse est partie sans controleur de chunks et le demande (une cobbled
   -- deepslate dans le coffre) : la gardienne n'en a plus, elle en fabrique un
   do
