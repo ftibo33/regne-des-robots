@@ -410,6 +410,8 @@ K.MEK_GARDES = {
   ["mekanism:dust_iron"] = true, ["mekanism:dust_gold"] = true, ["mekanism:dust_copper"] = true,
   ["mekanism:metallurgic_infuser"] = true, ["mekanism:enrichment_chamber"] = true,
   ["mekanismgenerators:heat_generator"] = true, ["mekanism:basic_universal_cable"] = true,
+  ["mekanismgenerators:solar_generator"] = true, ["mekanismgenerators:solar_panel"] = true,
+  ["mekanism:energy_tablet"] = true,
 }
 
 -- Cuivre (brut et lingot) : garde pour les alliages et le generateur a chaleur.
@@ -4681,10 +4683,12 @@ function K.machines1(force)
 end
 
 -- ---------------------------------------------------------------------
--- Enrichment Chamber : seconde unite, a z = K.Z_CHAMBRE, meme disposition que
--- la premiere (Heat Generator x=-8, machine x=-7, trois cavites de lave) mais
--- avec SON generateur : aucune machine ne partage l'energie. Fabriquee quand
--- les circuits et lingots d'acier de l'infuseur (et 4 redstone) sont au depot.
+-- Enrichment Chamber : seconde unite, a z = K.Z_CHAMBRE, machine en x=-7,
+-- avec SA source d'energie : un Solar Generator (voir K.solaire), donc sans
+-- lave (u.sansLave). Les parties commencees avant le solaire ont a la place un
+-- Heat Generator en x=-8 et trois cavites de lave : on n'y touche pas.
+-- Fabriquee quand les circuits et lingots d'acier de l'infuseur (et 4
+-- redstone) sont au depot.
 -- ---------------------------------------------------------------------
 K.Z_CHAMBRE = 4
 K.CASING = "mekanism:steel_casing"
@@ -4693,7 +4697,7 @@ K.CIRCUIT, K.ACIER = "mekanism:basic_control_circuit", "mekanism:ingot_steel"
 
 function K.chambreFaite()
   local u = etat and etat.machines and etat.machines.u2
-  return u and u.generateur and u.chambre and u.poches and true or false
+  return u and u.chambre and ((u.generateur and u.poches) or u.solaire) and true or false
 end
 
 function K.faire(grille, nb, quoi)
@@ -4717,7 +4721,8 @@ function K.avoirChambre(u)
   local function stock(nom)
     return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
   end
-  local aChambre, aGen, aCasing = stock(K.CHAMBRE) > 0, stock(K.GENERATEUR) > 0, stock(K.CASING) > 0
+  local aChambre, aCasing = stock(K.CHAMBRE) > 0, stock(K.CASING) > 0
+  local aGen = u.sansLave or stock(K.GENERATEUR) > 0      -- sansLave : pas de Heat Generator
   local buche
   if not aGen then
     local ok, contenu = pcall(peripheral.call, "front", "list")
@@ -4744,7 +4749,7 @@ function K.avoirChambre(u)
     { F, (aChambre and 0 or 2) + (aGen and 0 or 3), "lingots de fer" },
     { O, (faitCasing and 0 or 1) + (aGen and 0 or 1), "lingots d'osmium" },
     { C, aGen and 0 or 2, "lingots de cuivre" },
-    { K.COBBLE, (aGen and 0 or 8) + (u.poches and 0 or 16), "cobblestone (four + scellement des cavites)" },
+    { K.COBBLE, (aGen and 0 or 8) + ((u.poches or u.sansLave) and 0 or 16), "cobblestone (four + scellement des cavites)" },
   }
   local manque = {}
   for _, b in ipairs(besoin) do
@@ -4782,10 +4787,10 @@ end
 
 -- Depuis le couloir (y = 1) : meme geste que poserMachines, decale de K.Z_CHAMBRE.
 function K.poserChambre(u)
-  local ok, err = allerAxe("x", K.X_GENERATEUR)
+  local ok, err = allerAxe("x", u.sansLave and K.X_INFUSEUR or K.X_GENERATEUR)
   if ok then ok, err = allerAxe("z", K.Z_CHAMBRE) end
-  if ok then ok, err = allerAxe("y", K.Y_MACHINES) end
-  if ok and not u.poches then
+  if ok and not u.sansLave then ok, err = allerAxe("y", K.Y_MACHINES) end
+  if ok and not (u.poches or u.sansLave) then
     for _, p in ipairs(K.POCHES) do
       ok, err = K.preparerPoche(p)
       if not ok then break end
@@ -4804,7 +4809,7 @@ function K.poserChambre(u)
     sauver()
     return true
   end
-  if ok and not u.generateur then
+  if ok and not (u.generateur or u.sansLave) then
     orienter(3)
     ok, err = poser(K.GENERATEUR, "generateur", "Heat Generator")
     if ok then journal("Heat Generator de l'Enrichment Chamber pose en x=" .. K.X_GENERATEUR .. " z=" .. K.Z_CHAMBRE) end
@@ -4813,7 +4818,8 @@ function K.poserChambre(u)
   if ok and not u.chambre then
     if turtle.detectDown() then turtle.digDown() end
     ok, err = poser(K.CHAMBRE, "chambre", "Enrichment Chamber")
-    if ok then journal("Enrichment Chamber posee en x=" .. K.X_INFUSEUR .. " z=" .. K.Z_CHAMBRE .. " contre son Heat Generator") end
+    if ok then journal("Enrichment Chamber posee en x=" .. K.X_INFUSEUR .. " z=" .. K.Z_CHAMBRE
+      .. (u.sansLave and ", elle attend son Solar Generator" or " contre son Heat Generator")) end
   end
   if ok then ok, err = allerAxe("y", 1) end
   if ok then ok, err = allerAxe("z", 0) end
@@ -4826,6 +4832,8 @@ function K.chambre()
   if (m.lave or 0) < K.LAVE_VOULUE then return end     -- l'infuseur d'abord
   m.u2 = m.u2 or {}
   local u = m.u2
+  if u.sansLave == nil and not (u.generateur or u.poches) then u.sansLave = K.SOLAIRE end
+  if u.sansLave and u.chambre then return end          -- posee : au tour de K.solaire
   local function dire(raison)
     if raison ~= etat.raisonChambre then
       etat.raisonChambre = raison
@@ -4841,7 +4849,7 @@ function K.chambre()
   end
   etat.raisonChambre = nil
   sauver()
-  if not u.poches then avoir(K.COBBLE, 16) end
+  if not (u.poches or u.sansLave) then avoir(K.COBBLE, 16) end
   sortieAtelier()
   local ok, err = allerAtelier(1)
   if ok then ok, err = K.poserChambre(u) end
@@ -4856,6 +4864,223 @@ function K.machines(force)
   return K.chambre()
 end
 
+-- ---------------------------------------------------------------------
+-- Solar Generator de l'Enrichment Chamber (recettes et energie lues dans le
+-- code de Mekanism 10.7.20). Il ne donne son energie que par le DESSOUS, et le
+-- dessus de la machine sert a la tortue (entrees et sorties) : il est donc
+-- pose A COTE, en x = K.X_SOLAIRE, y = 0, sur un Basic Universal Cable enfonce
+-- en y = -1 contre la machine. Rien au-dessus : il lui faut le ciel.
+-- 50 J/t en plein soleil, autant que la machine consomme ; rien la nuit.
+-- Cout : 7 Infused Alloy, 11 osmium, 10 redstone, 3 or, 1 fer, 9 Glass Pane,
+-- plus 2 Steel Ingot et 1 redstone pour 8 cables. L'Infuser fait les alliages et
+-- l'acier (K.choisirRecette), sur son propre generateur.
+-- ---------------------------------------------------------------------
+K.SOLAIRE = true                -- false : Heat Generator et lave, comme avant
+K.X_SOLAIRE = -6
+K.SOLAR = "mekanismgenerators:solar_generator"
+K.PANNEAU = "mekanismgenerators:solar_panel"
+K.TABLETTE = "mekanism:energy_tablet"
+K.CABLE = "mekanism:basic_universal_cable"
+K.ALLIAGE = "mekanism:alloy_infused"
+K.CIEL_MONTEE = 24              -- hauteur degagee au plus au-dessus du panneau
+K.CIEL_ESSAIS = 3
+
+function K.solaireVoulu()
+  local u = etat and etat.machines and etat.machines.u2
+  return K.MACHINES and K.SOLAIRE and u and u.chambre and not u.solaire and true or false
+end
+
+-- Ce que l'Infuser doit fournir, d'apres `stock(nom)` : alliages, aciers.
+function K.ciblesSolaire(stock)
+  local alliage = 0
+  if stock(K.SOLAR) == 0 then
+    alliage = 2 + math.max(0, 3 - stock(K.PANNEAU)) + (stock(K.TABLETTE) > 0 and 0 or 2)
+  end
+  local aCable = etat.machines.u2.cable or stock(K.CABLE) > 0
+  return { alliage = alliage, circuit = 0, acier = aCable and 0 or 2 }
+end
+
+-- Ressources et fabrication ; true, ou false et la raison.
+function K.avoirSolaire(u)
+  orienter(2)
+  local function stock(nom)
+    return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+  end
+  local C = K.ciblesSolaire(stock)
+  local aSolaire, aTablette = stock(K.SOLAR) > 0, stock(K.TABLETTE) > 0
+  local panneaux = aSolaire and 0 or math.max(0, 3 - stock(K.PANNEAU))
+  local tablette = (aSolaire or aTablette) and 0 or 1
+  local cable = C.acier > 0 and 1 or 0
+  local vitres = panneaux * 3
+  local aVitrer = stock(K.VITRE) < vitres
+  local R, A, O, V = K.REDSTONE, K.ALLIAGE, K.LINGOT_OSMIUM, K.VITRE
+  K.cuivreSuffit(stock(K.LINGOT_CUIVRE) + stock("minecraft:raw_copper"))
+  local redstone = 2 * panneaux + 4 * tablette + cable
+  local besoin = {
+    { A, C.alliage, "Infused Alloy" },
+    { K.ACIER, 2 * cable, "Steel Ingot" },
+    { O, 3 * panneaux + (aSolaire and 0 or 2), "lingots d'osmium" },
+    { K.OR, 3 * tablette, "lingots d'or" },
+    { K.FER, aSolaire and 0 or 1, "lingot de fer" },
+    { R, redstone > 0 and redstone + K.reserveRedstone() or 0,
+      "redstone (reserve de " .. K.reserveRedstone() .. " comprise)" },
+    { K.VERRE, aVitrer and 6 or 0, "verre" },
+  }
+  local manque = {}
+  for _, b in ipairs(besoin) do
+    if stock(b[1]) < b[2] then
+      manque[#manque + 1] = ("%d %s (%d)"):format(b[2], b[3], stock(b[1]))
+    end
+  end
+  if #manque > 0 then return false, "il me manque " .. table.concat(manque, ", ") end
+  local ok, err = true, nil
+  if aVitrer then ok, err = K.faire(K.GRILLE_VITRE, 1, "Glass Pane") end
+  if ok and panneaux > 0 then
+    ok, err = K.faire({ [1] = V, [2] = V, [3] = V, [5] = R, [6] = A, [7] = R,
+      [9] = O, [10] = O, [11] = O }, panneaux, "Solar Panel")
+  end
+  if ok and tablette > 0 then
+    ok, err = K.faire({ [1] = R, [2] = K.OR, [3] = R, [5] = A, [6] = K.OR, [7] = A,
+      [9] = R, [10] = K.OR, [11] = R }, 1, "Energy Tablet")
+  end
+  if ok and cable > 0 then
+    ok, err = K.faire({ [1] = K.ACIER, [2] = R, [3] = K.ACIER }, 1, "lot de 8 Basic Universal Cable")
+  end
+  if ok and not aSolaire then
+    local P = K.PANNEAU
+    ok, err = K.faire({ [1] = P, [2] = P, [3] = P, [5] = A, [6] = K.FER, [7] = A,
+      [9] = O, [10] = K.TABLETTE, [11] = O }, 1, "Solar Generator")
+  end
+  return ok, err
+end
+
+-- Depuis le couloir (y = 1) : le cable contre la machine, puis le Solar
+-- Generator par-dessus, pose depuis le couloir.
+function K.poserSolaire(u, dz)
+  local ok, err = allerAxe("x", K.X_SOLAIRE)
+  if ok then ok, err = allerAxe("z", dz) end
+  local function poser(nom, champ, libelle)
+    local vu, bloc = turtle.inspectDown()
+    if not (vu and bloc.name == nom) then       -- deja la : arret juste apres la pose
+      local slot = trouverItem(nom)
+      if not slot then return false, "plus de " .. libelle .. " sur moi" end
+      if turtle.detectDown() then turtle.digDown() end
+      turtle.select(slot)
+      local pose, raison = turtle.placeDown()
+      turtle.select(1)
+      if not pose then return false, "pose du " .. libelle .. " refusee : " .. tostring(raison) end
+    end
+    u[champ] = true
+    sauver()
+    return true
+  end
+  if ok and not u.cable then
+    ok, err = allerAxe("y", 0)
+    if ok then ok, err = poser(K.CABLE, "cable", "Basic Universal Cable") end
+    if ok then ok, err = allerAxe("y", 1) end
+  end
+  if ok then ok, err = poser(K.SOLAR, "solaire", "Solar Generator") end
+  if ok then journal("Solar Generator pose en x=" .. K.X_SOLAIRE .. " y=0 z=" .. dz .. ", sur son Basic Universal Cable") end
+  return ok, err
+end
+
+-- Tortue au-dessus de la machine (x = K.X_INFUSEUR, y = 0) : lit le Solar
+-- Generator, juste a sa droite. Renvoie true s'il faut degager le ciel : en
+-- plein jour (9 h a 15 h) il devrait voir le soleil. Une ligne au journal a la
+-- premiere production.
+function K.verifierSolaire(u)
+  if not u.solaire or u.solaireVu then return false end
+  orienter(1)
+  local ok, soleil = pcall(peripheral.call, "front", "canSeeSun")
+  if not ok then
+    if not u.solaireMuet then
+      u.solaireMuet = true
+      sauver()
+      journal("Solar Generator : lecture impossible (" .. tostring(soleil) .. ")")
+    end
+    return false
+  end
+  if soleil then
+    local _, taux = pcall(peripheral.call, "front", "getProductionRate")
+    u.solaireVu = true
+    sauver()
+    journal("Solar Generator : il voit le soleil, production lue " .. tostring(taux) .. " J/t")
+    return false
+  end
+  local heure = os.time()
+  return heure >= 9 and heure <= 15 and (u.cielEssais or 0) < K.CIEL_ESSAIS
+end
+
+-- Feuillages et troncs au-dessus du panneau : elle monte en les creusant (rien
+-- d'autre), puis redescend dans le couloir.
+function K.degagerCiel(u, dz)
+  if not carburantIllimite() and turtle.getFuelLevel() < 2 * K.CIEL_MONTEE + 60 then return true end
+  u.cielEssais = (u.cielEssais or 0) + 1
+  sauver()
+  local ok, err = allerAxe("y", 1)
+  if ok then ok, err = allerAxe("x", K.X_SOLAIRE) end
+  local creuses, obstacle = 0, nil
+  while ok and etat.y < 1 + K.CIEL_MONTEE do
+    local vu, bloc = turtle.inspectUp()
+    if vu then
+      local nom = bloc.name
+      if not (nom:find("leaves", 1, true) or nom:find("_log", 1, true) or nom:find("vine", 1, true)) then
+        obstacle = nom
+        break
+      end
+      creuses = creuses + 1
+    end
+    ok, err = monter()
+  end
+  if ok then ok, err = allerAxe("y", 1) end
+  if obstacle then
+    journal(("Solar Generator : %s lui cache le ciel au-dessus de x=%d z=%d, a retirer a la main"):format(obstacle, K.X_SOLAIRE, dz))
+  else
+    journal(("Solar Generator : il ne voit pas le soleil, %d bloc(s) d'arbre retire(s) au-dessus%s"):format(creuses,
+      creuses == 0 and " (orage ?)" or ""))
+  end
+  return ok, err
+end
+
+-- Une etape par passage a la base : attend les matieres, fabrique, pose.
+function K.solaire()
+  if not (K.solaireVoulu() and K.machinesFaites() and atelierActif()) then return end
+  local u = etat.machines.u2
+  if not u.solaireDebut then
+    -- l'acier compte jusqu'ici est parti dans le Steel Casing : on repart de zero
+    u.solaireDebut = true
+    etat.acierFait = 0
+    sauver()
+  end
+  local function dire(raison)
+    if raison ~= etat.raisonSolaire then
+      etat.raisonSolaire = raison
+      sauver()
+      journal("Solar Generator : " .. tostring(raison))
+    end
+  end
+  local ok, err = K.avoirSolaire(u)
+  if not ok then return dire(err) end
+  if not (avoir(K.SOLAR, 1) and (u.cable or avoir(K.CABLE, 1))) then
+    return dire("fabrique, mais introuvable au depot")
+  end
+  etat.raisonSolaire = nil
+  sortieAtelier()
+  ok, err = allerAtelier(1)
+  if ok then ok, err = K.poserSolaire(u, K.Z_CHAMBRE) end
+  if ok then ok, err = allerAxe("x", K.X_INFUSEUR) end
+  if ok then ok, err = allerAxe("y", 0) end
+  if ok then
+    sleep(1)              -- le panneau se met a jour une fois la tortue partie du dessus
+    if K.verifierSolaire(u) then ok, err = K.degagerCiel(u, K.Z_CHAMBRE) end
+  end
+  if ok then ok, err = allerAxe("y", 1) end
+  if ok then ok, err = allerAxe("z", 0) end
+  if not finSortie(ok, err) then return false end
+  if not ok then dire(tostring(err)) end
+  deposer()
+end
+
 -- Cavites de lave autour du Heat Generator (case G = x K.X_GENERATEUR, y -1) :
 -- derriere (ouest), a gauche (+z) et a droite (-z). L'avant touche l'infuseur,
 -- le dessus reste libre (couloir, cables). `face` : direction de G vers la
@@ -4867,9 +5092,14 @@ K.LAVE_BUCKET = "minecraft:lava_bucket"
 
 -- Cases des machines et des cavites (pour estProtege)
 function K.caseMachine(x, y, z)
-  if y ~= K.Y_MACHINES then return false end
+  if y ~= K.Y_MACHINES and y ~= 0 then return false end
   local m = etat.machines
   if not m then return false end
+  if m.u2 and x == K.X_SOLAIRE and z == K.Z_CHAMBRE then      -- Solar Generator et son cable
+    if y == 0 then return m.u2.solaire == true end
+    return m.u2.cable == true
+  end
+  if y ~= K.Y_MACHINES then return false end
   local function unite(u, dz)
     if u.chambre and z == dz and x == K.X_INFUSEUR then return true end
     if not u.generateur then return false end
@@ -5009,8 +5239,8 @@ end
 -- sous les cases x -9 / (-8, +1) / (-8, -1) de la couche y = 0). Une fois, et
 -- seulement quand le generateur est en place et les murs verifies.
 K.LAVE_VOULUE = 3
--- Reserve de lave (decision de Frank, 23 dec.) : un Basic Fluid Tank rempli de 6
--- seaux par Frank a l'installation, dans le kit. La tortue le pose en
+-- Reserve de lave (decision de Frank, 23 dec.) : un Basic Fluid Tank rempli de 3
+-- seaux (6 avant que l'Enrichment Chamber passe au solaire) par Frank a l'installation, dans le kit. La tortue le pose en
 -- (K.X_TANK, 1, 0), face a l'ouest depuis la case voisine du couloir, et puise
 -- un seau a la fois : `turtle.place()` face au tank avec un seau vide donne un
 -- Lava Bucket (valide en jeu).
@@ -5155,7 +5385,9 @@ K.CARBONES = { "minecraft:charcoal", "minecraft:coal" }   -- charbon de bois d'a
 -- disponibles) ; nil si rien a faire.
 function K.choisirRecette(stock)
   local R, C = K.RECETTES_INFUSEUR, K.CIBLES_MEK
-  if K.chambreFaite() or stock(K.CHAMBRE) > 0 then
+  if K.solaireVoulu() then
+    C = K.ciblesSolaire(stock)
+  elseif K.chambreFaite() or stock(K.CHAMBRE) > 0 then
     C = K.CIBLES_APRES
   elseif stock(K.CASING) > 0 then
     C = { alliage = 0, circuit = C.circuit, acier = 0 }   -- le boitier est fait : plus d'acier, mais les circuits
@@ -5340,7 +5572,7 @@ K.LOT_CHAMBRE = 48
 function K.chambreService()
   local m = etat.machines
   local u = m and m.u2
-  if not (K.MACHINES and K.chambreFaite() and (u.lave or 0) >= 1 and atelierActif()) then return end
+  if not (K.MACHINES and K.chambreFaite() and ((u.lave or 0) >= 1 or u.solaire) and atelierActif()) then return end
   local function dire(raison)
     if raison ~= etat.raisonService then
       etat.raisonService = raison
@@ -5420,6 +5652,7 @@ function K.chambreService()
             plan.n, plan.brut, math.floor(plan.n / 3) * 4))
         end
       end
+      if ok and K.verifierSolaire(u) then ok, err = K.degagerCiel(u, K.Z_CHAMBRE) end
     end
   end
   if ok then ok, err = allerAxe("y", 1) end
@@ -5458,6 +5691,7 @@ local function passageBase()
   end
   K.usineBase()
   K.machines()
+  K.solaire()
   K.laveGenerateur()
   K.laveGenerateur(true)
   K.infuseurService()
@@ -8159,7 +8393,7 @@ function K.bilanKit()
     avert[#avert + 1] = "Linking Tool dans mon inventaire (pour les Drawers)"
   end
   if lot.tank < 1 then
-    avert[#avert + 1] = "Basic Fluid Tank avec 6 seaux de lave (sinon 6 Lava Bucket)"
+    avert[#avert + 1] = "Basic Fluid Tank avec 3 seaux de lave (sinon 3 Lava Bucket)"
   end
   return manque, avert
 end
@@ -8451,6 +8685,7 @@ if args[1] == "machines" then
   K.laveGenerateur()
   K.machines(true)
   K.laveGenerateur(true)
+  K.solaire()
   K.infuseurService()
   K.chambreService()
   if etat.raisonMachines then print("Machines : " .. etat.raisonMachines) end
