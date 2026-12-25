@@ -48,9 +48,16 @@ local function lireFichier(chemin)
 end
 
 -- Ecrit via un fichier temporaire : un arret en pleine ecriture ne laisse
--- pas un programme a moitie ecrit.
+-- pas un programme a moitie ecrit. pionniere.lua depasse 490 000 octets et le
+-- disque d'une tortue en a 1 000 000 : quand l'ancien et le nouveau ne tiennent
+-- pas ensemble, l'ancien est retire d'abord (le nouveau est deja en memoire).
 local function ecrireFichier(chemin, contenu)
   local tmp = chemin .. ".maj"
+  if fs.exists(tmp) then fs.delete(tmp) end      -- reste d'une mise a jour ratee
+  local ok, libre = pcall(fs.getFreeSpace, chemin)
+  if ok and type(libre) == "number" and libre < #contenu + 2000 and fs.exists(chemin) then
+    fs.delete(chemin)
+  end
   local f = fs.open(tmp, "wb")
   f.write(contenu)
   f.close()

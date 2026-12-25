@@ -237,6 +237,8 @@ Ensuite, après chaque fusion d'une PR, tape juste :
 maj
 ```
 
+**Sur une tortue déjà en service avant le 25 déc.** (partie du labo), si `maj` s'arrête sur « Out of space », tape-la une seconde fois : la première a installé le `maj.lua` qui sait faire de la place.
+
 `maj` ne touche jamais à `startup.lua` ni aux fichiers d'état : un chantier en cours reprend normalement. Pour tester une branche avant la fusion : `maj pionniere <nom-de-la-branche>`.
 
 ### En dépannage : glisser-déposer
