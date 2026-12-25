@@ -393,6 +393,8 @@ Dans `pionniere base`, une fois le central et son modem Ender posés, la pionni�
 
 ## Mineuse nomade (coffre Ender Storage)
 
+Les 2 Ender Chests du kit sont **facultatifs** : sans eux, la base essaie de les fabriquer (voir `tortues/LISEZMOI.md`, section « Laine et Ender Chests »), mais la mineuse naît bien plus tard.
+
 Au lieu de rentrer à la base quand son inventaire est plein ou son carburant bas, la pionnière peut porter un coffre Ender (mod Ender Storage) : elle le pose sur place (au-dessus d'elle), y vide son stock, y prend du charbon qu'elle brûle, puis le casse et le reprend. Un coffre de même couleur à la base partage son contenu : celui qui tient la base le vide dans le dépôt et y met du charbon.
 
 - **Activer** : arrête-la (Ctrl+T) quand elle mine en galeries, puis tape `pionniere nomade`. Elle doit porter un coffre Ender (le 2e du kit est au dépôt : pose-le à côté du dépôt avec un coffre quelconque à vider). `pionniere nomade arret` annule, seulement tant qu'elle est au premier hub.

@@ -528,6 +528,19 @@ Son fond est à fond + 9 (la pionnière : + 5), donc ses écarts sont plus petit
 finit son tronc, puis `K.ajusterNiveau` creuse le puits jusqu'au bon niveau au
 premier hub neuf. La pionnière garde 24 et -16.
 
+## Laine et Ender Chests (sans les 2 coffres du kit)
+
+Quand la bûcheronne et la fermière sont nées et qu'il manque des Ender Chests pour la mineuse, la pionnière les fabrique. Pour les deux coffres : 8 Blaze Rod (24 poudres de blaze), 4 Obsidian, 2 laines, 2 coffres en bois et 2 perles. Si les 2 coffres du kit sont là, rien ne change.
+
+- **Pas d'élevage** : 2 laines suffisent, et une tortue ne peut pas attirer un mouton. Elle va le tondre là où il est, avec des Shears (2 fers) et `turtle.placeDown()`. Le mouton reste vivant et sa laine repousse.
+- **Même couleur** : la couleur de la laine donne la couleur du coffre. Il faut 2 laines de la même couleur, sinon les deux coffres ne partagent pas leur contenu.
+- **Recherche à l'aveugle** : une tortue ne voit pas les animaux. Elle parcourt la surface en anneaux (22 blocs autour de la base, 64 si elle porte son contrôleur de chunks) et essaie de tondre sous chaque case. Le parcours est retenu dans le fichier `laine` et reprend là où il s'est arrêté. Zone entièrement vue : elle recommence 2 heures plus tard, sur les anneaux sautés la première fois.
+- **Rien n'est abîmé** : elle suit le relief à 2 blocs du sol, ne creuse que feuilles et herbes, et contourne la base et le bois de la bûcheronne (`K.LAINE_INTERDIT`). Au tout dernier recours, si aucun chemin n'existe, elle rentre en ligne droite comme la récolte de sable.
+- **Obsidienne** : pas encore fabriquée ; celle que la pionnière croise en minant est creusée comme un minerai tant qu'il en manque.
+- **Essayer sans nouvelle partie** : Ctrl+T sur la gardienne, `pionniere laine`, puis `pionniere reprendre`. Elle va tondre un mouton et fabrique 2 Ender Chests de plus ; la mineuse n'est pas touchée. `pionniere laine arret` annule.
+- **Couper** : `K.LAINE = false`.
+- **À vérifier en jeu** : « Laine : mouton tondu » puis « Ender Chests fabriques par la base » au journal, et le partage du contenu entre les deux coffres.
+
 ## Machines Mekanism, tier 1 (Metallurgic Infuser + Heat Generator)
 
 Quand le central est posé, que la bûcheronne, la fermière et la mineuse sont faites (le GPS n'est plus attendu depuis le 23 déc. : il ne consomme que de l'or), la pionnière (ou la gardienne, à son passage à la base) fabrique (`K.machines`) un **Metallurgic Infuser** (4 fers, 2 fours, 2 redstones, 1 lingot d'osmium) et un **Heat Generator** (3 fers, 2 planches, 1 osmium, 2 lingots de cuivre, 1 four). Il lui faut 18 redstones au dépôt (16 de réserve), 40 cobblestones (3 fours + 16 pour sceller) et 1 bûche.
