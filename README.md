@@ -56,6 +56,7 @@ tests/
   test_fermiere.lua  tests de la fermière : lua tests/test_fermiere.lua
   test_bucheronne.lua  tests de la bûcheronne : lua tests/test_bucheronne.lua
   test_base.lua  tests de `pionniere base` : lua tests/test_base.lua
+  test_colonie.lua  tests du kit de la prochaine colonie : lua tests/test_colonie.lua
 docs/
   ebauche.md      document préliminaire du projet
   installation.md procédure d'installation d'une nouvelle partie
