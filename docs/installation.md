@@ -11,7 +11,7 @@ Les noms d'objets sont donnés en anglais, comme dans le jeu.
 3. Tape les 3 commandes de règles : `/difficulty peaceful`, `/gamerule doTraderSpawning false`, `/gamerule keepInventory true`. **Laisse le cycle jour/nuit actif.**
 4. Choisis le site (plaine près d'une rivière), note les coordonnées de la tortue, tape le `/forceload` et le `/spawnpoint` (sections 3 et 4).
 5. Pose le **Storage Controller** (dépôt), les 4 Drawers 2x2 reliés avec le Linking Tool, le coffre à cuire et le coffre carburant avec **192 charbons** (section 5).
-6. Donne-toi le kit avec les `/give` de la section 6 et range-le **dans les Drawers** (clic droit sur un quart vide de la face avant, un type d'objet par quart ; le Controller n'accepte pas un objet neuf à la main). Seul le **Linking Tool** va dans l'inventaire de la tortue, qui le garde (la tortue, Chunky Mining Turtle, prend elle-même le reste au Controller). Remplis le Basic Fluid Tank de 6 seaux de lave avant de le ranger.
+6. Donne-toi le kit avec les `/give` de la section 6 et range-le **dans les Drawers** (clic droit sur un quart vide de la face avant, un type d'objet par quart ; le Controller n'accepte pas un objet neuf à la main). Seul le **Linking Tool** va dans l'inventaire de la tortue, qui le garde (la tortue, Chunky Mining Turtle, prend elle-même le reste au Controller). Remplis le Basic Fluid Tank de 3 seaux de lave avant de le ranger.
 7. Nomme la tortue (`label set pionniere`) et installe les programmes avec `wget` (section 7).
 8. Tape `maj` pour être sûr d'avoir la dernière version.
 9. Tape **`pionniere base`** (section 8) et laisse faire : c'est la seule commande de production. Le fer et les diamants des futures tortues viennent du minage de la pionnière (galeries jusqu'à y ≈ -58, où les diamants abondent) ; rien à y mettre à la main.
@@ -28,7 +28,7 @@ Crée un profil CurseForge **Minecraft 1.21.1** avec le chargeur **NeoForge**, p
 | CC:Tweaked | 1.122.0 | Tortues et ordinateurs. **Pas sur CurseForge** pour 1.21.1 : à prendre sur Modrinth et à glisser dans le dossier `mods` du profil |
 | Advanced Peripherals | 0.7.62b | Chunky Turtle (charge les chunks autour de la tortue), détecteurs |
 | Mekanism | 10.7.20.86 | Machines des tortues (Metallurgic Infuser, Enrichment Chamber, Basic Fluid Tank) ; les tortues gardent l'osmium, le cuivre et le reste utile |
-| Mekanism Generators | 10.7.20.86 (**même version que Mekanism**) | Heat Generator (énergie des machines, alimenté par la lave) |
+| Mekanism Generators | 10.7.20.86 (**même version que Mekanism**) | Heat Generator (énergie du Metallurgic Infuser, alimenté par la lave) et Solar Generator (énergie de l'Enrichment Chamber) |
 | Functional Storage | 1.5.7 | Storage Controller et Drawers : le dépôt de la base (section « Stockage ») |
 | Titanium | 4.0.57 | Bibliothèque exigée par Functional Storage |
 | Trash Cans (SuperMartijn642) | dernière 1.21.1 | Poubelle sous la tortue à la base |
@@ -92,6 +92,7 @@ Dégage à la main (avec une pelle ou une pioche, ou en créatif) le terrain aut
 | **Base** (coffres, fours, central, berceau) | 7 | 2 | 4 | 1 | 1 sous la tortue, 1 au-dessus (couloir des fours) |
 | **Bois de la bûcheronne** (12 chênes) | | de 6 à 22 | de 8 à 20 | | sol plat, **ciel libre** au-dessus (au moins 8 blocs, sinon les arbres ne poussent pas) |
 | **Voie** qui relie le bois à la base | | 3 | de 4 à 20 | | 2 blocs de haut |
+| **Solar Generator** de l'Enrichment Chamber (x = -6, z = 4) | de 5 à 8 | | | de 3 à 5 | sol plat, **ciel libre** au-dessus : il ne produit rien à l'ombre d'un arbre (la tortue sait retirer des feuilles et des troncs juste au-dessus de lui, pas une construction) |
 
 Autrement dit : un rectangle de **29 blocs de large** (7 à gauche, 22 à droite) sur **22 de long** (20 derrière, 1 devant et la case de la tortue), plat, sans arbre, sans eau ni lave, avec le ciel libre au-dessus. La **ferme des perles** (x 0 à 2, z -5 à -12) est creusée sous la base par la fermière : le sol y doit seulement être solide.
 
@@ -188,7 +189,7 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Wireless Modem | 1 | Le sien, pour parler au central. Il reste dans l'inventaire (voir Chunky Turtle plus bas) ; elle l'échange brièvement contre son contrôleur de chunks toutes les 5 minutes pour envoyer son état |
 | Ender Pearl | 16 (une pile) | Une perle par modem sans fil (8 pierres + 1 perle) : ordinateur central, pionnière, 4 hôtes GPS, les premières tortues, plus une réserve. Voir plus bas |
 | Ender Chest (Ender Storage) | 2 | Mineuse nomade : la pionnière les dépose au dépôt dès son premier passage, puis en reprend deux à la naissance de la mineuse : le 1er va à la mineuse, le 2e (même couleur) et sert de coffre jumeau à la base (voir « Mineuse nomade » plus bas) |
-| Basic Fluid Tank (Mekanism) | 1, **rempli de 6 seaux de lave par toi** | Réserve de lave des 2 Heat Generators (3 seaux chacun). À l'installation : pose le tank, verse-y 6 Lava Bucket (clic droit), reprends-le (il garde son contenu) et mets-le au dépôt. La pionnière le pose au bord de l'atelier (x = -10, y = 1) et y puise un seau à la fois avec un Bucket vide (`turtle.place()`, validé en jeu le 23 déc.). À défaut, 6 Lava Bucket au dépôt marchent aussi |
+| Basic Fluid Tank (Mekanism) | 1, **rempli de 3 seaux de lave par toi** | Réserve de lave du Heat Generator du Metallurgic Infuser (la lave n'est pas consommée ; l'Enrichment Chamber, elle, marche au solaire). À l'installation : pose le tank, verse-y 3 Lava Bucket (clic droit), reprends-le (il garde son contenu) et mets-le au dépôt. La pionnière le pose au bord de l'atelier (x = -10, y = 1) et y puise un seau à la fois avec un Bucket vide (`turtle.place()`, validé en jeu le 23 déc.). À défaut, 3 Lava Bucket au dépôt marchent aussi |
 | Graines d'Ender Tendril | 4 | Culture de perles : la pionnière les donne à la première tortue fermière, qui les plante sous la base |
 | Oak Sapling (pousse de chêne) | 16 | `pionniere base` les dépose au coffre de dépôt dès le premier passage ; la bûcheronne les reçoit à sa naissance (voir plus bas) |
 | Dirt (terre) | 8 | Idem : sol des arbres de la bûcheronne |
@@ -269,7 +270,7 @@ Relie chaque Drawer au Controller avec le Linking Tool (clic droit sur le Contro
 /give @s minecraft:dirt 8
 ```
 
-Le Basic Fluid Tank arrive **vide** : pose-le, verse 6 seaux de lave (`/give @s minecraft:lava_bucket 6`, clic droit sur le tank), casse-le (il garde son contenu) et mets-le dans le dépôt. Les deux coffres Ender donnés ainsi ont la même couleur par défaut (ils partagent donc leur contenu). Si la commande refuse l'identifiant, tape `/give @s enderstorage:` puis Tab.
+Le Basic Fluid Tank arrive **vide** : pose-le, verse 3 seaux de lave (`/give @s minecraft:lava_bucket 3`, clic droit sur le tank), casse-le (il garde son contenu) et mets-le dans le dépôt. Les deux coffres Ender donnés ainsi ont la même couleur par défaut (ils partagent donc leur contenu). Si la commande refuse l'identifiant, tape `/give @s enderstorage:` puis Tab.
 
 Le second établi donné plus haut va aussi dans le coffre de dépôt. Si une commande répond « Unknown item », tape le début de l'identifiant (par exemple `/give @s endertendril:`) et appuie sur **Tab** : le jeu propose les noms exacts.
 
@@ -357,7 +358,7 @@ Une fois le kit, les coffres et les programmes en place (sections 5 à 7), **tap
 **Vérification du kit (premier départ seulement).** Dès que tu tapes `pionniere base` pour la première fois, la tortue contrôle son kit et sa base d'après la section 6 et écrit le résultat à l'écran :
 
 - **INDISPENSABLE** (elle attend, tu complètes, elle revérifie toute seule toutes les 10 secondes) : coffre de dépôt derrière elle, coffre carburant au-dessus, au moins 32 charbons, une crafting table, au moins 3 redstone, une disquette, au moins 1 perle de l'Ender, au moins 6 bûches (3 d'une même sorte par tortue à fabriquer) et au moins 12 pousses de chêne (les 12 arbres de la bûcheronne).
-- **Facultatif** (simple avertissement, elle continue) : charbon sous 192, redstone sous 5, perles sous 16, bûches sous 16, sable, pousses sous 16, terre, graines d'Ender Tendril, seau, poubelle, modem sans fil, contrôleur de chunks, Basic Fluid Tank de lave (ou 6 Lava Bucket).
+- **Facultatif** (simple avertissement, elle continue) : charbon sous 192, redstone sous 5, perles sous 16, bûches sous 16, sable, pousses sous 16, terre, graines d'Ender Tendril, seau, poubelle, modem sans fil, contrôleur de chunks, Basic Fluid Tank de lave (ou 3 Lava Bucket).
 
 Si tu quittes pendant l'attente, `pionniere reprendre` refait la vérification. `pionniere base tant-pis` continue malgré les manques. Aucune vérification à une reprise après redémarrage ni sur une base déjà avancée (central, sablière ou usine déjà commencés) : le kit est alors consommé.
 

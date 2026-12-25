@@ -229,6 +229,11 @@ do
     { "minecraft:copper_ingot", 4 }, { "minecraft:glass", 8 }, { "minecraft:lava_bucket", 3 } })
   S.depot.inv[40] = { name = "minecraft:lava_bucket", count = 1 }
   etatU1(S)
+  do     -- ancienne facon (chantier commence avant le solaire) : Heat Generator et lave
+    local f = io.open(S.dossier .. "/etat_pionniere", "w")
+    f:write(S.textutils.serialize({ x = 0, y = 0, z = 0, dir = 0, type = "machines", mode = "base",
+      machines = { generateur = true, infuseur = true, poches = true, lave = 3, u2 = { sansLave = false } } })); f:close()
+  end
   for tour = 1, 3 do
     ok, err = sim.lancer(S, PROG, "machines")
     S.fin = nil
@@ -243,7 +248,7 @@ do
   verifier(nom(-8, 0, 5) == "minecraft:cobblestone" and nom(-8, 0, 3) == "minecraft:cobblestone", "5b dessus couvert")
   verifier(nom(-8, -1, 0) == "mekanismgenerators:heat_generator" and nom(-7, -1, 0) == "mekanism:metallurgic_infuser",
     "5b unite 1 intacte")
-  verifier(tout(S, "minecraft:redstone") == 36 and tout(S, "mekanism:ingot_steel") == 0, "5b 4 redstone et 4 acier consommes")
+  verifier(S.fabrique["mekanism:steel_casing"] == 1 and tout(S, "mekanism:ingot_steel") == 0, "5b 4 acier consommes")
   verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "5b retour a la base")
   verifier(not S.casse, "5b rien de casse")
 end
@@ -303,8 +308,107 @@ do
   S.carbu.inv[2] = { name = "minecraft:charcoal", count = 20 }
   etatU1(S)
   for tour = 1, 6 do ok, err = sim.lancer(S, PROG, "machines"); if not ok then break end end
-  verifier(tout(S, "mekanism:enriched_iron") + tout(S, "mekanism:dust_steel") == 0, "5c'' pas d'acier en plus du boitier")
+  verifier(tout(S, "mekanism:enriched_iron") + tout(S, "mekanism:dust_steel") <= 2 and not S.fabrique["mekanism:steel_casing"],
+    "5c'' pas d'acier en plus du boitier, sauf 2 pour le cable du solaire")
   verifier(S.fabrique and S.fabrique["mekanism:enrichment_chamber"] == 1, "5c'' circuits faits par l'Infuser, puis chambre fabriquee")
+end
+
+print("7. Solar Generator : chambre sans lave, tout fabrique par l'Infuser et l'etabli")
+local function etatMachines(S, machines)
+  S.poser(-8, -1, 0, { name = "mekanismgenerators:heat_generator" })
+  S.poser(-7, -1, 0, { name = "mekanism:metallurgic_infuser", mek = { mode = "NONE", quantite = 0 } })
+  local f = io.open(S.dossier .. "/etat_pionniere", "w")
+  f:write(S.textutils.serialize({ x = 0, y = 0, z = 0, dir = 0, type = "machines", mode = "base",
+    acierFait = machines.u2 and 8 or nil, machines = machines })); f:close()
+end
+local function passages(S, n)
+  local ok, err
+  for _ = 1, n do
+    S.fin = nil
+    ok, err = sim.lancer(S, PROG, "machines")
+    if not ok then break end
+    -- `pionniere machines` ne sert pas les fours : la poudre d'acier est
+    -- "cuite" ici, et les lingots mis au depot
+    local n = tout(S, "mekanism:dust_steel")
+    if n > 0 then
+      local invs = { S.t.inv }
+      for _, b in pairs(S.blocs) do if b and b.inv then invs[#invs + 1] = b.inv end end
+      for _, inv in ipairs(invs) do
+        for s, it in pairs(inv) do if it.name == "mekanism:dust_steel" then inv[s] = nil end end
+      end
+      for s = 1, S.depot.taille do
+        if not S.depot.inv[s] then S.depot.inv[s] = { name = "mekanism:ingot_steel", count = n }; break end
+      end
+    end
+  end
+  return ok, err
+end
+local function nomEn(S, x, y, z) local b = S.bloc(x, y, z) return b and b.name end
+local MATIERES = { { "minecraft:copper_ingot", 10 }, { "minecraft:redstone", 60 }, { "mekanism:ingot_osmium", 20 },
+  { "minecraft:iron_ingot", 20 }, { "minecraft:gold_ingot", 5 }, { "minecraft:glass", 12 } }
+do
+  local S = base(MATIERES)
+  S.carbu.inv[2] = { name = "minecraft:charcoal", count = 40 }
+  etatMachines(S, { generateur = true, infuseur = true, poches = true, lave = 3 })
+  local ok, err = passages(S, 40)
+  verifier(ok, "7a sans erreur " .. tostring(err))
+  verifier(nomEn(S, -7, -1, 4) == "mekanism:enrichment_chamber", "7a chambre en (-7,-1,4)")
+  verifier(nomEn(S, -6, -1, 4) == "mekanism:basic_universal_cable", "7a cable en (-6,-1,4), contre la chambre")
+  verifier(nomEn(S, -6, 0, 4) == "mekanismgenerators:solar_generator", "7a Solar Generator en (-6,0,4), sur le cable")
+  verifier(S.fabrique["mekanismgenerators:heat_generator"] == nil, "7a pas de second Heat Generator")
+  verifier(nomEn(S, -8, -1, 4) == "minecraft:grass_block" and nomEn(S, -9, -1, 4) == "minecraft:grass_block", "7a aucune cavite creusee")
+  verifier(S.fabrique["mekanismgenerators:solar_generator"] == 1 and S.fabrique["mekanism:enrichment_chamber"] == 1, "7a un seul de chaque")
+  verifier(tout(S, "mekanism:alloy_infused") == 0 and tout(S, "minecraft:copper_ingot") == 3, "7a 7 alliages faits et utilises")
+  verifier(tout(S, "minecraft:gold_ingot") == 2, "7a 3 ors utilises")
+  verifier(tout(S, "mekanism:basic_universal_cable") == 7, "7a 7 cables de reste")
+  verifier(tout(S, "mekanism:dust_steel") + tout(S, "mekanism:ingot_steel") == 0, "7a pas d'acier en trop")
+  verifier(table.concat(S.sortie, "|"):find("il voit le soleil", 1, true) ~= nil, "7a soleil vu, dit au journal")
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0, "7a retour a la base")
+  verifier(not S.casse, "7a rien de casse")
+  -- la chambre travaille sans lave
+  S.depot.inv[50] = { name = "minecraft:raw_iron", count = 9 }
+  ok, err = passages(S, 4)
+  verifier(ok, "7a' sans erreur " .. tostring(err))
+  verifier(tout(S, "minecraft:raw_iron") == 0, "7a' le brut est enrichi, sans lave")
+end
+do
+  -- partie en cours : chambre deja la, sur son Heat Generator ; acierFait a 8
+  local S = base(MATIERES)
+  S.carbu.inv[2] = { name = "minecraft:charcoal", count = 40 }
+  etatMachines(S, { generateur = true, infuseur = true, poches = true, lave = 3,
+    u2 = { generateur = true, chambre = true, poches = true, lave = 3 } })
+  S.poser(-8, -1, 4, { name = "mekanismgenerators:heat_generator" })
+  S.poser(-7, -1, 4, { name = "mekanism:enrichment_chamber", mek = { mode = "NONE", quantite = 0, chambre = true } })
+  for h = 5, 7 do S.poser(-6, h, 4, { name = "minecraft:oak_leaves" }) end      -- feuillage au-dessus
+  local ok, err = passages(S, 25)
+  verifier(ok, "7b sans erreur " .. tostring(err))
+  verifier(nomEn(S, -6, 0, 4) == "mekanismgenerators:solar_generator" and nomEn(S, -6, -1, 4) == "mekanism:basic_universal_cable",
+    "7b Solar Generator ajoute a l'unite existante")
+  verifier(nomEn(S, -8, -1, 4) == "mekanismgenerators:heat_generator" and nomEn(S, -7, -1, 4) == "mekanism:enrichment_chamber",
+    "7b Heat Generator et chambre intacts")
+  verifier(nomEn(S, -6, 5, 4) == nil and nomEn(S, -6, 7, 4) == nil, "7b feuillage retire au-dessus du panneau")
+  verifier(S.fabrique["mekanism:enrichment_chamber"] == nil, "7b pas de seconde chambre")
+  S.depot.inv[50] = { name = "minecraft:raw_iron", count = 9 }
+  ok, err = passages(S, 4)
+  verifier(ok and table.concat(S.sortie, "|"):find("il voit le soleil", 1, true) ~= nil, "7b soleil vu ensuite " .. tostring(err))
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0 and not S.casse, "7b retour a la base, rien de casse")
+end
+do
+  -- pose de nuit, puis pas d'or
+  local S = base(MATIERES)
+  S.heure = 22
+  for s, it in pairs(S.depot.inv) do if it.name == "minecraft:gold_ingot" then S.depot.inv[s] = nil end end
+  S.carbu.inv[2] = { name = "minecraft:charcoal", count = 40 }
+  S.depot.inv[45] = { name = "mekanism:ingot_osmium", count = 20 }
+  etatMachines(S, { generateur = true, infuseur = true, poches = true, lave = 3 })
+  local ok, err = passages(S, 25)
+  verifier(ok, "7c sans erreur " .. tostring(err))
+  verifier(tout(S, "mekanismgenerators:solar_panel") == 0 and nomEn(S, -6, 0, 4) == nil, "7c sans or : rien d'entame")
+  verifier(S.fabrique["mekanism:enrichment_chamber"] == 1, "7c une seule chambre, meme sans energie")
+  S.depot.inv[46] = { name = "minecraft:gold_ingot", count = 3 }
+  ok, err = passages(S, 3)
+  verifier(ok and nomEn(S, -6, 0, 4) == "mekanismgenerators:solar_generator", "7c pose de nuit des que l'or arrive " .. tostring(err))
+  verifier(not table.concat(S.sortie, "|"):find("ne voit pas", 1, true), "7c la nuit, aucun degagement du ciel")
 end
 
 print("3. brut de cuivre garde, plafonne ; minerai creuse seulement s'il manque")
