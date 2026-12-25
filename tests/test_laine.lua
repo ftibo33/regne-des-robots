@@ -33,7 +33,7 @@ local function monde(x, y, z)
   if math.abs(x - 6) <= 2 and math.abs(z - 12) <= 2 and y >= h + 4 and y <= h + 6 then
     return { name = "minecraft:oak_leaves" }
   end
-  if x >= -16 and x <= -13 and y == h then return { name = "minecraft:water" } end
+  if x >= -16 and x <= -13 and y == h then return { name = "minecraft:water", tags = { ["minecraft:replaceable"] = true } } end
   if y == h + 1 and (x * 31 + z * 17) % 11 == 0 then return { name = "minecraft:short_grass", rien = true } end
   if y > h then return nil end
   if y == h then return { name = "minecraft:grass_block" } end
@@ -79,6 +79,7 @@ local function partie(moutons, extra, chunky)
     end
   end
   S.surveiller = function(T)
+    if T.y == sol(T.x, T.z) and T.x >= -16 and T.x <= -13 and T.y > -10 and math.abs(T.z) > 1 then S.plonge = true end
     if math.max(math.abs(T.x), math.abs(T.z)) > 2 and T.y > -10 then
       S.loin = math.max(S.loin or 0, math.abs(T.x), math.abs(T.z))
       if T.x >= 4 and T.x <= 24 and T.z <= -5 and T.z >= -23 then S.dansLeBois = true end
@@ -138,6 +139,7 @@ do
   verifier(jouer(S, 80, 5000, fini), "zone parcourue, puis minage")
   verifier((S.loin or 0) <= 28, "jamais loin de la base (" .. tostring(S.loin) .. ")")
   verifier(S.tortue.fuel > 0, "jamais en panne")
+  verifier(not S.plonge, "elle passe au-dessus de la riviere sans y plonger")
 end
 
 print("4. les 2 Ender Chests du kit sont la : aucune sortie")

@@ -3733,7 +3733,10 @@ end
 -- Le sol (ou l'eau) est-il juste sous la tortue ?
 function K.solDessous()
   local vu, bloc = turtle.inspectDown()
-  return vu and not estPlante(bloc) or false
+  if not vu then return false end
+  -- l'eau et la lave ont aussi le tag « replaceable » : a tester avant les plantes
+  if estLiquide(bloc.name) or bloc.name == "minecraft:lava" then return true end
+  return not estPlante(bloc)
 end
 
 -- Passe a la case voisine (x, z) en suivant le relief. `mesurer` : redescend
