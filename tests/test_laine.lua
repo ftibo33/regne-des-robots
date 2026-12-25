@@ -149,6 +149,28 @@ do
   verifier(not S.tontes and not lireFichier(S.dossier .. "/laine"), "pas de recherche de laine")
 end
 
+print("5. `pionniere laine` : la gardienne fait 2 coffres de plus sans toucher a la mineuse")
+do
+  local S = partie({ mouton(-6, 14, 2) }, TOUT, false)
+  S.depot.inv[29] = { name = "enderstorage:ender_chest", count = 1 }
+  local f = io.open(S.dossier .. "/usine", "w")
+  f:write(S.textutils.serialize({ roles = { bucheronne = 1, fermiere = 2, mineuse = 3 }, nees = 3 })); f:close()
+  jouer(S, 60, 3000, function(s) local e = etat(s); return e and e.gardienne and e.jumeau end)
+  local e = etat(S)
+  verifier(e and e.gardienne and not S.tontes, "gardienne, aucune tonte d'elle-meme")
+  sim.lancer(S, PROG, "laine")
+  local avant = nb(S.depot.inv, "enderstorage:ender_chest")
+  for _ = 1, 40 do
+    S.limiteActions = S.actions + 3000
+    sim.lancer(S, PROG, "reprendre")
+    if not etat(S).laineEssai then break end
+  end
+  verifier(S.tontes == 1, "mouton tondu")
+  verifier(nb(S.depot.inv, "enderstorage:ender_chest") + nb(S.tortue.inv, "enderstorage:ender_chest") == avant + 2, "2 Ender Chests de plus")
+  e = etat(S)
+  verifier(e.gardienne and not e.laineEssai, "elle reste gardienne, essai termine")
+end
+
 os.remove(PROG)
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)

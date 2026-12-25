@@ -537,6 +537,7 @@ Quand la bûcheronne et la fermière sont nées et qu'il manque des Ender Chests
 - **Recherche à l'aveugle** : une tortue ne voit pas les animaux. Elle parcourt la surface en anneaux (22 blocs autour de la base, 64 si elle porte son contrôleur de chunks) et essaie de tondre sous chaque case. Le parcours est retenu dans le fichier `laine` et reprend là où il s'est arrêté. Zone entièrement vue : elle recommence 2 heures plus tard, sur les anneaux sautés la première fois.
 - **Rien n'est abîmé** : elle suit le relief à 2 blocs du sol, ne creuse que feuilles et herbes, et contourne la base et le bois de la bûcheronne (`K.LAINE_INTERDIT`). Au tout dernier recours, si aucun chemin n'existe, elle rentre en ligne droite comme la récolte de sable.
 - **Obsidienne** : pas encore fabriquée ; celle que la pionnière croise en minant est creusée comme un minerai tant qu'il en manque.
+- **Essayer sans nouvelle partie** : Ctrl+T sur la gardienne, `pionniere laine`, puis `pionniere reprendre`. Elle va tondre un mouton et fabrique 2 Ender Chests de plus ; la mineuse n'est pas touchée. `pionniere laine arret` annule.
 - **Couper** : `K.LAINE = false`.
 - **À vérifier en jeu** : « Laine : mouton tondu » puis « Ender Chests fabriques par la base » au journal, et le partage du contenu entre les deux coffres.
 

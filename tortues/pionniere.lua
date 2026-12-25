@@ -3966,11 +3966,14 @@ end
 -- A chaque passage a la base, une fois la bucheronne et la fermiere nees : s'il
 -- manque des Ender Chests pour la mineuse, reunit de quoi les fabriquer.
 -- Renvoie true si les 2 coffres sont la (la mineuse peut naitre).
-function K.coffresEnder()
+-- `essai` (`pionniere laine`) : en fabrique 2 de plus, sans compter ceux du depot.
+function K.coffresEnder(essai)
   if not K.LAINE or not etat.base or etat.nomade then return true end
   local stock = contenuDepot()
   local coffres = 0
-  for nom, k in pairs(stock) do if K.estCoffreEnder(nom) then coffres = coffres + k end end
+  if not essai then
+    for nom, k in pairs(stock) do if K.estCoffreEnder(nom) then coffres = coffres + k end end
+  end
   local n = 2 - coffres
   if n <= 0 then
     etat.raisonCoffres, etat.obsidienneVoulue = nil, nil
@@ -4028,7 +4031,7 @@ function K.coffresEnder()
   local ok, err = K.faire({ [1] = B, [2] = laine, [3] = B, [5] = O, [6] = K.COFFRE, [7] = O,
     [9] = B, [10] = perle, [11] = B }, n, "Ender Chest")
   if not ok then return attendre(err) end
-  etat.raisonCoffres, etat.obsidienneVoulue = nil, nil
+  etat.raisonCoffres, etat.obsidienneVoulue, etat.laineEssai = nil, nil, nil
   sauver()
   journal("Ender Chests fabriques par la base")
   deposer()
@@ -5723,6 +5726,7 @@ local function passageBase()
     if ok then deposer() end    -- vitres en trop, etc.
   end
   K.usineBase()
+  if etat.laineEssai then K.coffresEnder(true) end     -- `pionniere laine`
   K.machines()
   K.laveGenerateur()
   K.laveGenerateur(true)
@@ -8541,6 +8545,22 @@ if args[1] == "controleur" then
   etat.controleurManque, etat.controleurPose = true, nil
   sauver()
   print("Controleur de chunks a envoyer a la mineuse au prochain service du coffre jumeau.")
+  print("Relance : pionniere reprendre")
+  return
+end
+
+if args[1] == "laine" then
+  -- essai sans nouvelle partie (Ctrl+T, puis `pionniere reprendre`) : la
+  -- gardienne va tondre un mouton et fabrique 2 Ender Chests de plus
+  etat = charger()
+  if not etat then print("Aucun chantier en cours.") return end
+  if not etat.base then print("Seulement avec 'pionniere base'.") return end
+  etat.laineEssai = args[2] ~= "arret" or nil
+  etat.raisonCoffres = nil
+  if not etat.laineEssai then etat.obsidienneVoulue = nil end
+  sauver()
+  if args[2] ~= "arret" and fs.exists(K.FICHIER_LAINE) then fs.delete(K.FICHIER_LAINE) end
+  print(etat.laineEssai and "Essai : laine puis 2 Ender Chests au prochain passage." or "Essai de laine annule.")
   print("Relance : pionniere reprendre")
   return
 end
