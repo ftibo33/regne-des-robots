@@ -375,7 +375,30 @@ function M.nouveau(opts)
           ajouter("minecraft:lava_bucket", 1)
           return true
         end
+        -- source d'eau ou de lave : le seau se remplit, la case se vide
+        if b and liquide(b) and ((b.state or {}).level or 0) == 0 and not (S.refuserSeau and b.name == "minecraft:water") then
+          S.poser(x, y, z, nil)
+          retirer(T.sel, 1)
+          ajouter(b.name == "minecraft:water" and "minecraft:water_bucket" or "minecraft:lava_bucket", 1)
+          return true
+        end
         return false
+      end
+      -- seau d'eau : il faut un bloc plein derriere la case, sinon l'eau irait
+      -- dans la tortue elle-meme ; la lave voisine (source) devient obsidienne
+      if it.name == "minecraft:water_bucket" then
+        if b and not liquide(b) then return false end
+        local fond = S.bloc(2 * x - T.x, 2 * y - T.y, 2 * z - T.z)
+        if not fond or liquide(fond) then S.eauDansTortue = true; return false end
+        S.poser(x, y, z, { name = "minecraft:water" })
+        for _, v in ipairs({ { 0, -1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+          local l = S.bloc(x + v[1], y + v[2], z + v[3])
+          if l and l.name == "minecraft:lava" then S.poser(x + v[1], y + v[2], z + v[3], { name = "minecraft:obsidian" }) end
+        end
+        S.eauVersee = (S.eauVersee or 0) + 1
+        retirer(T.sel, 1)
+        ajouter("minecraft:bucket", 1)
+        return true
       end
       -- Shears : tond un mouton (S.moutons = { { x, y, z, laine, nom } }) situe
       -- a 1 ou 2 blocs dans ce sens (portee de 1,5 bloc, mouton de 1,3 de haut)
@@ -579,6 +602,8 @@ function M.nouveau(opts)
       grille = { [1] = C, [2] = C, [3] = C, [5] = C, [7] = C, [9] = C, [10] = C, [11] = C } },
     -- Ender Chests (Ender Storage)
     { produit = "minecraft:shears", n = 1, grille = { [2] = "minecraft:iron_ingot", [5] = "minecraft:iron_ingot" } },
+    { produit = "minecraft:bucket", n = 1, grille = { [1] = "minecraft:iron_ingot", [3] = "minecraft:iron_ingot",
+      [6] = "minecraft:iron_ingot" } },
     { produit = "minecraft:blaze_rod", n = 1, grille = { [1] = "minecraft:blaze_powder",
       [5] = "minecraft:blaze_powder", [9] = "minecraft:blaze_powder" } },
     { produit = "enderstorage:ender_chest", n = 1,
