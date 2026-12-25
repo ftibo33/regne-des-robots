@@ -27,7 +27,7 @@ local function sol(x, z)
   if z >= 30 then return 6 end
   return -1 + math.floor(2.5 * math.sin(x / 6) + 2.5 * math.cos(z / 7))
 end
-local function monde(x, y, z)
+local monde = function(x, y, z)
   local h = sol(x, z)
   if x == 6 and z == 12 and y > h and y <= h + 5 then return { name = "minecraft:oak_log" } end
   if math.abs(x - 6) <= 2 and math.abs(z - 12) <= 2 and y >= h + 4 and y <= h + 6 then
@@ -47,7 +47,7 @@ local function mouton(x, z, laine, nom)
 end
 
 local function partie(moutons, extra, chunky)
-  local S = sim.nouveau({ fuel = 3000, monde = monde })
+  local S = sim.nouveau({ fuel = 3000, monde = function(x, y, z) return monde(x, y, z) end })
   S.depot = S.coffre(0, 0, -1, 54)
   S.carbu = S.coffre(0, 1, 0)
   S.tampon = S.coffre(1, 0, 0)

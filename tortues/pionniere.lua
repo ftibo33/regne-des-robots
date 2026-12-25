@@ -3813,6 +3813,8 @@ K.LAINE_CLIMB = 14             -- blocs montes au plus devant un obstacle
 K.FICHIER_LAINE = "laine"      -- ou en est le parcours
 K.SHEARS = "minecraft:shears"
 K.OBSIDIENNE = "minecraft:obsidian"
+K.SEAU = "minecraft:bucket"
+K.SEAU_EAU = "minecraft:water_bucket"
 K.BLAZE_ROD = "minecraft:blaze_rod"
 -- rectangles jamais survoles : { x1, x2, z1, z2 }
 K.LAINE_INTERDIT = {
@@ -3904,8 +3906,25 @@ function K.pasSurface(x, z, mesurer)
       if not K.pasDoux("bas", 0, -1, 0) then break end
     end
   end
-  if K.solDessous() then K.pasDoux("haut", 0, 1, 0) end
+  if K.solDessous() then
+    K.prendreEau()
+    K.pasDoux("haut", 0, 1, 0)
+  end
   return true
+end
+
+-- Pendant une sortie qui cherche de l'eau : remplit un seau a la source qui est
+-- juste dessous.
+function K.prendreEau()
+  if not K.eauVoulue or trouverItem(K.SEAU_EAU) then return end
+  local vu, bloc = turtle.inspectDown()
+  if not (vu and bloc.name == "minecraft:water" and bloc.state and bloc.state.level == 0) then return end
+  local s = trouverItem(K.SEAU)
+  if not s then return end
+  turtle.select(s)
+  turtle.placeDown()
+  turtle.select(1)
+  if trouverItem(K.SEAU_EAU) then journal("Obsidian : seau d'eau rempli a la riviere") end
 end
 
 -- Plus court chemin en surface jusqu'a (cx, cz), sans zone interdite ni case
@@ -4022,23 +4041,24 @@ function K.rentrerLaine()
   if not ok then journal("Laine : retour en surface impossible (" .. tostring(err) .. "), je rentre en ligne droite") end
 end
 
--- Sort chercher de la laine : n de la meme couleur, `stock` = celle du depot.
--- La tortue doit etre a la base. Renvoie true si elle est sortie.
-function K.chercherLaine(n, stock, blanche)
+-- Sort chercher de la laine : n de la meme couleur (0 : pas besoin), `stock` =
+-- celle du depot ; et un seau d'eau si `eau`. La tortue doit etre a la base.
+-- Renvoie true si elle est sortie.
+function K.chercherLaine(n, stock, blanche, eau)
   local l = K.lireLaine()
   local heure = math.floor(os.epoch("ingame") / 72000)
   if l.fini then
     if heure - l.fini >= 0 and heure - l.fini < K.LAINE_REPOS then
-      return false, "aucun mouton trouve autour de la base, je recommencerai plus tard"
+      return false, (n > 0 and "aucun mouton trouve" or "pas d'eau trouvee") .. " autour de la base, je recommencerai plus tard"
     end
     l = { i = 1, impair = not l.impair or nil }
   end
-  if (stock[K.SHEARS] or 0) == 0 then
+  if n > 0 and (stock[K.SHEARS] or 0) == 0 then
     if (stock[K.FER] or 0) < 2 then return false, "il me manque 2 lingots de fer pour les Shears" end
     local ok, err = K.faire({ [2] = K.FER, [5] = K.FER }, 1, "Shears")
     if not ok then return false, err end
   end
-  if not avoir(K.SHEARS, 1) then return false, "Shears introuvables au depot" end
+  if n > 0 and not avoir(K.SHEARS, 1) then return false, "Shears introuvables au depot" end
   if slotsLibres() < 4 then return false, "inventaire trop plein pour sortir" end
   refaireLePleinBase(0, K.LAINE_CARBURANT)
   if not carburantIllimite() and turtle.getFuelLevel() < K.LAINE_DEPART_MIN then
@@ -4054,6 +4074,8 @@ function K.chercherLaine(n, stock, blanche)
   local cases = K.casesLaine(chunky and K.LAINE_RAYON or K.LAINE_RAYON_BASE, l.impair)
 
   local function assez()
+    if eau and not trouverItem(K.SEAU_EAU) then return false end
+    if n == 0 then return true end
     local total = K.lainesPortees()
     for nom, k in pairs(stock) do
       if K.estLaine(nom) then total[nom] = (total[nom] or 0) + k end
@@ -4069,7 +4091,9 @@ function K.chercherLaine(n, stock, blanche)
   etat.mode = "sable"            -- meme reprise que la recolte de sable
   etat.laine = true
   sauver()
-  journal(("Laine : je cherche des moutons (case %d / %d)"):format(l.i, #cases))
+  K.eauVoulue = eau
+  journal(("Laine : je cherche %s (case %d / %d)"):format(
+    n == 0 and "de l'eau" or eau and "des moutons et de l'eau" or "des moutons", l.i, #cases))
   local bloques, troupeau = {}, nil
   local function surCase()
     local k = K.tondre()
@@ -4103,11 +4127,93 @@ function K.chercherLaine(n, stock, blanche)
     if not doitRentrer() then l.i = l.i + 1 end
     if l.i % 8 == 0 then K.ecrireLaine(l) end
   end
+  K.eauVoulue = nil
   if l.i > #cases then l = { i = 1, fini = heure, impair = l.impair } end
   K.ecrireLaine(l)
   journal(("Laine : %d laine(s), retour a la base"):format(compterInventaire(K.estLaine)))
   finSable(ok, err)
   return true
+end
+
+-- Obsidienne : la tortue verse son seau d'eau sur la lave du fond
+--
+-- En galerie, une source de lave juste sous la tortue (case T) suffit. Elle
+-- recule d'une case, verse l'eau dans T : la lave dessous (et a cote) devient de
+-- l'obsidienne aussitot. Elle reprend l'eau, revient en T et creuse. L'eau est
+-- enfermee dans une seule case : la roche devant (sinon une cobblestone posee
+-- expres), la tortue derriere. Elle ne reste jamais : etat.eau est ecrit avant
+-- de la verser, K.finirEau la reprend, meme apres un redemarrage, et bouche la
+-- case avec une cobblestone si le seau echoue.
+K.OBSIDIENNE_FAIRE = true      -- false : seulement l'obsidienne trouvee en minant
+
+function K.manqueObsidienne()
+  local v = etat.obsidienneVoulue
+  if not v then return 0 end
+  if v == true then v = 4 end
+  return math.max(0, v - compterInventaire(estNom(K.OBSIDIENNE)))
+end
+
+function K.sourceDevant(nom)
+  local vu, bloc = turtle.inspect()
+  return vu and bloc.name == nom and bloc.state and bloc.state.level == 0 or false
+end
+
+function K.finirEau()
+  local e = etat.eau
+  if not e then return end
+  if etat.x ~= e.x or etat.z ~= e.z then
+    orienter(e.dir)
+    for _ = 1, 5 do
+      if not K.sourceDevant("minecraft:water") then break end
+      local s = trouverItem(K.SEAU)
+      if not s then break end
+      turtle.select(s)
+      turtle.place()
+      turtle.select(1)
+      if K.sourceDevant("minecraft:water") then sleep(0.5) end
+    end
+    if K.sourceDevant("minecraft:water") then
+      local s = trouverItem(K.COBBLE) or trouverItem("minecraft:cobbled_deepslate")
+      if s then turtle.select(s); turtle.place(); turtle.select(1) end
+      journal("Obsidian : eau non reprise, case bouchee avec de la cobblestone")
+    end
+    local ok, err = avancer()
+    if not ok then journal("Obsidian : " .. tostring(err)) end
+  end
+  etat.eau = nil
+  sauver()
+end
+
+-- Appelee en galerie avant de creuser le bas de la case. Renvoie true si elle a
+-- verse l'eau.
+function K.obsidienne()
+  if not K.OBSIDIENNE_FAIRE or etat.nomade or etat.plan ~= "galeries" or etat.filon or etat.y > -8 then return false end
+  if K.manqueObsidienne() == 0 or not trouverItem(K.SEAU_EAU) then return false end
+  local vu, bloc = turtle.inspectDown()
+  if not (vu and bloc.name == "minecraft:lava" and bloc.state and bloc.state.level == 0) then return false end
+  if not turtle.detect() then            -- rien pour retenir l'eau devant
+    local s = trouverItem(K.COBBLE)
+    if not s then return false end
+    turtle.select(s)
+    turtle.place()
+    turtle.select(1)
+    if not turtle.detect() then return false end
+  end
+  local d = etat.dir
+  etat.eau = { x = etat.x, z = etat.z, dir = d }
+  sauver()
+  orienter((d + 2) % 4)
+  local ok = avancer()
+  orienter(d)
+  local verse = false
+  if ok then
+    turtle.select(trouverItem(K.SEAU_EAU))
+    verse = turtle.place()
+    turtle.select(1)
+    sleep(0.2)
+  end
+  K.finirEau()
+  return verse
 end
 
 -- A chaque passage a la base, une fois la bucheronne et la fermiere nees : s'il
@@ -4134,13 +4240,31 @@ function K.coffresEnder(essai)
     end
     return false
   end
-  etat.obsidienneVoulue = (stock[K.OBSIDIENNE] or 0) < 2 * n or nil
+  local obsidienne = 2 * n - (stock[K.OBSIDIENNE] or 0)
+  etat.obsidienneVoulue = obsidienne > 0 and obsidienne or nil
+  GARDER[K.SEAU_EAU] = obsidienne > 0 and 1 or nil
   if not atelierActif() then return attendre("il faut l'atelier") end
   local blanche = coffres > 0
   local laine = K.laineSuffisante(stock, n, blanche)
-  if not laine then
-    local sorti, raison = K.chercherLaine(n, stock, blanche)
-    if not sorti then return attendre(raison) end
+  -- le seau d'eau pour l'obsidienne (K.obsidienne) ; un 2e seau, si le fer le
+  -- permet, pour qu'elle recolte encore la lave comme carburant
+  local eau = false
+  if obsidienne > 0 and K.OBSIDIENNE_FAIRE then
+    if (stock[K.SEAU_EAU] or 0) > 0 then avoir(K.SEAU_EAU, 1)
+    else
+      if (stock[K.SEAU] or 0) < 2 and (stock[K.FER] or 0) >= 5 then
+        local F = K.FER
+        if K.faire({ [1] = F, [3] = F, [6] = F }, 1, "Bucket") then
+          stock[F], stock[K.SEAU] = stock[F] - 3, (stock[K.SEAU] or 0) + 1
+        end
+      end
+      eau = avoir(K.SEAU, 1)
+    end
+  end
+  if not laine or eau then
+    local sorti, raison = K.chercherLaine(laine and 0 or n, stock, blanche, eau)
+    if not sorti and not laine then return attendre(raison) end
+    if sorti and obsidienne > 0 then avoir(K.SEAU_EAU, 1) end
     stock = contenuDepot()
     laine = K.laineSuffisante(stock, n, blanche)
     if not laine then return attendre("il me manque de la laine (" .. n .. " de la meme couleur), je repartirai en chercher") end
@@ -6674,7 +6798,11 @@ local function creuserCellule()
   -- la couche couvre y+1 a y-1, sans depasser la surface ni la profondeur
   if etat.y + 1 <= 0 then creuserHaut() end
   if etat.y - 1 >= -etat.profondeur then
+    local eau = K.obsidienne()
     if not creuserBas() then journal("Roche-mere sous moi") end
+    if eau then
+      journal(("Obsidian : eau versee sur la lave et reprise, il en manque %d"):format(K.manqueObsidienne()))
+    end
   end
 end
 
@@ -6918,7 +7046,7 @@ end
 
 function K.estMinerai(nom)
   if nom:find("copper_ore", 1, true) then return etat.cuivreManque == true end
-  if nom == K.OBSIDIENNE then return etat.obsidienneVoulue == true end   -- Ender Chests (K.coffresEnder)
+  if nom == K.OBSIDIENNE then return K.manqueObsidienne() > 0 end   -- Ender Chests (K.coffresEnder)
   return (nom:match("_ore$") ~= nil or nom == "minecraft:ancient_debris")
     and not estAJeter(nom)
 end
@@ -8767,6 +8895,7 @@ function K.minerGaleries()
     etat.mode = "retour"
     sauver()
   end
+  if etat.eau then K.finirEau() end      -- eau versee avant un redemarrage : la reprendre
   if etat.gardienne then return K.garder() end
   if etat.mode == "retour" then
     local ok, err = voyageALaBase()
@@ -9400,6 +9529,22 @@ if args[1] == "laine" then
   print("Relance : pionniere reprendre")
   return
 end
+
+function K.essaiObsidienne()
+  -- essai sur place, avec une tortue sans chantier : une source de lave dessous,
+  -- la case derriere libre, un Water Bucket et une cobblestone sur elle
+  if charger() then print("Un chantier est deja en cours : utilise une autre tortue.") return end
+  if not aUnePioche() then print("Il me faut une pioche !") return end
+  etat = { x = 0, y = -20, z = 0, dir = 0, plan = "galeries", mode = "minage", sansBase = true,
+    profondeur = 1000, obsidienneVoulue = compterInventaire(estNom(K.OBSIDIENNE)) + 1 }
+  if K.obsidienne() then creuserBas() end
+  local ok = K.manqueObsidienne() == 0
+  local eau = trouverItem(K.SEAU_EAU) ~= nil
+  fs.delete(FICHIER_ETAT)
+  print(ok and "Obsidian : recoltee." or "Obsidian : rien (lave source dessous ? Water Bucket ? cobblestone ?)")
+  print(eau and "Seau d'eau : repris." or "Seau d'eau : absent.")
+end
+if args[1] == "obsidienne" then K.essaiObsidienne() return end
 
 if args[1] == "reprendre" then
   etat = charger()
