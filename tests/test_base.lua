@@ -63,7 +63,7 @@ local function base()
       S.ajouter(it[1], it[2])
     end
   end
-  for _, n in ipairs({ "central.lua", "maj.lua", "fermiere.lua", "bucheronne.lua" }) do
+  for _, n in ipairs({ "radio.lua", "central.lua", "maj.lua", "fermiere.lua", "bucheronne.lua" }) do
     os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
   end
   S.reglages = { RAYON_SABLE = 6, PAROIS = false }
@@ -120,6 +120,16 @@ verifier(nbTunnels() >= 3, "tunnel prolonge (3 -> 6 -> 9...) quand le reseau est
 local e = S.textutils.unserialize(lireFichier(S.dossier .. "/etat_pionniere") or "nil")
 verifier(e and e.infini and e.plan == "galeries", "toujours en galeries (sans fin)")
 verifier(S.fs.exists("startup.lua"), "reprise automatique au demarrage")
+
+-- une ligne par grande etape, malgre les nombreux redemarrages
+do
+  local j = lireFichier(S.dossier .. "/jalons") or ""
+  for _, etape in ipairs({ "Debut de la base", "Atelier pret", "Ordinateur central pose", "Modem du central pose",
+    "Premier puits termine", "Naissance : bucheronne", "Naissance : fermiere" }) do
+    local _, n = j:gsub(etape:gsub("%p", "%%%0"), "")
+    verifier(n == 1, "jalon : " .. etape .. " (" .. n .. ")")
+  end
+end
 
 print("2. reprise : etape deja faite sautee, pas de doublon")
 do

@@ -43,6 +43,7 @@
 --                          fait a chaque demarrage
 --      fermiere etat       ce qu'elle sait de ses lianes
 --      fermiere journal [n]     les n dernieres lignes du journal (fichier « journal »)
+--      fermiere jalons   les grandes etapes, avec leur date (fichier « jalons »)
 --      fermiere recolter   casse tout de suite les lianes au sol (meme pas mures :
 --                          perd les perles des fleurs vertes)
 -- =====================================================================
@@ -147,6 +148,11 @@ local function journal(msg)
   print(pos .. " " .. msg)
   if radio and radio.journal then pcall(radio.journal, pos, msg) end   -- fichier « journal »
   signaler(msg)
+end
+
+-- Grandes etapes, notees une seule fois dans le fichier « jalons » (radio.lua).
+local function jalon(texte, detail)
+  if radio and radio.jalon then radio.jalon(texte, detail) end
 end
 
 -- ---------------------------------------------------------------------
@@ -445,6 +451,7 @@ local function construire()
   f.construite = true
   ecrireFerme(f)
   journal("Salle de la ferme prete")
+  jalon("Salle de la ferme prete")
   return true
 end
 
@@ -467,6 +474,7 @@ local function planter(l)
   ok, err = allerA(X_ALLEE, PLANCHER, l.z)   -- s'ecarte : la liane pousse ici
   if not pose then return false, "la graine ne prend pas (plafond ?)" end
   journal("Graine plantee en " .. l.cle)
+  jalon("Premiere graine plantee")
   return ok, err
 end
 
@@ -494,6 +502,7 @@ local function recolter(l)
   f.recoltes = (f.recoltes or 0) + 1
   ecrireFerme(f)
   journal(("Recolte en %s : %d perle(s)"):format(l.cle, apres - avant))
+  if apres > avant then jalon("Premiere recolte de perles", (apres - avant) .. " perles") end
   return true
 end
 
@@ -744,6 +753,12 @@ local args = { ... }
 if args[1] == "journal" then
   if radio and radio.afficherJournal then radio.afficherJournal(tonumber(args[2]))
   else print("Journal indisponible (radio.lua absent : tape 'maj').") end
+  return
+end
+
+if args[1] == "jalons" then
+  if radio and radio.afficherJalons then radio.afficherJalons()
+  else print("Jalons indisponibles (radio.lua absent : tape 'maj').") end
   return
 end
 

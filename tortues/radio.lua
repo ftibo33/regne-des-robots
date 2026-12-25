@@ -401,4 +401,60 @@ function R.afficherJournal(n)
   for i = math.max(1, #lignes - n + 1), #lignes do print(lignes[i]) end
 end
 
+-- ---------------------------------------------------------------------
+-- Jalons (`<programme> jalons`) : les grandes etapes de la partie, une ligne
+-- datee par etape, ecrite la premiere fois seulement. Le fichier « jalons »
+-- est separe du journal et n'a pas de rotation : comme les etapes sont en
+-- nombre fixe, il reste petit. La date commence par l'annee pour que
+-- outils/journaux.sh puisse trier les jalons de toutes les tortues.
+--   R.jalon("GPS en place", "4 hotes")
+--     -> 2026-12-25 09:10 j12 GPS en place (4 hotes)
+-- L'etape est reconnue a son texte (sans parenthese) ; le detail peut varier.
+-- ---------------------------------------------------------------------
+local JALONS = "jalons"
+local jalonsVus
+
+local function lireJalons()
+  local lignes = {}
+  if fs.exists(JALONS) then
+    local f = fs.open(JALONS, "r")
+    while true do
+      local l = f.readLine()
+      if not l then break end
+      lignes[#lignes + 1] = l
+    end
+    f.close()
+  end
+  return lignes
+end
+
+-- N'arrete jamais la tortue : si l'ecriture echoue (disque plein), l'etape
+-- n'est pas retenue et sera notee la prochaine fois.
+function R.jalon(texte, detail)
+  pcall(function()
+    if not jalonsVus then
+      local vus = {}
+      for _, l in ipairs(lireJalons()) do
+        local t = l:match("^%S+ %S+ j%d+ (.+)$")
+        if t then vus[t:match("^(.-) %(") or t] = true end
+      end
+      jalonsVus = vus
+    end
+    if jalonsVus[texte] then return end
+    local ok, heure = pcall(os.date, "%Y-%m-%d %H:%M")
+    local f = fs.open(JALONS, "a")
+    if not f then return end
+    f.writeLine(("%s j%d %s%s"):format(ok and heure or "? ?", os.day(), texte,
+      detail and (" (" .. detail .. ")") or ""))
+    f.close()
+    jalonsVus[texte] = true
+  end)
+end
+
+function R.afficherJalons()
+  local lignes = lireJalons()
+  if #lignes == 0 then print("Aucun jalon pour l'instant.") end
+  for _, l in ipairs(lignes) do print(l) end
+end
+
 return R

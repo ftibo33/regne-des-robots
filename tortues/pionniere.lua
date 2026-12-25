@@ -26,6 +26,8 @@
 --      pionniere <largeur> <longueur> <profondeur>   nouveau chantier
 --      pionniere reprendre                           reprend le chantier
 --      pionniere annuler                             oublie le chantier
+--      pionniere journal [n]                         dernieres lignes du journal
+--      pionniere jalons                              grandes etapes datees
 --      pionniere atelier                             fours + cuisson seule
 --      pionniere sable [oublier]                     recolte de sable seule
 --                     (oublier : revisite aussi les colonnes deja vides)
@@ -354,6 +356,12 @@ local function journal(...)
   end
   local ok, heure = pcall(os.date, "%d/%m %H:%M:%S")
   K.journalEcrire(("%s j%d %s %s"):format(ok and heure or "?", os.day(), pos, msg))
+end
+
+-- Jalons : les grandes etapes, une ligne datee la premiere fois seulement,
+-- dans un fichier que la rotation du journal n'efface pas (radio.lua, R.jalon).
+function K.jalon(texte, detail)
+  if radio.jalon then radio.jalon(texte, detail) end
 end
 
 -- ---------------------------------------------------------------------
@@ -1367,6 +1375,7 @@ local function placerFours()
     end
   end
   etat.fours = n
+  if n >= NB_FOURS then K.jalon("Atelier pret", n .. " fours") end
   return finSortie(ok, err)
 end
 
@@ -2797,6 +2806,7 @@ local function installerModem(c)
     c.modem = true
     ecrireCentral(c)
     journal("Modem sans fil pose contre l'ordinateur central")
+    K.jalon("Modem du central pose")
     radioPermise = true
   end
   if not finSortie(ok, err) then return false, "retour du modem impossible", false end
@@ -2889,6 +2899,7 @@ local function installerCentral()
     c.id = okId and id or nil
     ecrireCentral(c)
     journal(("Ordinateur central pose et allume (#%s)"):format(tostring(c.id)))
+    K.jalon("Ordinateur central pose", "#" .. tostring(c.id))
   end
   if not finSortie(ok, err) then return false, "retour de l'ordinateur central impossible", false end
   if not ok then return false, err, false end
@@ -3084,6 +3095,7 @@ function K.modemEnder()
     c.ender = true
     ecrireCentral(c)
     journal("Modem Ender pose sur le central : portee illimitee")
+    K.jalon("Modem Ender pose sur le central")
   end
   if not finSortie(ok, err) then return false end
   if not ok then manque(tostring(err)) end
@@ -3215,6 +3227,7 @@ function K.scannerGeo()
   etat.scannerFait = true
   sauver()
   journal("Geo Scanner pret : il partira par le coffre Ender jumeau")
+  K.jalon("Geo Scanner fabrique")
 end
 
 -- ---------------------------------------------------------------------
@@ -3445,6 +3458,7 @@ function K.kitColonie()
   if cle ~= etat.raisonColonie then
     etat.raisonColonie = cle
     journal("Kit de colonie : " .. raison)
+    if raison == "complet" then K.jalon("Kit de colonie complet") end
   end
   sauver()
   deposer()
@@ -3744,6 +3758,7 @@ local function fabriquerTortue(role)
     u.roles[role] = id or true       -- `pionniere base` saute les roles faits
     ecrireUsine(u)
     journal(("Tortue %s #%s posee dans le berceau et allumee"):format(role, tostring(id)))
+    K.jalon("Naissance : " .. role, "#" .. tostring(id))
   end
   local _, retourOk = finSortie(ok, err)
   if not retourOk then
@@ -4099,6 +4114,7 @@ function K.chercherLaine(n, stock, blanche, eau)
     local k = K.tondre()
     if k > 0 then
       journal(("Laine : mouton tondu, %d laine(s)"):format(k))
+      K.jalon("Premiere laine tondue")
       troupeau = troupeau or { etat.x, etat.z }
     end
     return assez() or doitRentrer()
@@ -4305,6 +4321,7 @@ function K.coffresEnder(essai)
   etat.raisonCoffres, etat.obsidienneVoulue, etat.laineEssai = nil, nil, nil
   sauver()
   journal("Ender Chests fabriques par la base")
+  K.jalon("Ender Chests fabriques")
   deposer()
   return true
 end
@@ -4598,6 +4615,7 @@ function K.gps()
   if ok then K.fichierDisquette("gps_hote", nil) end
   finSortie(ok, err)
   journal("Constellation GPS en place : 4 hotes")
+  K.jalon("GPS en place", "4 hotes")
   K.gpsVerifier()
 end
 
@@ -4620,6 +4638,7 @@ function K.gpsVerifier()
   if x == 0 and y == 0 and z == 0 then
     g.verifie = true
     journal("GPS verifie : la base se lit en (0, 0, 0)")
+    K.jalon("GPS verifie")
   else
     journal(("GPS : lu (%d, %d, %d) au lieu de (0, 0, 0) (essai %d)"):format(x, y, z, g.essais))
   end
@@ -4893,6 +4912,7 @@ function K.lierOutil()
   s.outilLie = true
   sauver()
   journal("Linking Tool lie au Storage Controller")
+  K.jalon("Linking Tool lie au Storage Controller")
   return true
 end
 
@@ -5017,6 +5037,7 @@ function K.stockage()
   if #fait > 0 then
     local _, apres = K.libresDepot()
     journal(("Drawers : %d pose(s), Controller %s -> %s cases"):format(#fait, tostring(taille), tostring(apres)))
+    if apres and taille and apres > taille then K.jalon("Premiers Drawers poses et relies") end
     if apres and apres == taille then
       -- rien de relie : on reessaiera
       for _, i in ipairs(fait) do
@@ -5364,14 +5385,20 @@ function K.poserChambre(u)
   if ok and not (u.generateur or u.sansLave) then
     orienter(3)
     ok, err = poser(K.GENERATEUR, "generateur", "Heat Generator")
-    if ok then journal("Heat Generator de l'Enrichment Chamber pose en x=" .. K.X_GENERATEUR .. " z=" .. K.Z_CHAMBRE) end
+    if ok then
+      journal("Heat Generator de l'Enrichment Chamber pose en x=" .. K.X_GENERATEUR .. " z=" .. K.Z_CHAMBRE)
+      K.jalon("Heat Generator de l'Enrichment Chamber pose")
+    end
   end
   if ok then ok, err = allerAxe("x", K.X_INFUSEUR) end
   if ok and not u.chambre then
     if turtle.detectDown() then turtle.digDown() end
     ok, err = poser(K.CHAMBRE, "chambre", "Enrichment Chamber")
-    if ok then journal("Enrichment Chamber posee en x=" .. K.X_INFUSEUR .. " z=" .. K.Z_CHAMBRE
-      .. (u.sansLave and ", elle attend son Solar Generator" or " contre son Heat Generator")) end
+    if ok then
+      journal("Enrichment Chamber posee en x=" .. K.X_INFUSEUR .. " z=" .. K.Z_CHAMBRE
+        .. (u.sansLave and ", elle attend son Solar Generator" or " contre son Heat Generator"))
+      K.jalon("Enrichment Chamber posee")
+    end
   end
   if ok then ok, err = allerAxe("y", 1) end
   if ok then ok, err = allerAxe("z", 0) end
@@ -5585,6 +5612,7 @@ function K.verifierSolaire(u)
     u.solaireVu = true
     sauver()
     journal("Solar Generator : il voit le soleil, production lue " .. tostring(taux) .. " J/t")
+    K.jalon("Solar Generator en production", tostring(taux) .. " J/t")
     return false
   end
   local heure = os.time()
@@ -5790,6 +5818,7 @@ function K.poserMachines(m)
         journal("Heat Generator pose en x=" .. K.X_GENERATEUR .. " y=" .. K.Y_MACHINES
           .. ", orientation lue : " .. tostring(bloc and bloc.state and bloc.state.facing)
           .. " (attendu : face a l'est)")
+          K.jalon("Heat Generator pose")
       end
     end
   end
@@ -5809,6 +5838,7 @@ function K.poserMachines(m)
         m.infuseur = true
         sauver()
         journal("Metallurgic Infuser pose en x=" .. K.X_INFUSEUR .. " contre le Heat Generator")
+        K.jalon("Metallurgic Infuser pose")
       end
     end
   end
@@ -5836,6 +5866,7 @@ function K.poserInfuseurSolaire(m)
       m.infuseur = true
       sauver()
       journal("Metallurgic Infuser pose en x=" .. K.X_INFUSEUR .. ", sans Heat Generator")
+      K.jalon("Metallurgic Infuser pose")
       ok, err = allerAxe("y", 1)
     end
   end
@@ -5875,6 +5906,7 @@ function K.puiserLave()
     M.reservoir = true
     sauver()
     journal("Basic Fluid Tank de lave pose en x=" .. K.X_TANK)
+    K.jalon("Basic Fluid Tank pose")
   end
   local seau = trouverItem("minecraft:bucket")
   if not seau then return false, "pas de seau vide pour puiser la lave" end
@@ -6122,6 +6154,7 @@ function K.infuseurService()
           if sortie.name == K.RECETTES_INFUSEUR.acier.sortie and recu > 0 then
             etat.acierFait = (etat.acierFait or 0) + recu
             sauver()
+            K.jalon("Premier Steel Dust")
           end
           journal(("Infuser : %d %s repris"):format(recu, sortie.name))
         end
@@ -6248,6 +6281,7 @@ function K.chambreService()
         etat.enrichissement = nil
         sauver()
         journal("Enrichment Chamber : lot de " .. en.brut .. " termine")
+        K.jalon("Premier lot de l'Enrichment Chamber")
       end
       if ok and plan and libre then
         local o3, e3 = appel("setMode", "ITEM", "TOP", "INPUT")
@@ -6477,6 +6511,7 @@ function K.canneLigne(d, k)
         K.ecrireCannes(d)
         journal(("Sugar Cane %s en x=%d z=%d"):format(sauvage and "sauvage trouvee, replantee" or "plantee",
           etat.x, etat.z))
+        K.jalon("Premiere Sugar Cane plantee")
       end
       return true
     elseif not vuB then
@@ -6621,6 +6656,7 @@ function K.cannes(force)
     local ok, raison = K.fabriquerLinkingTool()
     if ok then
       journal("Linking Tool de rechange pret, au depot")
+      K.jalon("Linking Tool de rechange fabrique")
       rechange = true
     else
       bilan = "Linking Tool : " .. tostring(raison) .. ". "
@@ -6675,6 +6711,7 @@ function K.cannes(force)
   d.periode = K.CANNE_PERIODE
   if avaitPieds then
     journal(("Sugar Cane : %d coupee(s)"):format(coupe))
+    if coupe > 0 then K.jalon("Premiere coupe de Sugar Cane", coupe .. " cannes") end
     if coupe <= 0 then d.periode = math.min(K.CANNE_PERIODE_MAX, 2 * (d.dernierePeriode or K.CANNE_PERIODE)) end
   end
   d.dernierePeriode = d.periode
@@ -6840,6 +6877,7 @@ local function creuserCellule()
     if not creuserBas() then journal("Roche-mere sous moi") end
     if eau then
       journal(("Obsidian : eau versee sur la lave et reprise, il en manque %d"):format(K.manqueObsidienne()))
+      K.jalon("Premiere Obsidian")
     end
   end
 end
@@ -8693,6 +8731,7 @@ function K.jumeauService()
           etat.jumeau = true
           sauver()
           journal("Coffre Ender jumeau pose derriere le berceau (0, 0, -5)")
+          K.jalon("Coffre Ender jumeau pose")
         else
           raison = "impossible de poser le coffre jumeau"
         end
@@ -8709,6 +8748,7 @@ function K.jumeauService()
         etat.scannerLivre, etat.scannerPose = true, nil
         sauver()
         journal("Geo Scanner livre : la mineuse l'a pris dans le coffre Ender")
+        K.jalon("Geo Scanner livre a la mineuse")
       end
     end
     -- le controleur de chunks pose au service precedent a-t-il ete pris ?
@@ -8891,6 +8931,7 @@ function K.creuserPuits()
   etat.mode = "minage"
   sauver()
   journal(("Puits termine, galeries au niveau y = %d (%d etapes)"):format(etat.niveau, nbEtapes()))
+  K.jalon("Premier puits termine", "galeries a y = " .. etat.niveau)
   return true
 end
 
@@ -9084,6 +9125,13 @@ end
 
 if args[1] == "journal" then
   K.afficherJournal(tonumber(args[2]) or 20)
+  return
+end
+
+-- pionniere jalons : les grandes etapes de la partie, avec leur date.
+if args[1] == "jalons" then
+  if radio.afficherJalons then radio.afficherJalons()
+  else print("Jalons indisponibles (radio.lua absent : tape 'maj').") end
   return
 end
 
@@ -9536,6 +9584,7 @@ function K.lancerMineuse()
   sauver()
   installerStartup()
   journal("Mineuse nomade nee : puits, puis galeries sans fin avec le coffre Ender")
+  K.jalon("Mineuse au travail")
   K.commencerGaleries()
   return
 end
@@ -9598,6 +9647,7 @@ if args[1] == "reprendre" then
     if etat.kitAVerifier then
       K.verifierKit(args[2] == "tant-pis")
       etat.kitAVerifier = nil
+      K.jalon("Debut de la base")
       sauver()
     end
     journal("Reprise de la mise en place de la base")
@@ -9708,6 +9758,7 @@ if args[1] == "base" then
   if etat.kitAVerifier then
     K.verifierKit(args[2] == "tant-pis")
     etat.kitAVerifier = nil
+    K.jalon("Debut de la base")
   end
   sauver()
   installerStartup()

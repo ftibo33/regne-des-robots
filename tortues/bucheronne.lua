@@ -40,6 +40,7 @@
 --                          fait a chaque demarrage
 --      bucheronne etat     ce qu'elle sait de ses arbres
 --      bucheronne journal [n]   les n dernieres lignes du journal (fichier « journal »)
+--      bucheronne jalons   les grandes etapes, avec leur date (fichier « jalons »)
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -159,6 +160,11 @@ local function journal(msg)
   print(pos .. " " .. msg)
   if radio and radio.journal then pcall(radio.journal, pos, msg) end   -- fichier « journal »
   signaler(msg)
+end
+
+-- Grandes etapes, notees une seule fois dans le fichier « jalons » (radio.lua).
+local function jalon(texte, detail)
+  if radio and radio.jalon then radio.jalon(texte, detail) end
 end
 
 -- ---------------------------------------------------------------------
@@ -523,6 +529,7 @@ local function planter(a, s)
     s.plante = maintenant()
     s.echecs = nil
     journal("Pousse plantee en " .. a.cle)
+    jalon("Premiere pousse plantee")
     return true
   end
   s.echecs = (s.echecs or 0) + 1
@@ -1258,6 +1265,7 @@ local function tournee(permis, buches, urgence)
           b.buches = (b.buches or 0) + gain
           journal(("Arbre %s coupe : %d buche(s), %s carburant%s"):format(a.cle, gain,
             tostring(depense), balaye and ", feuilles balayees" or ""))
+          jalon("Premier arbre coupe", gain .. " buches")
           s = { degage = true, ratisse = true, reste = (fini == false) or nil }   -- reste : a finir depuis le haut du site
           local tCoupe = maintenant()
           local p, pe = planter(a, s)
@@ -1389,6 +1397,12 @@ local args = { ... }
 if args[1] == "journal" then
   if radio and radio.afficherJournal then radio.afficherJournal(tonumber(args[2]))
   else print("Journal indisponible (radio.lua absent : tape 'maj').") end
+  return
+end
+
+if args[1] == "jalons" then
+  if radio and radio.afficherJalons then radio.afficherJalons()
+  else print("Jalons indisponibles (radio.lua absent : tape 'maj').") end
   return
 end
 
