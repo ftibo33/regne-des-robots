@@ -151,7 +151,7 @@ for _, graine in ipairs({ false, 41, 977 }) do
   local kit = {}
   for i = 2, #KIT do kit[#kit + 1] = KIT[i] end
   local S = base(kit)
-  verifier(lancer(S, graine or nil) and total(S, OBS) == 1, "1 Obsidian sans Dirt fournie, graine " .. tostring(graine))
+  verifier(lancer(S, graine or nil) and total(S, OBS) >= 1, "Obsidian sans Dirt fournie (coupee juste a la fin, elle en refait une), graine " .. tostring(graine))
   installe(S)
 end
 

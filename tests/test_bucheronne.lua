@@ -531,7 +531,10 @@ for _, cas in ipairs({ { nom = "sans Shears", sans = true }, { nom = "coffre" },
   else
     verifier(n >= 64 and n <= 64 + 30, cas.nom .. " : " .. n .. " feuilles")
     verifier(compte(S.t.inv, nom(SHEARS)) == 1 and compte(S.depot.inv, nom(SHEARS)) == 0, "elle garde les Shears")
-    verifier(tout:find("feuille(s) cueillie(s)", 1, true) ~= nil, "l'ecrit au journal")
+    local dites = 0
+    for k in tout:gmatch("Feuilles : (%d+) cueillie") do dites = dites + tonumber(k) end
+    verifier(dites == n, ("feuilles dites au journal : %d sur %d"):format(dites, n))
+    verifier(tout:find("Feuilles : %d+ deposee") ~= nil, "le depot des feuilles aussi")
     local g, d = S.t.gauche, S.t.droite
     verifier((cas.inverse and d or g) == MODEM, "modem remis a sa place")
     verifier((cas.inverse and g or d) == "minecraft:diamond_pickaxe", "pioche intacte")

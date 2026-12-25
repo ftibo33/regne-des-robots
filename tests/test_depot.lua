@@ -127,6 +127,36 @@ do
   verifier(compte(d, "minecraft:dirt") == 64, "terre ramenee a 64 (" .. compte(d, "minecraft:dirt") .. ")")
 end
 
+print("2d. redstone : 512 au plus, meme purges suspendues")
+do
+  local S = base(1000)
+  local d = S.depot.inv
+  for i = 1, 33 do d[i] = { name = "minecraft:redstone", count = 64 } end
+  d[34] = { name = "minecraft:blaze_powder", count = 64 }
+  d[35] = { name = "minecraft:blaze_powder", count = 64 }
+  local ok, err = sim.lancer(S, PROG, "atelier")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  verifier(tout(S, "minecraft:redstone") == 512, "2112 redstone ramenees a 512 (" .. tout(S, "minecraft:redstone") .. ")")
+  verifier(compte(d, "minecraft:blaze_powder") == 128, "poudre de blaze intacte")
+  verifier(table.concat(S.sortie, "\n"):find("je laisse son minerai", 1, true) ~= nil, "le dit au journal")
+end
+
+print("2e. redstone : pas de plafond tant que les 128 Blaze Powder ne sont pas faites")
+do
+  local S = base(1000)
+  S.depot.inv[34] = { name = "minecraft:blaze_powder", count = 64 }
+  for i = 1, 33 do S.depot.inv[i] = { name = "minecraft:redstone", count = 64 } end
+  S.arretSi = function() return S.fabrique and S.fabrique["minecraft:redstone_block"] end
+  sim.lancer(S, PROG, "atelier")
+  verifier(tout(S, "minecraft:redstone") + 9 * tout(S, "minecraft:redstone_block") == 2112, "rien de jete avant la poudre")
+  S.arretSi = nil
+  local ok, err = sim.lancer(S, PROG, "reprendre")
+  verifier(ok, "termine sans erreur " .. tostring(err))
+  local p = tout(S, "minecraft:blaze_powder")
+  verifier(p > 64 and p < 128 and tout(S, "minecraft:redstone") + 9 * (p - 64 + tout(S, "minecraft:redstone_block")) == 2112,
+    ("toute la redstone est la ou en poudre (%d poudres)"):format(p))
+end
+
 print("3. reservoir presque plein : on ne brule pas au-dela")
 do
   local S = base(19990)

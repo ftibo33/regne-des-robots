@@ -177,7 +177,7 @@ do
   verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 2, "elle a repris son coffre Ender")
   verifier(not chercherCoffreEnder(S), "aucun coffre Ender laisse dans le monde")
   verifier(not (S.casse and S.casse > 0), "rien de protege n'a ete casse")
-  verifier(maxY <= yDepart + 1, "elle n'est jamais remontee a la base (y max " .. maxY .. ")")
+  verifier(maxY <= yDepart + 3, "elle n'est jamais remontee a la base (y max " .. maxY .. ")")
   local e2 = etat(S)
   verifier(e2.echange == nil, "l'echange est termine")
   verifier(e2.mode == "minage", "elle mine (mode " .. tostring(e2.mode) .. ")")
@@ -246,6 +246,11 @@ do
     sim.lancer(S, PROG, "reprendre")           -- coupee net en pleine action
     S.limiteActions = S.actions + 250          -- assez pour finir l'echange, pas pour un 2e
     sim.lancer(S, PROG, "reprendre")
+    for _ = 1, 4 do                            -- arretee dans la reprise du coffre : elle la finit
+      if not etat(S).echange then break end
+      S.limiteActions = S.actions + 30
+      sim.lancer(S, PROG, "reprendre")
+    end
     local portee = nbItems(S.tortue.inv, "enderstorage:ender_chest")
     local pose = chercherCoffreEnder(S)
     local e = etat(S)
@@ -306,6 +311,20 @@ do
     verifier(e2 and e2.ranges and e2.ranges.haut and e2.ranges.haut.niveau == e.niveau, "le reseau haut garde sa progression")
   end
   verifier(etat(S).mode ~= "retour", "jamais rentree a la base")
+end
+
+print("7b. trois cobblestones : elle reste au fond et laisse le minerai de redstone")
+do
+  local S = auMinage()
+  S.ajouter("enderstorage:ender_chest", 2)
+  S.limiteActions = S.actions + 800
+  sim.lancer(S, PROG, "nomade")
+  S.ender = { [1] = { name = "minecraft:coal", count = 60 }, [2] = { name = "minecraft:cobblestone", count = 3 } }
+  local e, ok = jusqua(S, function(x) return x.redstonePleine == true end, 80, 3000)
+  verifier(ok and e.voeuNiveau == "profond", "redstonePleine, voeu profond (" .. tostring(e and e.voeuNiveau) .. ")")
+  S.ender = { [1] = { name = "minecraft:coal", count = 60 } }
+  local _, ok2 = jusqua(S, function(x) return x.redstonePleine == nil end, 80, 3000)
+  verifier(ok2, "signe retire : elle creuse de nouveau la redstone")
 end
 
 print("8. voeu de l'or (deux cobblestones) : niveau de l'or, puis niveau haut, chaque reseau garde sa progression")

@@ -2163,7 +2163,23 @@ K.PLAFOND_DEPOT = {
 K.PLAFOND_TOUJOURS = {
   ["minecraft:apple"] = 0,
   ["minecraft:wheat_seeds"] = 0,
+  -- demande de Frank, 25 dec. : 512 = une case de Drawer 2x2. Le plus gros besoin
+  -- d'un coup est de 216 (24 Blaze Powder pour deux Ender Chests), et 256 restent
+  -- a cote des 128 poudres de K.LIMITE_POUDRE. Seulement une fois ces 128 poudres
+  -- faites (Frank) : avant, la redstone s'accumule pour les faire.
+  [K.REDSTONE] = 512,
 }
+-- Au plafond, le minerai de redstone n'est plus creuse expres (K.estMinerai) ;
+-- il l'est de nouveau sous K.REDSTONE_REPRISE.
+K.REDSTONE_REPRISE = 384
+function K.redstoneSuffit(stock, poudre)
+  local pleine = poudre >= K.LIMITE_POUDRE and stock >= (etat.redstonePleine and K.REDSTONE_REPRISE or K.PLAFOND_TOUJOURS[K.REDSTONE])
+  if pleine == (etat.redstonePleine == true) then return end
+  etat.redstonePleine = pleine or nil
+  sauver()
+  journal(pleine and ("Redstone : %d au depot, je laisse son minerai"):format(stock)
+    or ("Redstone : %d au depot, je creuse de nouveau son minerai"):format(stock))
+end
 -- PURGES SUSPENDUES (decision de Frank, 23 dec., le temps de son nouveau plan) :
 -- terre, lapis, batons, surplus de sable et de quartz restent au depot. Le
 -- regroupement des piles continue, et les plafonds de sable (recolte) et de
@@ -2218,6 +2234,11 @@ function K.plafonnerDepot()
   for nom, plafond in pairs(tous) do
     orienter(2)
     local stock = compterDans("front", estNom(nom))
+    if stock and nom == K.REDSTONE then
+      local poudre = compterDans("front", estNom(K.POUDRE)) or 0
+      K.redstoneSuffit(stock, poudre)
+      if poudre < K.LIMITE_POUDRE then plafond = math.huge end
+    end
     local excedent = stock and stock - plafond or 0
     local essais = 0
     while excedent > 0 and slotsLibres() > 3 and essais < 20 do
@@ -9259,6 +9280,7 @@ end
 
 function K.estMinerai(nom)
   if nom:find("copper_ore", 1, true) then return etat.cuivreManque == true end
+  if nom:find("redstone_ore", 1, true) then return not etat.redstonePleine end
   if nom == K.OBSIDIENNE then return K.manqueObsidienne() > 0 end   -- Ender Chests (K.coffresEnder)
   return (nom:match("_ore$") ~= nil or nom == "minecraft:ancient_debris")
     and not estAJeter(nom)
@@ -10602,7 +10624,9 @@ end
 -- Le voeu de la gardienne : des cobblestones dans le coffre. 1 = « il faut du
 -- fer, va au niveau haut », 2 = « il faut de l'or, va au niveau de l'or ».
 -- La mineuse ne depose jamais de cobblestone (elle en garde 64 et jette le
--- reste), donc c'est sans ambiguite. nil : illisible.
+-- reste), donc c'est sans ambiguite. nil : illisible. 3 de plus = « assez de
+-- redstone au depot, laisse son minerai » (2e valeur). Une mineuse d'avant le 25
+-- dec. lirait « or » : mettre a jour les deux tortues ensemble.
 K.MARQUEUR_HAUT = "minecraft:cobblestone"
 K.VOEUX = { [0] = "profond", [1] = "haut", [2] = "or" }
 function K.lireVoeu()
@@ -10612,7 +10636,7 @@ function K.lireVoeu()
   for _, it in pairs(liste) do
     if it.name == K.MARQUEUR_HAUT then n = n + (it.count or 1) end
   end
-  return K.VOEUX[math.min(n, 2)]
+  return K.VOEUX[math.min(n % 3, 2)], n >= 3
 end
 
 -- Echange complet avec le coffre Ender, a l'endroit ou elle se trouve. Chaque
@@ -10653,8 +10677,11 @@ function K.echangeEnder(raison)
     sauver()
   end
   if etat.echange == "echange" or etat.echange == "attente" then
-    local voeu = K.lireVoeu()
-    if voeu ~= nil then etat.voeuNiveau, etat.voeuHaut = voeu, nil end
+    local voeu, redstone = K.lireVoeu()
+    if voeu ~= nil then
+      etat.voeuNiveau, etat.voeuHaut = voeu, nil
+      etat.redstonePleine = redstone or nil
+    end
     local tours = 0
     while true do
      K.deposerDansEnder()
@@ -10963,9 +10990,12 @@ function K.jumeauService()
         end
       end
       -- le voeu : une cobblestone du coffre veut dire « niveau haut »
-      if voulu ~= "profond" then
-        local pose = K.poserVoeu(voulu == "or" and 2 or 1)
-        if pose ~= (voulu == "or" and 2 or 1) then
+      local signe = ({ haut = 1, ["or"] = 2 })[voulu] or 0
+      -- jamais un signe a moitie pose : il voudrait dire autre chose
+      if etat.redstonePleine and compterInventaire(estNom(K.MARQUEUR_HAUT)) >= signe + 3 then signe = signe + 3 end
+      if signe > 0 then
+        local pose = K.poserVoeu(signe)
+        if pose ~= signe then
           journal(("Voeu : %d cobblestone(s) posee(s) dans le jumeau"):format(pose))
         end
       end
