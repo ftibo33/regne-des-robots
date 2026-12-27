@@ -78,7 +78,7 @@ local function base(opts)
         while S.bloc(x, yy, z) and (S.bloc(x, yy, z).name == LIANE or S.bloc(x, yy, z).name == FLEUR) do yy = yy - 1 end
         if S.bloc(x, yy, z) == nil and not (S.t.x == x and S.t.y == yy and S.t.z == z) then
           local k2 = y - yy
-          if k2 == 3 or k2 == 7 then S.poser(x, yy, z, { name = FLEUR, rien = true, state = { age = 0 } })
+          if k2 % 4 == 3 then S.poser(x, yy, z, { name = FLEUR, rien = true, state = { age = 0 } })
           else S.poser(x, yy, z, { name = LIANE, rien = true }) end
         end
       end
@@ -131,7 +131,7 @@ do
   verifier(ok, "tourne sans erreur " .. tostring(err))
   intacte(S, "")
   verifier(S.bloc(1, 0, -5) == nil and S.bloc(1, 0, -12) == nil, "allee degagee")
-  verifier(S.bloc(0, 9, -6) ~= nil and S.bloc(0, 9, -6).name == "minecraft:cobblestone", "plafond au-dessus de la liane (0,9,-6)")
+  verifier(S.bloc(0, 17, -6) ~= nil and S.bloc(0, 17, -6).name == "minecraft:cobblestone", "plafond au-dessus de la liane (0,17,-6)")
   verifier((S.recoltes or 0) >= 4, ("lianes recoltees : %d"):format(S.recoltes or 0))
   verifier(compte(S.depot.inv, nom(PERLE)) > 0, ("perles au depot : %d"):format(compte(S.depot.inv, nom(PERLE))))
   local graines = 0
@@ -199,7 +199,7 @@ do
   verifier((S.recoltes or 0) == 0, "aucune recolte avant maturite (6 h) : " .. tostring(S.recoltes))
   local n = 0
   for _, b in pairs(S.blocs) do if b and b.name == FLEUR then n = n + 1 end end
-  verifier(n == 8, "8 fleurs encore en place : " .. n)
+  verifier(n == 16, "16 fleurs encore en place : " .. n)
 end
 
 print("1f. une ferme deja plantee (ancien etat : 'sol' ancien) n'est pas recoltee verte")
@@ -232,7 +232,7 @@ do
   local ok, err = lancer(S)
   verifier(ok, "tourne sans erreur " .. tostring(err))
   intacte(S, "")
-  verifier(S.bloc(2, 9, -12) ~= nil and S.bloc(2, 9, -12).name == "minecraft:cobblestone", "ferme prete")
+  verifier(S.bloc(2, 17, -12) ~= nil and S.bloc(2, 17, -12).name == "minecraft:cobblestone", "ferme prete")
   local graines = 0
   for _, b in pairs(S.blocs) do if b and b.name == GRAINE then graines = graines + 1 end end
   verifier(graines == 0, "rien de plante")
@@ -294,8 +294,8 @@ end
 print("7. site boise et vallonne : feuilles, tronc, bosse")
 do
   local S = base()
-  S.poser(0, 9, -6, { name = "minecraft:oak_leaves" })
-  S.poser(2, 9, -8, { name = "minecraft:oak_log" })
+  S.poser(0, 17, -6, { name = "minecraft:oak_leaves" })
+  S.poser(2, 17, -8, { name = "minecraft:oak_log" })
   for y = 0, 3 do S.poser(2, y, -10, { name = "minecraft:dirt" }); S.poser(1, y, -10, { name = "minecraft:stone" }) end
   S.fin = 3 * 3600
   local ok, err = lancer(S)
@@ -303,7 +303,7 @@ do
   local plafonds = 0
   for _, x in ipairs({ 0, 2 }) do
     for _, z in ipairs({ -6, -8, -10, -12 }) do
-      if S.bloc(x, 9, z) and S.bloc(x, 9, z).name == "minecraft:cobblestone" then plafonds = plafonds + 1 end
+      if S.bloc(x, 17, z) and S.bloc(x, 17, z).name == "minecraft:cobblestone" then plafonds = plafonds + 1 end
     end
   end
   verifier(plafonds == 8, "8 cobblestones en plafond : " .. plafonds)
@@ -315,8 +315,8 @@ do
   local S = base()
   S.fin = 1200
   lancer(S)
-  verifier(S.bloc(0, 8, -6) and S.bloc(0, 8, -6).name == GRAINE, "graine plantee")
-  for y = 0, 8 do S.poser(0, y, -6, nil) end
+  verifier(S.bloc(0, 16, -6) and S.bloc(0, 16, -6).name == GRAINE, "graine plantee")
+  for y = 0, 16 do S.poser(0, y, -6, nil) end
   S.fin = S.temps + 3 * 3600
   local ok, err = lancer(S)
   verifier(ok, "tourne sans erreur " .. tostring(err))
@@ -365,7 +365,28 @@ do
   local ok, err = lancer(S)
   verifier(ok, "tourne sans erreur " .. tostring(err))
   verifier((S.recoltes or 0) >= 4, "recoltes sous terre : " .. tostring(S.recoltes))
-  verifier(S.bloc(0, 9, -6) == nil, "rien pose en surface")
+  verifier(S.bloc(0, 9, -6) == nil and S.bloc(0, 17, -6) == nil, "rien pose en surface")
+  verifier((S.fleursCassees or 0) == 2 * S.recoltes, "lianes de 9 gardees : 2 fleurs par recolte")
+end
+
+print("12. lianes de 17 : 4 fleurs ; une ferme de 9 en surface garde sa taille")
+do
+  local S = base()
+  S.fin = 40 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier((S.recoltes or 0) >= 4 and S.fleursCassees == 4 * S.recoltes,
+    ("4 fleurs par recolte : %s / %s"):format(tostring(S.fleursCassees), tostring(S.recoltes)))
+  local A = base()
+  local f = io.open(A.dossier .. "/ferme", "w")
+  f:write(A.textutils.serialize({ construite = true, surface = true, lianes = {}, perles = 0, recoltes = 0 })); f:close()
+  for _, z in ipairs({ -6, -8, -10, -12 }) do
+    for _, x in ipairs({ 0, 2 }) do A.poser(x, 9, z, { name = "minecraft:cobblestone" }) end
+  end
+  A.fin = 30 * 3600
+  ok, err = lancer(A)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier((A.recoltes or 0) >= 4 and A.fleursCassees == 2 * A.recoltes, "ferme de 9 : 2 fleurs par recolte")
 end
 
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
