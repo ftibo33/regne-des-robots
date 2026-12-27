@@ -377,6 +377,33 @@ do
   verifier(not S.casse, "aucun coffre, four ou poubelle casse")
 end
 
+print("12f. rentree l'inventaire plein : elle vide d'abord, puis reprend les buches du depot")
+do
+  local S = base({ kit = { { "minecraft:crafting_table", 1 }, { "minecraft:cobblestone", 32 } },
+    monde = prairie, charbon = 64 })
+  S.reglages = { RAYON_SABLE = 4 }
+  local plein, vide, reprise, lu = false, nil, nil, 0
+  S.surTemps = function()
+    if S.temps > 2000 and not plein then
+      plein = true
+      S.depot.inv[1] = { name = "minecraft:oak_log", count = 64 }
+      for i = 1, 16 do
+        if not S.t.inv[i] then S.t.inv[i] = { name = "minecraft:iron_ingot", count = 64 } end
+      end
+    end
+    if plein and not vide and compte(S.depot.inv, "minecraft:iron_ingot") > 0 then vide = S.temps end
+    while lu < #S.sortie do
+      lu = lu + 1
+      if plein and not reprise and S.sortie[lu]:find("reprise(s) au depot pour le charbon", 1, true) then reprise = S.temps end
+    end
+    if S.temps > 5000 then error("FIN_TEST", 0) end
+  end
+  local ok, err = sim.lancer(S, PROG, "atelier", "veille")
+  verifier(not ok and err == "FIN_TEST", "tourne : " .. tostring(err))
+  verifier(vide ~= nil and reprise ~= nil and reprise - vide < 120,
+    ("buches reprises au meme passage (depot %s s, buches %s s)"):format(tostring(vide and math.floor(vide)), tostring(reprise and math.floor(reprise))))
+end
+
 print("13. cuivre trouve en carriere : garde et cuit en lingots (plus jete)")
 do
   local function cuivre(x, y, z)

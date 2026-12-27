@@ -37,7 +37,8 @@ local monde = function(x, y, z)
   if y > h then return nil end
   if y == h then return { name = "minecraft:grass_block" } end
   if y >= h - 3 then return { name = "minecraft:dirt" } end
-  if y <= -41 then return { name = "minecraft:bedrock" } end
+  -- assez profond pour que les galeries (niveau de l'or = fond + 41) restent sous terre
+  if y <= -61 then return { name = "minecraft:bedrock" } end
   return { name = "minecraft:stone" }
 end
 

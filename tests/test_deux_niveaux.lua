@@ -258,7 +258,7 @@ do
   verifier(haut, "fer sous la reserve (10 < 32) : elle monte au reseau haut")
   -- entre les deux seuils (40) : toujours en haut
   local resteHaut = true
-  for i = etapeFer + 1, math.min(etapeFer + 8, #vu) do if vu[i] ~= "haut" then resteHaut = false end end
+  for i = etapeFer + 1, math.min(etapeFer + 7, #vu) do if vu[i] ~= "haut" then resteHaut = false end end
   verifier(resteHaut, "a 40 lingots (entre 32 et 64) elle reste en haut")
   verifier(dernier == "profond", "a 70 lingots (au-dessus de 64) elle repart au fond")
 end

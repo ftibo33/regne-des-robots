@@ -12,17 +12,19 @@
 --  fleur mure donne une perle. En cassant un bloc, toute la liane tombe ;
 --  le bloc du bas rend toujours sa graine.
 --
---  La ferme est sous terre, derriere la base (rien n'y passe : ni la
---  carriere, devant, ni la recolte de sable, en surface) :
+--  La ferme est en surface, derriere la base (sous terre, l'eau l'a
+--  inondee : la liane ne pousse que dans l'air, et l'eau qui coule emporte
+--  la graine). La bucheronne n'y creuse jamais, la pionniere la contourne.
 --
 --    vue de dessus, coordonnees de la base (x : droite, z : avant)
---      z = -4   [berceau] (1,0,-4) : passage vers le puits
---      z = -5             [puits]  descend en x = 1 jusqu'au plancher
+--      z = -4   [berceau] (0,0,-4)
+--      z = -5             [entree] (1,0,-5) : elle y attend
 --      z = -6   [L]       [allee]  [L]
 --      z = -8   [L]       [allee]  [L]      L : lianes en x = 0 et x = 2
 --      ...                                   (NB_RANGS rangs)
---    vue de cote : plafond (roche) en PLANCHER + HAUTEUR, la liane pend
---    de dessous jusqu'au plancher, la tortue roule dans l'allee (x = 1).
+--    vue de cote : une cobblestone en l'air (y = PLANCHER + HAUTEUR) au-dessus
+--    de chaque liane, qui pend jusqu'au sol ; la tortue vole dans l'allee
+--    (x = 1). Les cobblestones, elle les creuse sous l'allee (puits rebouche).
 --
 --  Les fleurs (vrilles) naissent a l'age 0 et murissent tres lentement
 --  (age 0..15, ~7 h en moyenne) ; casser la liane fait tomber les perles
@@ -51,7 +53,11 @@
 -- ---------------------------------------------------------------------
 -- Reglages
 -- ---------------------------------------------------------------------
-local PLANCHER = -14        -- couche ou roule la tortue dans la salle (y)
+local PLANCHER = 0          -- couche ou roule la tortue dans la ferme (y)
+local PLANCHER_SALLE = -14  -- ferme deja creusee sous terre par l'ancien programme
+local Z_CARRIERE = -7       -- elle creuse ses cobblestones sous l'allee, ici
+local PROF_CARRIERE = 20
+local VERIF_GRAINE = 3600   -- s de jeu entre deux controles d'une graine pas encore au sol
 local HAUTEUR = 9           -- longueur des lianes (fleurs a 4 et 8 blocs)
 local NB_RANGS = 4          -- rangs de 2 lianes : 8 lianes
 local AGE_MUR = 15          -- age d'une fleur (vrille) mure : 0..15
@@ -70,7 +76,7 @@ local FICHIER_ETAT = "etat_fermiere"
 local FICHIER_FERME = "ferme"
 local X_ALLEE = 1
 local Z_PUITS = -5
-local HAUT_LIANE = PLANCHER + HAUTEUR - 1   -- case de la graine
+local HAUT_LIANE    -- case de la graine (fixe apres lecture du fichier « ferme »)
 local COBBLE = "minecraft:cobblestone"
 
 local DX = { [0] = 0, 1, 0, -1 }
@@ -124,6 +130,13 @@ local function lireFerme()
   return f
 end
 local function ecrireFerme(f) ecrireTable(FICHIER_FERME, f) end
+
+-- Une ferme creusee sous terre par l'ancien programme reste ou elle est.
+do
+  local f = lireTable(FICHIER_FERME)
+  if f and f.construite and not f.surface then PLANCHER = PLANCHER_SALLE end
+  HAUT_LIANE = PLANCHER + HAUTEUR - 1
+end
 
 
 -- ---------------------------------------------------------------------
@@ -413,8 +426,69 @@ local function libres()
   return n
 end
 
+-- Blocs qui font un plafond : la cobblestone d'abord.
+local PLAFOND = { COBBLE, "minecraft:cobbled_deepslate", "minecraft:stone", "minecraft:andesite",
+  "minecraft:diorite", "minecraft:granite", "minecraft:tuff", "minecraft:dirt" }
+local function estPlafond(nom)
+  if nom == "minecraft:grass_block" then return true end
+  for _, n in ipairs(PLAFOND) do if nom == n then return true end end
+  return false
+end
+
+local function slotPlafond()
+  for _, n in ipairs(PLAFOND) do
+    local s = trouver(function(x) return x == n end)
+    if s then return s end
+  end
+  return nil
+end
+
+-- Creuse sous l'allee jusqu'a avoir n cobblestones, puis remonte en rebouchant
+-- avec la terre. S'arrete avant l'eau, la lave ou un vide.
+local function chercherPierre(n)
+  local function assez() return compter(function(x) return x == COBBLE end) >= n end
+  if assez() then return true end
+  local ok, err = allerA(X_ALLEE, PLANCHER, Z_CARRIERE)
+  if not ok then return false, err end
+  journal("Je creuse sous l'allee pour les cobblestones du plafond")
+  while not assez() and etat.y > -PROF_CARRIERE do
+    local vu, bloc = turtle.inspectDown()
+    if not vu or bloc.name:find("water") or bloc.name:find("lava") or bloc.name == "minecraft:bedrock" then break end
+    if not pas("bas", 0, -1, 0) then break end
+  end
+  while etat.y < PLANCHER do
+    ok, err = pas("haut", 0, 1, 0)
+    if not ok then return false, err end
+    -- la terre qu'elle a va en haut du puits
+    local s = trouver(function(x) return x == "minecraft:dirt" end)
+    if s and etat.y - 1 >= -compter(function(x) return x == "minecraft:dirt" end) then turtle.select(s); turtle.placeDown(); turtle.select(1) end
+  end
+  return true
+end
+
+-- Sous la case de la graine (y = HAUT_LIANE) : une cobblestone au-dessus d'elle
+-- (les feuilles, un tronc, le vide ne tiennent pas).
+local function poserPlafond()
+  local vu, bloc = turtle.inspectUp()
+  if vu and estPlafond(bloc.name) then return true end
+  if vu and not (bloc.name:find("water") or bloc.name:find("lava")) then
+    if not creuserTout("haut") then return false end
+  end
+  local s = slotPlafond()
+  if not s then return false end
+  turtle.select(s)
+  local pose = turtle.placeUp()
+  turtle.select(1)
+  return pose
+end
+
 local function construire()
-  journal("Je creuse la salle de la ferme")
+  local surface = PLANCHER == 0
+  journal(surface and "Je prepare la ferme derriere la base" or "Je creuse la salle de la ferme")
+  if surface then
+    local ok, err = chercherPierre(#LIANES)
+    if not ok then return false, err end
+  end
   for z = Z_PUITS, Z_FOND, -1 do
     local ok, err = allerA(X_ALLEE, PLANCHER, z)
     if not ok then return false, err end
@@ -424,22 +498,21 @@ local function construire()
       for y = PLANCHER, HAUT_LIANE - 1 do
         ok, err = allerA(X_ALLEE, y, z)
         if not ok then return false, err end
-        tourner(3); creuserTout("avant")
-        tourner(1); creuserTout("avant")
+        for _, d in ipairs({ 3, 1 }) do
+          tourner(d)
+          local vu, bloc = turtle.inspect()
+          if vu and bloc.name:find("water") then
+            journal(("Attention : de l'eau dans la ferme en %d,%d,%d"):format(d == 3 and 0 or 2, y, z))
+          else
+            creuserTout("avant")
+          end
+        end
         if libres() < 3 then jeterGravats() end
       end
       for _, x in ipairs({ 0, 2 }) do
-        ok, err = allerA(x, HAUT_LIANE - 1, z)
-        if ok then ok, err = axe("y", HAUT_LIANE) end
+        ok, err = allerA(x, HAUT_LIANE, z)
         if not ok then return false, err end
-        -- plafond : il faut un bloc plein au-dessus de la graine
-        local vu, bloc = turtle.inspectUp()
-        if not vu or bloc.name:find("water") or bloc.name:find("lava") then
-          local s = trouver(function(n) return n == COBBLE end)
-          if s then turtle.select(s); turtle.placeUp(); turtle.select(1) end
-        end
-        ok, err = axe("y", HAUT_LIANE - 1)
-        if not ok then return false, err end
+        if not poserPlafond() then return false, ("pas de bloc pour le plafond en %d,%d"):format(x, z) end
       end
       ok, err = allerA(X_ALLEE, PLANCHER, z)
       if not ok then return false, err end
@@ -449,9 +522,10 @@ local function construire()
   jeterGravats()
   local f = lireFerme()
   f.construite = true
+  f.surface = surface or nil
   ecrireFerme(f)
-  journal("Salle de la ferme prete")
-  jalon("Salle de la ferme prete")
+  journal("Ferme prete")
+  jalon("Ferme des perles prete")
   return true
 end
 
@@ -476,6 +550,19 @@ local function planter(l)
   journal("Graine plantee en " .. l.cle)
   jalon("Premiere graine plantee")
   return ok, err
+end
+
+-- La graine plantee est-elle toujours sous son plafond ? (l'eau l'emporte)
+-- Elle monte dans l'allee jusqu'a sa hauteur.
+local function graineLa(l)
+  local ok, err = allerA(X_ALLEE, HAUT_LIANE, l.z)
+  if not ok then return nil, err end
+  tourner(l.x < X_ALLEE and 3 or 1)
+  local vu, bloc = turtle.inspect()
+  local la = vu and estLiane(bloc.name) or false
+  ok, err = allerA(X_ALLEE, PLANCHER, l.z)
+  if not ok then return nil, err end
+  return la
 end
 
 -- Ramasse ce qui est tombe devant elle (la liane cassee).
@@ -513,6 +600,14 @@ local function regarder(l)
   tourner(l.x < X_ALLEE and 3 or 1)
   local vu, bloc = turtle.inspect()
   if vu and estLiane(bloc.name) then return bloc end
+  if vu and bloc.name:find("water") then
+    etat.eau = etat.eau or {}
+    if not etat.eau[l.cle] then
+      etat.eau[l.cle] = true
+      sauver()
+      journal("Attention : de l'eau dans la ferme en " .. l.cle)
+    end
+  end
   return false
 end
 
@@ -642,6 +737,12 @@ local function tournee(forcer)
         local bloc, err = regarder(l)
         if bloc == nil then return false, err end
         local t = maintenant()
+        -- l'heure du jeu peut reculer (`/time set`) : ne pas attendre une date
+        -- devenue lointaine
+        if (s.sol or 0) > t then s.sol = t end
+        if (s.plante or 0) > t then s.plante = t end
+        if (s.verif or 0) > t + AGE_MUR * PAS_MIN then s.verif = nil end
+        if (s.graine or 0) > t + VERIF_GRAINE then s.graine = nil end
         if bloc then
           s.vu = { name = bloc.name, state = bloc.state }
           if not s.sol then
@@ -652,6 +753,15 @@ local function tournee(forcer)
           if forcer or t >= (s.verif or 0) then aControler = true end
         elseif s.sol then
           s = {}                -- cassee ou recoltee a la main
+        elseif s.plante and t >= (s.graine or s.plante + VERIF_GRAINE) then
+          local la, errG = graineLa(l)
+          if la == nil then return false, errG end
+          if la then
+            s.graine = t + VERIF_GRAINE
+          else
+            journal("Liane " .. l.cle .. " : la graine n'est plus la (eau ?)")
+            s = {}
+          end
         end
         f.lianes[l.cle] = s
       end
