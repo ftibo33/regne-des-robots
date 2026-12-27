@@ -14,7 +14,7 @@ end
 local SITE_X, SITE_Z = 128, 0      -- coordonnees monde du centre du bon site
 
 -- Sol : pierre partout, sauf autour du site (herbe, sable, riviere, arbres).
-local function monde(avecArbres)
+local function monde(avecArbres, sansEau)
   return function(x, y, z)
     local X, Z = z, x
     local dx, dz = X - SITE_X, Z - SITE_Z
@@ -28,7 +28,7 @@ local function monde(avecArbres)
       return nil
     end
     if y == -1 and pres then
-      if dz <= -16 and dz >= -19 then return { name = "minecraft:water" } end
+      if not sansEau and dz <= -16 and dz >= -19 then return { name = "minecraft:water" } end
       if dz <= -13 and dz >= -15 then return { name = "minecraft:sand" } end
       return { name = "minecraft:grass_block" }
     end
@@ -37,8 +37,8 @@ local function monde(avecArbres)
   end
 end
 
-local function nouvelle(avecArbres, charbon)
-  local S = sim.nouveau({ fuel = 0, monde = monde(avecArbres) })
+local function nouvelle(avecArbres, charbon, sansEau)
+  local S = sim.nouveau({ fuel = 0, monde = monde(avecArbres, sansEau) })
   S.geoF0 = 1
   S.tortue.gauche = "advancedperipherals:chunk_controller"
   S.ajouter("advancedperipherals:geo_scanner", 1)
@@ -114,6 +114,27 @@ do
   local S = nouvelle(true, 5)
   lancer(S, "est", "2500")
   verifier(etat(S) == nil and aLaMaison(S), "reste sur place")
+end
+
+print("Scenario 5 : peu de charbon, elle coupe des arbres et les cuit")
+do
+  local S = nouvelle(true, 22, true)   -- des arbres, mais aucun bon site
+  S.ajouter("minecraft:furnace", 1)
+  lancer(S, "est", "128")
+  local e = etat(S)
+  local journal = table.concat(S.sortie, "\n")
+  local buches = tonumber(journal:match("Ravitaillement : (%d+) buches"))
+  verifier(buches and buches > 0, "des buches coupees : " .. tostring(buches))
+  local charbon, four = 0, 0
+  for _, it in pairs(S.tortue.inv) do
+    if it.name == "minecraft:charcoal" or it.name == "minecraft:coal" then charbon = charbon + it.count end
+    if it.name == "minecraft:furnace" then four = four + it.count end
+  end
+  -- parti avec 22 charbons : ce qui depasse vient des arbres
+  local total = S.pas + S.tortue.fuel + 80 * charbon
+  verifier(total > 22 * 80, "charbon de bois produit : carburant " .. total .. " pour 1760 emportes")
+  verifier(four == 1, "four repris")
+  verifier(e and e.phase == "fini" and aLaMaison(S), "rentree")
 end
 
 if echecs > 0 then print(echecs .. " echec(s)"); os.exit(1) end

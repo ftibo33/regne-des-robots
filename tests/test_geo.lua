@@ -359,7 +359,8 @@ do
     S.limiteActions = S.actions + 3000
     sim.lancer(S, PROG, "reprendre")
     e = etat(S)
-    if e.scannerPose then break end
+    -- ne pas s'arreter au milieu de la livraison (la coupure depend du nombre d'actions)
+    if e.scannerPose and nbItems(S.ender, "advancedperipherals:geo_scanner") == 1 then break end
   end
   if not e.scannerFait then
     local jj = lireFichier(S.dossier .. "/journal") or ""

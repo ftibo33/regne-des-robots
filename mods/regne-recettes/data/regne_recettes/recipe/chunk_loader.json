@@ -1,0 +1,13 @@
+{
+  "neoforge:conditions": [ { "type": "neoforge:mod_loaded", "modid": "chickenchunks" } ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": { "item": "minecraft:diamond" },
+    "G": { "tag": "c:ingots/gold" },
+    "O": { "item": "minecraft:obsidian" },
+    "P": { "tag": "c:ender_pearls" }
+  },
+  "pattern": [ "DPD", "GGG", "GOG" ],
+  "result": { "count": 1, "id": "chickenchunks:chunk_loader" }
+}

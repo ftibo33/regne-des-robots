@@ -13,8 +13,9 @@
 --    eclaireuse bilan         affiche les sites trouves
 --
 --  A mettre sur la tortue : Mining Turtle avec un Chunk Controller (equipe
---  ou dans l'inventaire), un Geo Scanner, 1 Cobblestone, du charbon, et un
---  Wireless Modem si le central doit la suivre.
+--  ou dans l'inventaire), un Geo Scanner, 1 Cobblestone, du charbon, un
+--  Furnace pour se ravitailler avec des arbres, et un Wireless Modem si le
+--  central doit la suivre.
 --
 --  Reperes : les positions sont comptees depuis le depart, dans les axes du
 --  MONDE (X vers l'est, Z vers le sud, Y vers le haut). Aux coordonnees F3
@@ -37,6 +38,9 @@ K.SCANNER = "advancedperipherals:geo_scanner"
 K.PIOCHE = "minecraft:diamond_pickaxe"
 K.MODEM = "computercraft:wireless_modem_normal"
 K.COBBLE = "minecraft:cobblestone"
+K.FOUR = "minecraft:furnace"
+K.SEUIL_BOIS = 1500          -- reserve au-dela du retour en dessous de laquelle elle coupe
+K.BUCHES = 32                -- buches coupees au plus avant de les cuire
 K.MESSAGE_TOUS = 8           -- points entre deux nouvelles au central
 
 -- 0 nord, 1 est, 2 sud, 3 ouest
@@ -397,6 +401,143 @@ local function prometteur(carte)
 end
 
 -- ---------------------------------------------------------------------
+-- Ravitaillement : des troncs vus au scan, un four emporte, et elle attend
+-- posee au-dessus (meme chunk que lui : il cuit sans joueur).
+-- ---------------------------------------------------------------------
+local function estBuche(n) return n:find("_log$") ~= nil end
+
+local function reserve() return turtle.getFuelLevel() + 80 * compte(estCharbon) end
+
+local function besoinBois()
+  return not illimite() and possede(K.FOUR) and reserve() < retourCout() + K.SEUIL_BOIS
+end
+
+local function jeterRamassis()
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d and (d.name:find("sapling") or d.name == "minecraft:stick" or d.name == "minecraft:apple") then
+      turtle.select(s)
+      turtle.drop()
+    end
+  end
+  turtle.select(1)
+end
+
+-- Descend dans le tronc par le haut et coupe la colonne jusqu'en bas.
+local function couper(t)
+  if not allerY(math.max(etat.y, t.y + 10)) then return false end
+  if not allerXZ(t.x, t.z) then return false end
+  while etat.y > t.y do
+    if not descendre() then
+      local vu, b = turtle.inspectDown()
+      if not (vu and (estBuche(b.name) or b.name:find("_leaves$")) and outil(K.PIOCHE) and turtle.digDown()) then
+        break
+      end
+    end
+  end
+  return true
+end
+
+local function recupererFour()
+  local f = etat.four
+  if not f then return end
+  if etat.x ~= f[1] or etat.z ~= f[3] or etat.y ~= f[2] + 1 then
+    if not (allerY(math.max(etat.y, f[2] + 1)) and allerXZ(f[1], f[3]) and allerY(f[2] + 1)) then return end
+  end
+  local vu, b = turtle.inspectDown()
+  if vu and b.name == K.FOUR and outil(K.PIOCHE) then turtle.digDown() end
+  etat.four = nil
+  sauver()
+end
+
+local function cuire()
+  local buches = compte(estBuche)
+  if buches < 2 or not slot(K.FOUR) then return end
+  for _ = 1, 8 do
+    if not turtle.inspect() then break end
+    if not monter() then return end
+  end
+  turtle.select(slot(K.FOUR))
+  if not turtle.place() then turtle.select(1); return end
+  etat.four = { etat.x + V[cap][1], etat.y, etat.z + V[cap][2] }
+  sauver()
+  -- combustible, par le cote : du charbon, sinon des buches (1,5 cuisson chacune)
+  local aCuire = buches
+  local besoin = math.ceil(buches / 8)
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if besoin > 0 and d and estCharbon(d.name) then
+      local k = math.min(besoin, d.count)
+      turtle.select(s)
+      turtle.drop(k)
+      besoin = besoin - k
+    end
+  end
+  if besoin > 0 then
+    local bois = math.ceil(besoin * 8 / 2.5)
+    for s = 1, 16 do
+      local d = turtle.getItemDetail(s)
+      if bois > 0 and d and estBuche(d.name) then
+        local k = math.min(bois, d.count)
+        turtle.select(s)
+        turtle.drop(k)
+        bois, aCuire = bois - k, aCuire - k
+      end
+    end
+  end
+  if monter() then
+    if pas(turtle.forward, V[cap][1], 0, V[cap][2]) then
+      -- une seule sorte de buche a la fois dans le four
+      local mis, sorte = 0, nil
+      for s = 1, 16 do
+        local d = turtle.getItemDetail(s)
+        if d and estBuche(d.name) and (sorte == nil or d.name == sorte) then
+          sorte = d.name
+          turtle.select(s)
+          if turtle.dropDown() then mis = mis + d.count end
+        end
+      end
+      turtle.select(1)
+      sleep(10 * math.min(mis, aCuire) + 5)
+    end
+  end
+  turtle.select(1)
+  recupererFour()
+end
+
+local function prochedUnSite(t)
+  for _, s in ipairs(etat.sites) do
+    if math.max(math.abs(t.x - s.x), math.abs(t.z - s.z)) <= 24 then return true end
+  end
+  return false
+end
+
+-- Coupe et cuit les arbres de ce scan. Renvoie true si elle en a coupe.
+local function ravitailler(carte)
+  local troncs = {}
+  for _, t in pairs(carte.troncs) do
+    if not prochedUnSite(t) then troncs[#troncs + 1] = t end
+  end
+  if #troncs == 0 then return false end
+  table.sort(troncs, function(a, b)
+    return math.abs(a.x - etat.x) + math.abs(a.z - etat.z) < math.abs(b.x - etat.x) + math.abs(b.z - etat.z)
+  end)
+  local hauteur = etat.y
+  for _, t in ipairs(troncs) do
+    if compte(estBuche) >= K.BUCHES then break end
+    faireLePlein(retourCout() + 100)
+    if not couper(t) then break end
+    jeterRamassis()
+    allerY(hauteur)
+  end
+  local n = compte(estBuche)
+  cuire()
+  faireLePlein(retourCout() + 400)
+  journal(("Ravitaillement : %d buches, reserve %d"):format(n, reserve()))
+  return n > 0
+end
+
+-- ---------------------------------------------------------------------
 -- Note d'un site (criteres de docs/installation.md)
 -- ---------------------------------------------------------------------
 local function ceder()
@@ -591,8 +732,11 @@ local function chercher()
       local carte, err = scanAuDessus()
       if not carte then
         journal("Scan impossible : " .. tostring(err))
-      elseif prometteur(carte) then
-        if not examiner(X, Z) then return "plus assez de charbon" end
+      else
+        if prometteur(carte) then
+          if not examiner(X, Z) then return "plus assez de charbon" end
+        end
+        if besoinBois() then ravitailler(carte) end
       end
     end
     etat.point = etat.point + 1
@@ -631,7 +775,8 @@ local function verifier(distance)
   end
   if not illimite() then
     local total = turtle.getFuelLevel() + 80 * compte(estCharbon)
-    local mini = 2 * distance + 1200
+    -- avec un four, le retour se paie en bois coupe sur place
+    local mini = possede(K.FOUR) and distance + 1500 or 2 * distance + 1200
     if total < mini then
       return ("pas assez de carburant : %d, il m'en faut %d (%d charbons)"):format(total, mini, math.ceil(mini / 80))
     end
@@ -677,6 +822,7 @@ local function principal()
   local ok, err = calibrer()
   if not ok then journal("Orientation impossible : " .. tostring(err)); return end
   nouvelles("depart", true)
+  recupererFour()           -- arretee pendant une cuisson
 
   if etat.phase ~= "retour" then
     local raison = chercher()

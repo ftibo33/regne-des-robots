@@ -543,7 +543,7 @@ Le Sheep Spawn Egg du kit reste au dépôt jusqu'à ce que la base ait des Shear
 
 ## Lave et Obsidian à la base : Porcelain Crucible (`K.creuset`)
 
-Mods nécessaires : **Ex Deorum** et **regne-recettes** (`mods/regne-recettes-1.1.0.jar`). Ce petit mod maison ajoute une recette (8 Dirt autour d'un Water Bucket donnent 8 Clay Ball et rendent le Bucket) et permet à une tortue de porter des Shears.
+Mods nécessaires : **Ex Deorum** et **regne-recettes** (`mods/regne-recettes-1.2.0.jar`). Ce petit mod maison ajoute deux recettes (8 Dirt autour d'un Water Bucket donnent 8 Clay Ball et rendent le Bucket ; un Chunk Loader sans Enchanting Table) et permet à une tortue de porter des Shears.
 
 **Fabrication, une seule fois** : 8 Dirt et 1 Water Bucket pour l'argile, environ 150 pousses ou feuilles au Composter pour 7 Bone Meal, puis 7 Porcelain Clay Ball, un Unfired Porcelain Crucible et un four. Elle va remplir le Bucket à la rivière, à 24 blocs au plus. Il faut aussi environ 5 bûches, 3 fers si elle n'a pas de Bucket, et 1 charbon.
 
@@ -642,7 +642,7 @@ Test : `lua tests/test_colonie.lua`.
 
 Elle cherche seule le site d'une nouvelle colonie, garde les 3 meilleurs et revient à son point de départ. Essayée au simulateur seulement.
 
-**Équipement** (posé à la main pour l'instant) : une Mining Turtle, un Chunk Controller, un Geo Scanner, 1 Cobblestone, 2 piles de charbon, et un Wireless Modem pour la suivre au central. Pose-la sur une case avec le ciel libre au-dessus.
+**Équipement** (posé à la main pour l'instant) : une Mining Turtle, un Chunk Controller, un Geo Scanner, 1 Cobblestone, 1 Furnace, 2 piles de charbon, et un Wireless Modem pour la suivre au central. Pose-la sur une case avec le ciel libre au-dessus.
 
 ```
 wget run https://raw.githubusercontent.com/ftibo33/regne-des-robots/main/tortues/maj.lua eclaireuse
@@ -659,4 +659,10 @@ Sans argument : vers l'est, à 2500 blocs. Pour un essai : `eclaireuse est 200`.
 
 Les positions sont données depuis le point de départ, dans les axes du monde : ajoute X et Z aux coordonnées F3 du départ pour aller voir un site.
 
+**Ravitaillement** : avec un Furnace dans son inventaire, quand sa réserve devient courte, elle coupe des troncs vus au scan et cuit les bûches en charbon de bois, en attendant posée au-dessus du four. Elle ne touche pas aux arbres des sites qu'elle garde.
+
 **Recherche** : spirale autour du point visé, un scan tous les 24 blocs ; là où il y a des arbres sur de l'herbe, 25 scans puis une note. **Un site est refusé** si la zone de la base (12 x 11) a plus d'un bloc de dénivelé ou un arbre, s'il y a de l'eau sur la ferme ou le bois de la bûcheronne, moins de 5 arbres à 24 blocs, pas d'eau à 20, moins de 40 cases de sable, ou un sol à moins de 60 % de terre ou d'herbe. Elle s'arrête au premier très bon site (8 arbres, 80 % de terre).
+
+## Chunk Loader (`K.poserChargeur`)
+
+Un Chunk Loader (mod ChickenChunks) dans le coffre de dépôt : au passage à la base, la pionnière le pose sous terre en (6, -1, -7). Il charge 3 x 3 chunks, ce qui couvre la base et le bois de la bûcheronne sans `/forceload`. Cela vaut aussi pour une partie en cours. Pas encore vu en jeu.

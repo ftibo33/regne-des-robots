@@ -20,6 +20,7 @@ local KIT = {
   { "minecraft:crafting_table", 1 }, { "minecraft:ender_pearl", 16 },
   { "endertendril:ender_tendril_seed", 4 }, { "advancedperipherals:chunk_controller", 1 },
   { "minecraft:sugar_cane", 12 }, { "minecraft:sheep_spawn_egg", 1 },
+  { "chickenchunks:chunk_loader", 1 },
 }
 
 -- manquants : { nom = quantite } ; remplace la quantite du kit (0 = absent)
@@ -191,6 +192,19 @@ do
   sim.lancer(S, "tortues/pionniere.lua", "reprendre")
   local o = table.concat(S.sortie, "\n", avant + 1)
   verifier(o:find("Verification du kit") == nil, "aucune verification a la reprise")
+end
+
+print("8. le Chunk Loader du depot est pose a droite, derriere la base")
+do
+  local S = base(nil, false, true)
+  local function pose()
+    local b = S.bloc(6, -1, -7)
+    return b ~= nil and b.name == "chickenchunks:chunk_loader"
+  end
+  S.arretSi = pose
+  S.limiteActions = S.actions + 60000
+  sim.lancer(S, "tortues/pionniere.lua", "base")
+  verifier(pose(), "Chunk Loader pose en x=6 y=-1 z=-7")
 end
 
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
