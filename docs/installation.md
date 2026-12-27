@@ -34,7 +34,7 @@ Crée un profil CurseForge **Minecraft 1.21.1** avec le chargeur **NeoForge**, p
 | Ex Deorum | dernière NeoForge 1.21.1 | Porcelain Crucible : fait de la lave avec de la Cobblestone et une Torch, donc l'Obsidian des Ender Chests |
 | regne-recettes (notre mini-mod) | [regne-recettes-1.2.0.jar](../mods/regne-recettes-1.2.0.jar) (bouton *Download raw file*, à glisser dans le dossier `mods`) | 8 Dirt autour d'un Water Bucket = 8 Clay Ball (le Bucket est rendu), et les Shears deviennent un outil de tortue : la bûcheronne cueille des feuilles pour le Bone Meal. **Retire les anciennes versions** (1.0.0, 1.1.0) |
 | ChickenChunks (+ CodeChicken Lib) | 2.12.0.103 NeoForge 1.21.1 (Modrinth) | Chunk Loader : la base reste chargée sans toi, et ses plantes poussent. Recette sans cuir par regne-recettes |
-| Functional Storage | 1.5.7 | Storage Controller et Drawers, que la base fabrique elle-même (section « Stockage ») |
+| Functional Storage | **1.5.8** (CurseForge ; la 1.5.7 peut figer le monde à l'ouverture) | Storage Controller et Drawers, que la base fabrique elle-même (section « Stockage ») |
 | Titanium | 4.0.57 | Bibliothèque exigée par Functional Storage |
 | Trash Cans (SuperMartijn642) | dernière 1.21.1 | Item Trash Can sous la tortue à la base (elle la fabrique) |
 | Ender Tendril | dernière NeoForge 1.21.1 (Modrinth) | Perles de l'Ender sans mobs (modem sans fil) |
@@ -373,7 +373,7 @@ Après le GPS (et donc avant la mineuse), la pionnière fabrique un **Geo Scanne
 
 ## Stockage Functional Storage (Drawers)
 
-Mods : Functional Storage 1.5.7 et Titanium 4.0.57 (1.21.1 NeoForge). **Rien à installer à la main** : la partie commence avec un coffre double, et la base passe aux Drawers toute seule après les machines.
+Mods : Functional Storage 1.5.8 et Titanium 4.0.57 (1.21.1 NeoForge). **Rien à installer à la main** : la partie commence avec un coffre double, et la base passe aux Drawers toute seule après les machines.
 
 - **Le passage du coffre double aux Drawers** : quand elle a de quoi fabriquer un Storage Controller, un Linking Tool, assez de Drawers pour tout ranger et 2 coffres, elle pose deux coffres de passage devant la base (z = 1 et 2), y vide le coffre double, le remplace par le Storage Controller, pose et relie les Drawers, y remet tout, puis reprend les coffres de passage. L'étape en cours est notée dans le fichier `depart` : un redémarrage au milieu reprend au même endroit. Journal : « Depot passe aux Drawers ». Ne touche pas aux coffres de passage pendant ce temps.
 - **Partir directement avec un Storage Controller** reste possible (ancien départ) : il faut alors poser et relier les premiers Drawers toi-même, face vers l'arrière de la base (-z), et mettre un Linking Tool dans l'inventaire de la tortue.
