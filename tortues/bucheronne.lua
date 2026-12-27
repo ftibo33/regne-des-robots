@@ -880,6 +880,7 @@ local function couper(a, peutBalayer, urgence, aussiRatisser)
   local cueillies = compter(estFeuille) - feuillesAvant
   if cueillies > 0 then
     journal(("Feuilles : %d cueillie(s) aux Shears en %s, %d sur moi"):format(cueillies, a.cle, feuillesAvant + cueillies))
+    jalon("Premieres feuilles cueillies", cueillies .. " feuilles")
   end
   CIS.ranger()                    -- balayer cherche des pousses, pas des feuilles
   -- retour dans la colonne du tronc, puis en bas
@@ -1080,6 +1081,15 @@ local function versLeDepot()
   return false, err
 end
 
+-- Des Shears vues au depot mais pas prises : dit pourquoi, une fois par raison
+-- (vu en jeu le 27 dec. : elles sont restees au depot sans une ligne au journal).
+function CIS.echec(raison)
+  CIS.dits = CIS.dits or {}
+  if CIS.dits[raison] then return end
+  CIS.dits[raison] = true
+  journal("Shears au depot mais pas prises : " .. raison)
+end
+
 -- Prend au depot (devant elle) une paire de Shears neuves. turtle.suck ne prend
 -- que la premiere case : elles y sont d'abord amenees. Un Storage Controller ne
 -- sait pas le faire : il les pousse dans le coffre a cuire (1, 0, 0). Un modem
@@ -1100,7 +1110,10 @@ function CIS.prendre()
   end
   local dir0 = etat.dir
   if tostring(peripheral.getType("front")):find("functionalstorage", 1, true) then
-    if etat.x ~= 1 or etat.z ~= -1 then return end
+    if etat.x ~= 1 or etat.z ~= -1 then
+      if chercher("front") then CIS.echec("je ne suis pas en (1,0,-1), sans coffre a cuire a cote") end
+      return
+    end
     tourner(0)                                       -- face au coffre a cuire
     if not chercher("front") then                    -- sinon : laissees la par un arret
       local de, vers = "left", "front"
@@ -1109,7 +1122,12 @@ function CIS.prendre()
         de, vers = "front", "right"
       end
       local s = chercher(de)
-      if s then pcall(peripheral.call, de, "pushItems", vers, s, 1) end
+      if s then
+        local ok, n = pcall(peripheral.call, de, "pushItems", vers, s, 1)
+        if not ok or n == 0 then
+          CIS.echec("le Controller ne les pousse pas dans le coffre a cuire (" .. tostring(n) .. ")")
+        end
+      end
       tourner(0)
     end
   end
@@ -1134,9 +1152,13 @@ function CIS.prendre()
       if d and not CIS.est(d.name) then turtle.drop() end    -- le coffre a change entre-temps
       turtle.select(1)
     end
+    if not trouver(CIS.est) then CIS.echec("je n'arrive pas a les sortir du coffre") end
   end
   tourner(dir0)
-  if trouver(CIS.est) then journal("Shears prises au depot : je cueille des feuilles en coupant, pour le Composter") end
+  if trouver(CIS.est) then
+    journal("Shears prises au depot : je cueille des feuilles en coupant, pour le Composter")
+    jalon("Shears prises au depot")
+  end
 end
 
 local function deposer()
