@@ -226,6 +226,7 @@ local PUITS_MAX = 48            -- sans cobblestone, elle en mine dans un puits
 -- Le nombre est le maximum garde ; au-dela, le surplus suit la regle normale.
 local GARDER = {
   ["minecraft:cobblestone"] = 64,   -- une pile pour construire plus tard
+  ["minecraft:shears"] = 1,         -- sa paire pour la tonte (K.prendreShears)
   ["minecraft:bucket"] = 1,         -- pour recolter la lave
   ["minecraft:cobbled_deepslate"] = 1, -- mineuse : sa demande de controleur de chunks (K.MARQUEUR_CONTROLEUR)
   ["minecraft:lava_bucket"] = 16,   -- carburant de secours
@@ -4132,15 +4133,13 @@ function K.tondre()
   return compterInventaire(K.estLaine) - avant
 end
 
--- Shears sur la tortue, fabriquees s'il n'y en a pas au depot
+-- Ses propres Shears, qu'elle fabrique et garde sur elle (GARDER). Jamais
+-- celles du depot : la paire neuve y attend la bucheronne, et CC:Tweaked
+-- refuse comme outil des Shears qui ont tondu (vu en jeu le 27 dec.).
 function K.prendreShears(stock)
-  if (stock[K.SHEARS] or 0) == 0 then
-    if (stock[K.FER] or 0) < 2 then return false, "il me manque 2 lingots de fer pour les Shears" end
-    local ok, err = K.faire({ [2] = K.FER, [5] = K.FER }, 1, "Shears")
-    if not ok then return false, err end
-  end
-  if not avoir(K.SHEARS, 1) then return false, "Shears introuvables au depot" end
-  return true
+  if compterInventaire(estNom(K.SHEARS)) > 0 then return true end
+  if (stock[K.FER] or 0) < 2 then return false, "il me manque 2 lingots de fer pour les Shears" end
+  return K.faire({ [2] = K.FER, [5] = K.FER }, 1, "Shears")
 end
 
 -- Fin d'une sortie (appelee par finSable, aussi apres un redemarrage) : rentre
@@ -7628,33 +7627,38 @@ function K.compostGarde(nom)
   if nom:match("^minecraft:.+_sapling$") or nom:match("^minecraft:.+_leaves$") then return 0 end
 end
 
--- Une paire de Shears au depot pour la bucheronne, une seule fois : elle en
--- cueille des feuilles sur les arbres qu'elle coupe (mod regne-recettes 1.1.0).
--- 3 fers restent pour le Bucket.
+-- Une paire de Shears NEUVES au depot pour la bucheronne, une seule fois : elle
+-- en cueille des feuilles sur les arbres qu'elle coupe (mod regne-recettes
+-- 1.1.0). 3 fers restent pour le Bucket. (c.paire : un nouveau nom, pour que les
+-- parties ou la paire a servi a la tonte en refassent une.)
 function K.creusetShears(stock)
   local c = K.lireCreuset()
   local u = lireUsine()
-  if c.shears or not (u.roles and u.roles.bucheronne) then return end
-  local function auDepot()
-    orienter(2)
-    return (compterDans("front", estNom(K.SHEARS)) or 0) > 0
-  end
-  -- refusees la derniere fois : elle les porte, ou un passage les a deposees
-  if not (c.shearsAttente and auDepot()) then
-    if compterInventaire(estNom(K.SHEARS)) == 0 then
-      if (stock[K.FER] or 0) < 5 then return end
-      if not K.faire({ [2] = K.FER, [5] = K.FER }, 1, "Shears") then return end
-    end
-    deposer()
-    -- un Storage Controller sans case libre les refuse, et elle les garde sur elle
-    if not auDepot() then
-      if not c.shearsAttente then journal("Shears refusees par le depot (plus de case libre ?) : je reessaierai") end
-      c.shearsAttente = true
-      K.ecrireCreuset()
-      return
+  if c.paire or not (u.roles and u.roles.bucheronne) then return end
+  local function neuves()
+    for s = 1, 16 do
+      local d = turtle.getItemDetail(s, true)
+      if d and d.name == K.SHEARS and (d.damage or 0) == 0 then return s end
     end
   end
-  c.shears, c.shearsAttente = true, nil
+  if not neuves() then
+    if (stock[K.FER] or 0) < 5 then return end
+    if not K.faire({ [2] = K.FER, [5] = K.FER }, 1, "Shears") then return end
+  end
+  local slot = neuves()
+  if not slot then return end
+  orienter(2)
+  turtle.select(slot)
+  local pose = turtle.drop()      -- pas deposer() : elle garde sa paire a elle
+  turtle.select(1)
+  if not pose then
+    -- un Storage Controller sans case libre les refuse : elle reessaiera
+    if not c.shearsAttente then journal("Shears refusees par le depot (plus de case libre ?) : je reessaierai") end
+    c.shearsAttente = true
+    K.ecrireCreuset()
+    return
+  end
+  c.paire, c.shears, c.shearsAttente = true, nil, nil
   K.ecrireCreuset()
   journal("Shears au depot pour la bucheronne : des feuilles pour le Bone Meal")
   K.jalon("Shears au depot pour la bucheronne")
@@ -8929,7 +8933,10 @@ local function passageBase()
   end
   K.fabriquerSeau()
   -- lave et Obsidian des Ender Chests : avec la mineuse, donc apres le scanner
-  if K.creusetVoulu() then K.creuset() end
+  if K.creusetVoulu() then
+    if atelierActif() then K.creusetShears(contenuDepot()) end
+    K.creuset()
+  end
   K.usineBase()
   if etat.enclosEssai then K.essaiEnclos() end         -- `pionniere enclos`
   if etat.laineEssai then K.coffresEnder(true) end     -- `pionniere laine`
