@@ -32,6 +32,10 @@
     bucheronne = {
       { source = "tortues/bucheronne.lua", dest = "bucheronne.lua" },
     },
+    -- cherche le site d'une nouvelle colonie (posee a la main pour l'instant)
+    eclaireuse = {
+      { source = "tortues/eclaireuse.lua", dest = "eclaireuse.lua" },
+    },
     central = {
       { source = "tortues/central.lua", dest = "central.lua" },
     },

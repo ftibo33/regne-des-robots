@@ -637,3 +637,26 @@ S'il ne manque que le bois et que le coffre du haut a au moins 64 charbons
 (`etat.colonieBuches`). Le journal dit « Kit de colonie : ... » avec ce qui manque, ou
 « complet ». Un exemplaire retiré du dépôt est refabriqué. `K.COLONIE = false` coupe tout.
 Test : `lua tests/test_colonie.lua`.
+
+## Éclaireuse (`eclaireuse.lua`)
+
+Elle cherche seule le site d'une nouvelle colonie, garde les 3 meilleurs et revient à son point de départ. Essayée au simulateur seulement.
+
+**Équipement** (posé à la main pour l'instant) : une Mining Turtle, un Chunk Controller, un Geo Scanner, 1 Cobblestone, 2 piles de charbon, et un Wireless Modem pour la suivre au central. Pose-la sur une case avec le ciel libre au-dessus.
+
+```
+wget run https://raw.githubusercontent.com/ftibo33/regne-des-robots/main/tortues/maj.lua eclaireuse
+eclaireuse [nord|est|sud|ouest] [distance]
+```
+
+Sans argument : vers l'est, à 2500 blocs. Pour un essai : `eclaireuse est 200`.
+
+| Commande | Effet |
+|---|---|
+| `eclaireuse reprendre` | reprend après un arrêt (automatique au redémarrage) |
+| `eclaireuse retour` | abandonne la recherche et rentre |
+| `eclaireuse bilan` | affiche les sites gardés |
+
+Les positions sont données depuis le point de départ, dans les axes du monde : ajoute X et Z aux coordonnées F3 du départ pour aller voir un site.
+
+**Recherche** : spirale autour du point visé, un scan tous les 24 blocs ; là où il y a des arbres sur de l'herbe, 25 scans puis une note. **Un site est refusé** si la zone de la base (12 x 11) a plus d'un bloc de dénivelé ou un arbre, s'il y a de l'eau sur la ferme ou le bois de la bûcheronne, moins de 5 arbres à 24 blocs, pas d'eau à 20, moins de 40 cases de sable, ou un sol à moins de 60 % de terre ou d'herbe. Elle s'arrête au premier très bon site (8 arbres, 80 % de terre).
