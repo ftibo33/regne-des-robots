@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Affiche le journal des tortues, ou les jalons (grandes etapes) de toute la partie. Usage : ./journaux.sh [dossier du monde]
-# Sans dossier : prend le monde joue le plus recemment.
+# Sans dossier : prend le monde habituel ci-dessous, sinon le monde joue le plus recemment.
 
+HABITUEL="$HOME/Documents/curseforge/minecraft/Instances/Le règne des robots/saves/Monde de test"
 MONDE="${1:-}"
+if [[ -z $MONDE && -d $HABITUEL/computercraft/computer ]]; then MONDE=$HABITUEL; fi
 if [[ -z $MONDE ]]; then
   echo "Recherche du monde..."
   dossier=$(find "$HOME" -type d -path '*/saves/*/computercraft/computer' -printf '%h\n' 2>/dev/null |
