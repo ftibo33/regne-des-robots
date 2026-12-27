@@ -96,10 +96,11 @@ Conseils :
 | Zone | Gauche | Droite | Derrière | Devant | À prévoir |
 |---|---|---|---|---|---|
 | **Base** (coffres, fours, machines, central, berceau) | 9 | 2 | 5 | 5 | plat, ni arbre, ni eau |
+| **Ferme des perles** (x 0 à 2, z -5 à -12) | | 3 | de 5 à 13 | | **ni eau ni construction** ; les arbres peuvent rester |
 | **Solar Generators** (x = -6, z = 0 et z = 4) | 6 | | | 4 | **ciel libre** au-dessus : ils ne produisent rien à l'ombre |
 | **Bois de la bûcheronne** (12 chênes) | | de 6 à 22 | de 8 à 20 | | ni eau, ni construction ; elle dégage elle-même le naturel |
 
-La **ferme des perles** (x 0 à 2, z -5 à -12) est creusée sous la base par la fermière : le sol y doit seulement être solide. Pas de source d'eau infinie à faire : l'eau du site suffit.
+La **ferme des perles** est montée en surface par la fermière : les lianes pendent sous des cobblestones en l'air (9 blocs de haut), et l'eau qui coule les emporterait. Pas de source d'eau infinie à faire : l'eau du site suffit.
 
 ## 4. Noter la base
 
@@ -164,7 +165,7 @@ Entre crochets : ce que **tu** poses. Entre parenthèses : ce qu'elle pose.
 | Copper Generator, Metallurgic Infuser | (-8, -1, 0), (-7, -1, 0) | la tortue |
 | Storage Controller et Drawers | à la place du coffre double, et x = -2 à -7, z = -1 | la tortue, plus tard (voir « Stockage ») |
 
-Laisse **libres** : les 6 cases à gauche de la tortue, la couche juste au-dessus des fours (elle y passe pour remplir les fours) et la couche juste en dessous (elle y creuse un tunnel pour vider les fours), ainsi que les cases derrière le coffre de dépôt et la colonne à droite derrière la base (x = +1, z = -1 à -5) : la fermière y passe pour descendre à sa ferme, sous la base.
+Laisse **libres** : les 6 cases à gauche de la tortue, la couche juste au-dessus des fours (elle y passe pour remplir les fours) et la couche juste en dessous (elle y creuse un tunnel pour vider les fours), ainsi que les cases derrière le coffre de dépôt, la colonne à droite derrière la base (x = +1, z = -1 à -5, le chemin de la fermière) et la place de sa ferme (x = 0 à +2, z = -6 à -12).
 
 Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en place : à la base, elle fait un tour sur elle-même et retrouve son orientation grâce aux coffres.
 

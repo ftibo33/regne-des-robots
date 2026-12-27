@@ -630,6 +630,17 @@ local function orienter(d)
   end
 end
 
+-- Ferme des perles de la fermiere, derriere la base (lianes en x = 0 et 2,
+-- z = -6 a -12, sous des cobblestones en y = 9). `etat.fermeSurface` est pose
+-- a la naissance de la fermiere : avant, rien n'y est a proteger.
+K.FERME = { x1 = 0, x2 = 2, z1 = -12, z2 = -6, haut = 9 }
+
+-- Bande jamais visee par les sorties (une case de marge, et tout ce qui est
+-- derriere : on n'y va pas en traversant la ferme).
+function K.dansFerme(x, z)
+  return x >= K.FERME.x1 - 1 and x <= K.FERME.x2 + 1 and z <= K.FERME.z2 + 1
+end
+
 -- Cases de la base que la tortue ne doit jamais creuser en se deplacant :
 -- coffres, poubelle, emplacements des fours, ordinateur central et lecteur.
 local function estProtege(x, y, z)
@@ -649,6 +660,10 @@ local function estProtege(x, y, z)
   if K.caseMachine(x, y, z) then return true end                 -- machines Mekanism
   if K.caseEnclos(x, y, z) then return true end                  -- enclos du mouton
   if K.caseCreuset(x, y, z) then return true end                 -- Porcelain Crucible et Composter
+  if etat.fermeSurface and y >= 0 and y <= K.FERME.haut and x >= K.FERME.x1 and x <= K.FERME.x2
+      and z >= K.FERME.z1 and z <= K.FERME.z2 then
+    return true                                               -- ferme des perles
+  end
   if z ~= 0 then return false end
   if x == 0 and (y == 1 or y == -1) then return true end      -- carburant, poubelle
   if x == 1 and y == 0 then return true end                   -- coffre a cuire
@@ -1215,6 +1230,8 @@ local function rentrerAtelier()
   local ok, err = true, nil
   if etat.z ~= 0 then        -- depuis l'ordinateur central, derriere la base
     ok, err = allerAxe("y", 1)
+    -- depuis l'est, derriere la ferme : d'abord revenir en avant d'elle
+    if ok and etat.x >= K.FERME.x1 and etat.z <= K.FERME.z2 then ok, err = allerAxe("z", K.Z_BERCEAU or -4) end
     if ok then ok, err = allerAxe("x", -1) end
     if ok then ok, err = allerAxe("z", 0) end
     if not ok then return false, err end
@@ -1667,6 +1684,7 @@ end
 -- une case de marge tout autour.
 local function dansBase(x, z)
   if K.presDuMoule(x, z) then return true end                   -- eau du moule a Obsidian
+  if K.dansFerme(x, z) then return true end                     -- ferme des perles
   return x >= -2 - NB_FOURS and x <= 2 and z >= -6 and z <= 1   -- avec l'entree de la ferme
 end
 
@@ -1725,8 +1743,10 @@ end
 -- hauteur est le coffre carburant (0, 1, 0) : on choisit l'ordre des axes
 -- pour ne jamais passer par la, avec un petit detour si besoin.
 local function voyager(cx, cz)
+  local function ferme(z) return etat.fermeSurface and z >= K.FERME.z1 and z <= K.FERME.z2 end
   local function bloqueX(z, x1, x2)
-    return z == 0 and math.min(x1, x2) <= 0 and math.max(x1, x2) >= 0
+    return (z == 0 and math.min(x1, x2) <= 0 and math.max(x1, x2) >= 0)
+      or (ferme(z) and math.min(x1, x2) <= K.FERME.x2 and math.max(x1, x2) >= K.FERME.x1)
   end
   local function bloqueZ(x, z1, z2)
     return x == 0 and math.min(z1, z2) <= 0 and math.max(z1, z2) >= 0
@@ -1738,6 +1758,8 @@ local function voyager(cx, cz)
       ordre = { { "x", cx }, { "z", cz } }
     elseif not bloqueZ(etat.x, etat.z, cz) and not bloqueX(cz, etat.x, cx) then
       ordre = { { "z", cz }, { "x", cx } }
+    elseif ferme(etat.z) then
+      ordre = { { "z", -4 } }         -- on passe entre la ferme et la base
     elseif etat.z ~= 0 then
       ordre = { { "x", 1 } }          -- detour, puis on recommence
     else
@@ -2811,6 +2833,16 @@ K.GRILLE_MODEM = { [1] = K.PIERRE, [2] = K.PIERRE, [3] = K.PIERRE,
                        [5] = K.PIERRE, [6] = K.PERLE, [7] = K.PIERRE,
                        [9] = K.PIERRE, [10] = K.PIERRE, [11] = K.PIERRE }
 
+-- Numero de l'ordinateur pose dessous : il ne l'a qu'une fois demarre.
+function K.numeroDessous()
+  for _ = 1, 20 do
+    local ok, n = pcall(peripheral.call, "bottom", "getID")
+    if ok and type(n) == "number" and n >= 0 then return n end
+    sleep(0.25)
+  end
+  return nil
+end
+
 local function installerModem(c)
   orienter(2)
   local function stock(nom)
@@ -2959,9 +2991,8 @@ local function installerCentral()
   if ok then ok, err = poserDessous(K.ORDI) end
   if ok then
     pcall(peripheral.call, "bottom", "turnOn")
-    local okId, id = pcall(peripheral.call, "bottom", "getID")
+    c.id = K.numeroDessous()
     c.ordi = true
-    c.id = okId and id or nil
     ecrireCentral(c)
     journal(("Ordinateur central pose et allume (#%s)"):format(tostring(c.id)))
     K.jalon("Ordinateur central pose", "#" .. tostring(c.id))
@@ -3707,7 +3738,7 @@ function K.pierrePourModem()
   return assurerPierre(8 + (ordi and 7 or 0), stock[K.PIERRE] or 0)
 end
 
-function K.modemPourTortue()
+function K.modemPourTortue(pourMoi)
   local avant = compterInventaire(estNom(K.MODEM))
   local ok, raison = pcall(function()
     orienter(2)
@@ -3730,9 +3761,30 @@ function K.modemPourTortue()
     if not fait then error(tostring(err), 0) end
   end)
   if compterInventaire(estNom(K.MODEM)) > avant then return true end
-  journal("Pas de modem pour la tortue neuve (elle marchera sans, mais le central ne la verra pas) : "
-    .. tostring(ok and "rien fabrique" or raison))
+  raison = tostring(ok and "rien fabrique" or raison)
+  if not pourMoi then
+    journal("Pas de modem pour la tortue neuve (elle marchera sans, mais le central ne la verra pas) : " .. raison)
+  elseif raison ~= etat.raisonModem then       -- une fois par raison
+    etat.raisonModem = raison
+    sauver()
+    journal("Pas encore de modem pour moi : " .. raison)
+  end
   return false
+end
+
+-- Une fois le modem du central pose, il lui en faut un aussi (le kit n'en
+-- contient plus) : pris au depot, sinon fabrique (8 stone, 1 Ender Pearl).
+function K.modemPionniere()
+  if not radioPermise or radio.actif() then return end
+  if compterInventaire(estNom(K.MODEM)) == 0 then
+    orienter(2)
+    if (compterDans("front", estNom(K.MODEM)) or 0) > 0 then
+      if not avoir(K.MODEM, 1) then return end
+    elseif not etat.base or not K.modemPourTortue(true) then   -- fabrique : `pionniere base`
+      return
+    end
+  end
+  if radio.equiper() then signaler("modem pris, je parle au central", true) end
 end
 
 -- Fabrique une tortue et la pose dans le berceau. La tortue doit etre a
@@ -3823,12 +3875,7 @@ local function fabriquerTortue(role)
     if role == "mineuse" then K.dotationMineuse() end
     turtle.select(1)
     pcall(peripheral.call, "bottom", "turnOn")
-    -- une tortue neuve n'a son numero qu'une fois demarree
-    for _ = 1, 20 do
-      local okId, n = pcall(peripheral.call, "bottom", "getID")
-      if okId and type(n) == "number" and n >= 0 then id = n; break end
-      sleep(0.25)
-    end
+    id = K.numeroDessous()
     u.enPose = nil
     u.equipee = nil
     u.nees = (u.nees or 0) + 1
@@ -3836,6 +3883,7 @@ local function fabriquerTortue(role)
     u.roles = u.roles or {}
     u.roles[role] = id or true       -- `pionniere base` saute les roles faits
     ecrireUsine(u)
+    if role == "fermiere" and etat then etat.fermeSurface = true; sauver() end
     journal(("Tortue %s #%s posee dans le berceau et allumee"):format(role, tostring(id)))
     K.jalon("Naissance : " .. role, "#" .. tostring(id))
   end
@@ -3926,7 +3974,8 @@ function K.zoneInterdite(x, z)
   for _, r in ipairs(etat.arbres and { K.LAINE_INTERDIT[1] } or K.LAINE_INTERDIT) do
     if x >= r[1] and x <= r[2] and z >= r[3] and z <= r[4] then return true end
   end
-  return false
+  return etat.fermeSurface == true and x >= K.FERME.x1 - 1 and x <= K.FERME.x2 + 1
+    and z >= K.FERME.z1 - 1 and z <= K.FERME.z2 + 1
 end
 
 -- Sorte de laine dont il y a au moins n dans ce stock ({ nom = nombre }),
@@ -4972,8 +5021,14 @@ function K.poserHoteGps(n, g)
   -- a l'ouest du modem ; modem en M, ordinateur en C, un bloc a l'est.
   if ok then
     ok, raison = allerAxe("y", my + 1)
-    if ok then ok, raison = allerAxe("z", mz) end
-    if ok then ok, raison = allerAxe("x", mx - 1) end
+    -- hotes de derriere : d'abord de cote, pour ne pas traverser la ferme
+    if mz <= K.FERME.z2 then
+      if ok then ok, raison = allerAxe("x", mx - 1) end
+      if ok then ok, raison = allerAxe("z", mz) end
+    else
+      if ok then ok, raison = allerAxe("z", mz) end
+      if ok then ok, raison = allerAxe("x", mx - 1) end
+    end
     if ok then ok, raison = allerAxe("y", my) end
   end
   local modemPose = false
@@ -7106,6 +7161,7 @@ function K.canneInterdit(x, z)
   if K.surEnclos(x, z) then return true end
   if math.max(math.abs(x), math.abs(z)) > K.CANNE_RAYON then return true end
   if x >= -12 and x <= 6 and z >= -8 and z <= 7 then return true end
+  if K.dansFerme(x, z) then return true end
   return x >= 3 and z <= -6
 end
 
@@ -8876,6 +8932,7 @@ local function passageBase()
     K.compterPatience()
   end
   K.stockage()
+  deposer()      -- d'abord : elle rentre pleine, et il faut des cases libres
   minerauxDuDepot()
   buchesDuDepot()
   K.bruleBatons()
@@ -8901,6 +8958,7 @@ local function passageBase()
     sauver()
     if ok then deposer() end    -- vitres en trop, etc.
   end
+  K.modemPionniere()
   if K.nouveau() and not carburantIllimite() and turtle.getFuelLevel() < K.ETAPES_CARBURANT then
     refaireLePleinBase(0, 2 * K.ETAPES_CARBURANT)
     -- plus de charbon : elle garde ses pas pour les fours, les etapes attendront
@@ -8925,14 +8983,7 @@ local function passageBase()
   if not K.attendreTour("GPS") then K.gps() end
   K.gpsVerifier()
   K.cannes()
-  -- sans modem equipe (central deja equipe du sien) : en prend un au depot
-  if radioPermise and not radio.actif() then
-    orienter(2)
-    if (compterDans("front", estNom(K.MODEM)) or 0) > 0 and avoir(K.MODEM, 1)
-        and radio.equiper() then
-      signaler("modem pris au depot", true)
-    end
-  end
+  K.modemPionniere()          -- modem arrive au depot entre-temps
   recolterSable()
 end
 

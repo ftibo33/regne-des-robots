@@ -167,5 +167,13 @@ verifier(d and d.name == "functionalstorage:storage_controller", "le depot est u
 verifier(d and (d.taille or 0) >= 16, "des Drawers sont relies (" .. tostring(d and d.taille) .. " cases)")
 verifier(not (S.bloc(0, 0, 1) and S.bloc(0, 0, 1).inv) and not (S.bloc(0, 0, 2) and S.bloc(0, 0, 2).inv)
   and not (S.bloc(1, 0, -1) and S.bloc(1, 0, -1).inv), "coffres de passage et moitie du coffre double retires")
+-- ferme en surface, modem de la pionniere, numero du central
+local tout = (lire(S.dossier .. "/journal.old") or "") .. (lire(S.dossier .. "/journal") or "")
+verifier((lire(S.dossier .. "/etat_pionniere") or ""):find("fermeSurface") ~= nil, "la ferme est protegee des sa naissance")
+verifier(S.t.gauche == "computercraft:wireless_modem_normal" or S.t.droite == "computercraft:wireless_modem_normal"
+  or au(S.t, "computercraft:wireless_modem_normal") > 0, "la pionniere a son modem")
+verifier(not tout:find("#-1", 1, true) and not jalons:find("#-1", 1, true), "pas de numero -1")
+verifier(not tout:find("case protegee", 1, true) and not tout:find("retour impossible", 1, true)
+  and not tout:find("chemin introuvable", 1, true), "aucun trajet bloque par une zone protegee")
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " echec(s)"))
 os.exit(echecs == 0 and 0 or 1)

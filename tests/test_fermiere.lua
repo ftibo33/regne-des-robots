@@ -130,8 +130,8 @@ do
   local ok, err = lancer(S)
   verifier(ok, "tourne sans erreur " .. tostring(err))
   intacte(S, "")
-  verifier(S.bloc(1, -14, -5) == nil and S.bloc(1, -14, -12) == nil, "allee creusee au plancher")
-  verifier(S.bloc(0, -6, -6) ~= nil and S.bloc(0, -6, -6).name ~= "minecraft:air", "plafond au-dessus de la liane (0,-6,-6)")
+  verifier(S.bloc(1, 0, -5) == nil and S.bloc(1, 0, -12) == nil, "allee degagee")
+  verifier(S.bloc(0, 9, -6) ~= nil and S.bloc(0, 9, -6).name == "minecraft:cobblestone", "plafond au-dessus de la liane (0,9,-6)")
   verifier((S.recoltes or 0) >= 4, ("lianes recoltees : %d"):format(S.recoltes or 0))
   verifier(compte(S.depot.inv, nom(PERLE)) > 0, ("perles au depot : %d"):format(compte(S.depot.inv, nom(PERLE))))
   local graines = 0
@@ -139,8 +139,7 @@ do
   verifier(graines == 4, ("4 lianes replantees : %d"):format(graines))
   verifier(S.t.fuel > 0, "carburant restant : " .. S.t.fuel)
   verifier(compte(S.depot.inv, nom("minecraft:dirt")) == 0, "pas de terre au depot")
-  verifier(compte(S.depot.inv, nom("minecraft:raw_iron")) == 1, "fer brut de la salle depose au depot")
-  verifier(compte(S.depot.inv, nom("minecraft:raw_copper")) == 0, "cuivre brut jete, pas au depot")
+  verifier(S.bloc(1, -1, -7) ~= nil and S.bloc(1, -1, -7).name == "minecraft:dirt", "puits a cobblestone rebouche en haut")
   local tout = table.concat(S.sortie, "\n")
   verifier(tout:find("Recolte en") ~= nil, "annonce ses recoltes")
   if echecs > 0 then for i = math.max(1, #S.sortie - 25), #S.sortie do print("     > " .. S.sortie[i]) end end
@@ -233,7 +232,7 @@ do
   local ok, err = lancer(S)
   verifier(ok, "tourne sans erreur " .. tostring(err))
   intacte(S, "")
-  verifier(S.bloc(1, -14, -12) == nil, "salle creusee")
+  verifier(S.bloc(2, 9, -12) ~= nil and S.bloc(2, 9, -12).name == "minecraft:cobblestone", "ferme prete")
   local graines = 0
   for _, b in pairs(S.blocs) do if b and b.name == GRAINE then graines = graines + 1 end end
   verifier(graines == 0, "rien de plante")
@@ -290,6 +289,83 @@ do
   verifier(compte(S.carbu.inv, nom("minecraft:charcoal")) < 64, "a pris du charbon au coffre du haut")
   verifier(S.t.fuel > 0, "jamais en panne : " .. S.t.fuel)
   verifier(S.bloc(1, 0, -1) and S.bloc(1, 0, -1).name == "minecraft:chest" and not S.casse, "coffre intact")
+end
+
+print("7. site boise et vallonne : feuilles, tronc, bosse")
+do
+  local S = base()
+  S.poser(0, 9, -6, { name = "minecraft:oak_leaves" })
+  S.poser(2, 9, -8, { name = "minecraft:oak_log" })
+  for y = 0, 3 do S.poser(2, y, -10, { name = "minecraft:dirt" }); S.poser(1, y, -10, { name = "minecraft:stone" }) end
+  S.fin = 3 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  local plafonds = 0
+  for _, x in ipairs({ 0, 2 }) do
+    for _, z in ipairs({ -6, -8, -10, -12 }) do
+      if S.bloc(x, 9, z) and S.bloc(x, 9, z).name == "minecraft:cobblestone" then plafonds = plafonds + 1 end
+    end
+  end
+  verifier(plafonds == 8, "8 cobblestones en plafond : " .. plafonds)
+  verifier(S.bloc(2, 0, -10) == nil, "bosse degagee")
+end
+
+print("8. graine emportee avant d'arriver au sol : replantee")
+do
+  local S = base()
+  S.fin = 1200
+  lancer(S)
+  verifier(S.bloc(0, 8, -6) and S.bloc(0, 8, -6).name == GRAINE, "graine plantee")
+  for y = 0, 8 do S.poser(0, y, -6, nil) end
+  S.fin = S.temps + 3 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  local tout = table.concat(S.sortie, "\n")
+  verifier(tout:find("la graine n'est plus la", 1, true) ~= nil, "perte signalee")
+end
+
+print("9. eau dans la ferme : signalee")
+do
+  local S = base()
+  S.fin = 1200
+  lancer(S)
+  S.poser(0, 0, -12, { name = "minecraft:water", state = { level = 1 } })
+  S.fin = S.temps + 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(table.concat(S.sortie, "\n"):find("de l'eau dans la ferme en 0,-12", 1, true) ~= nil, "eau signalee")
+end
+
+print("10. l'heure du jeu recule (/time set) : les controles continuent")
+do
+  local S = base()
+  S.fin = 6 * 3600
+  lancer(S)
+  local f = io.open(S.dossier .. "/ferme", "r"); local t = S.textutils.unserialize(f:read("a")); f:close()
+  for _, l in pairs(t.lianes) do
+    if l.sol then l.sol = l.sol + 10 ^ 6 end
+    if l.verif then l.verif = l.verif + 10 ^ 6 end
+    if l.plante then l.plante = l.plante + 10 ^ 6 end
+  end
+  f = io.open(S.dossier .. "/ferme", "w"); f:write(S.textutils.serialize(t)); f:close()
+  S.fin = S.temps + 24 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier((S.recoltes or 0) >= 4, "recoltes quand meme : " .. tostring(S.recoltes))
+end
+
+print("11. ancienne ferme sous terre : elle y reste")
+do
+  local S = base()
+  local f = io.open(S.dossier .. "/ferme", "w")
+  f:write(S.textutils.serialize({ construite = true, lianes = {}, perles = 0, recoltes = 0 })); f:close()
+  for y = -14, 0 do S.poser(1, y, -5, nil) end
+  for z = -12, -5 do for y = -14, -6 do for x = 0, 2 do S.poser(x, y, z, nil) end end end
+  S.fin = 30 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier((S.recoltes or 0) >= 4, "recoltes sous terre : " .. tostring(S.recoltes))
+  verifier(S.bloc(0, 9, -6) == nil, "rien pose en surface")
 end
 
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
