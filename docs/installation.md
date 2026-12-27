@@ -101,7 +101,7 @@ Conseils :
 | **Solar Generators** (x = -6, z = 0 et z = 4) | 6 | | | 4 | **ciel libre** au-dessus : ils ne produisent rien à l'ombre |
 | **Bois de la bûcheronne** (12 chênes) | | de 6 à 22 | de 8 à 20 | | ni eau, ni construction ; elle dégage elle-même le naturel |
 
-La **ferme des perles** est montée en surface par la fermière : les lianes pendent sous des cobblestones en l'air (9 blocs de haut), et l'eau qui coule les emporterait. Pas de source d'eau infinie à faire : l'eau du site suffit.
+La **ferme des perles** est montée en surface par la fermière : les lianes pendent sous des cobblestones en l'air (17 blocs de haut), et l'eau qui coule les emporterait. Pas de source d'eau infinie à faire : l'eau du site suffit.
 
 ## 4. Noter la base
 

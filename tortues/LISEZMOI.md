@@ -346,8 +346,8 @@ La liane d'Ender Tendril se plante **sous** un bloc et pousse vers le bas, lente
 
 ```
  vue de dessus                         vue de côté (une liane)
- z = -4  [berceau]                      cobblestone      y = 9
- z = -5            [entrée x=1]         graine           y = 8
+ z = -4  [berceau]                      cobblestone      y = 17
+ z = -5            [entrée x=1]         graine           y = 16
  z = -6  [liane]   [allée]  [liane]     liane ...
  z = -8  [liane]   [allée]  [liane]     liane au sol     y = 0
  z = -10 [liane]   [allée]  [liane]     sol              y = -1
@@ -358,7 +358,7 @@ La liane d'Ender Tendril se plante **sous** un bloc et pousse vers le bas, lente
 1. Au premier démarrage, dans le berceau, elle se tourne vers le lecteur de disquette pour connaître son orientation.
 2. Elle creuse d'abord sous l'allée (en z = -7) jusqu'à avoir 8 cobblestones, et rebouche le haut avec la terre. Puis elle dégage l'allée et les 8 colonnes (feuilles, troncs, bosses) et pose **une cobblestone en l'air** au-dessus de chaque colonne. Rien à ajouter au kit. L'eau qu'elle trouve dans la ferme est notée au journal.
 3. Elle plante une graine sous le plafond de chaque colonne (4 avec les 4 graines du kit), en se mettant juste dessous puis en s'écartant.
-4. Toutes les **30 minutes**, elle passe dans l'allée et regarde le bas de chaque colonne. Tant qu'une liane n'est pas au sol, elle monte une fois par heure de jeu vérifier que la graine est toujours là, et la remplace sinon. Un `/time set` ne bloque pas ses minuteries. Quand une liane touche le sol, elle note l'heure ; elle monte dans l'allée lire l'**âge de chaque fleur** (0 à 15, environ 7 h pour mûrir, au hasard) ; elle ne la casse que lorsque **toutes** les fleurs sont à 15 (casser la liane fait tomber les perles des seules fleurs mûres), ramasse ce qui tombe (perles, graines) et replante. Les contrôles sont espacés selon l'âge de la fleur la plus jeune (économie de carburant).
+4. Toutes les **30 minutes**, elle passe dans l'allée et regarde le bas de chaque colonne. Tant qu'une liane n'est pas au sol, elle monte vérifier que la graine est toujours là (au bout d'une heure de jeu, puis toutes les quatre), et la remplace sinon. Un `/time set` ne bloque pas ses minuteries. Quand une liane touche le sol, elle note l'heure ; elle monte dans l'allée lire l'**âge des fleurs** (0 à 15, environ 7 h pour mûrir, au hasard) et redescend dès qu'elle en voit une verte sur chaque liane du rang ; elle ne la casse que lorsque **toutes** les fleurs sont à 15 (casser la liane fait tomber les perles des seules fleurs mûres), ramasse ce qui tombe (perles, graines) et replante. Les contrôles sont espacés selon l'âge de la fleur la plus jeune (économie de carburant).
 5. Après une récolte, elle monte déposer les perles dans le **coffre de dépôt**, par son côté droit (depuis (1, 0, -1)). Elle garde une graine par colonne ; les graines en trop vont au dépôt.
 6. Sous 400 de carburant, elle va au **coffre carburant** par le côté (depuis (1, 1, 0), au-dessus du coffre à cuire) et se remplit jusqu'à 1500.
 
@@ -372,7 +372,7 @@ Elle reprend seule après un redémarrage ou un déchargement de chunk (fichiers
 
 ### Tester la fermière en jeu
 
-Au prochain départ : après sa naissance, 8 cobblestones en l'air derrière la base (x = 0 et 2, z = -6 à -12, 9 blocs de haut), 4 graines plantées dessous, la fermière garée en (1, 0, -5), aucun coffre ni bloc de la base cassé. Une partie dont la salle est déjà creusée sous terre la garde après `maj`. Plus tard : `fermiere etat`, puis les perles au coffre de dépôt après une récolte.
+Au prochain départ : après sa naissance, 8 cobblestones en l'air derrière la base (x = 0 et 2, z = -6 à -12, à y = 17), 4 graines plantées dessous, la fermière garée en (1, 0, -5), aucun coffre ni bloc de la base cassé. Une partie dont la salle est déjà creusée sous terre la garde après `maj`. Plus tard : `fermiere etat`, puis les perles au coffre de dépôt après une récolte.
 
 ## 11. Bûcheronne : charbon de bois en boucle fermée
 
@@ -422,7 +422,7 @@ Central : `CENTRAL` (`false` = ne le fabrique jamais), `CENTRAL_MODEM` (`false` 
 
 Usine : `ROLE_TORTUE` (`fermiere` : rôle par défaut des tortues fabriquées), `CHARBON_TORTUE` (16 charbons donnés à chaque tortue neuve), `DOTATION` (items du dépôt donnés selon le rôle : graines d'Ender Tendril pour la fermière).
 
-Fermière (en haut de `fermiere.lua`) : `PLANCHER` (0 ; une salle déjà creusée sous terre reste en -14), `HAUTEUR` (9 : longueur des lianes), `NB_RANGS` (4 rangs de 2 lianes), `AGE_MUR` (15 : âge d'une fleur mûre), `PAS_MIN` (600 s : espacement optimiste des contrôles par cran d'âge), `ATTENTE` (1800 s entre deux tournées), `CARBURANT_MIN` (400) et `CARBURANT_VISE` (1500).
+Fermière (en haut de `fermiere.lua`) : `PLANCHER` (0 ; une salle déjà creusée sous terre reste en -14), `HAUTEUR` (17 : longueur des lianes, 4 fleurs ; une ferme déjà construite garde 9), `NB_RANGS` (4 rangs de 2 lianes), `AGE_MUR` (15 : âge d'une fleur mûre), `PAS_MIN` (600 s : espacement optimiste des contrôles par cran d'âge), `ATTENTE` (1800 s entre deux tournées), `CARBURANT_MIN` (400) et `CARBURANT_VISE` (1500).
 
 Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A_GARDER` (16), `LIMITE_SABLE` (256 : au-delà, le sable va à la poubelle), `LIMITE_VERRE` (128 : au-delà, le sable n'est plus cuit), `COMBUSTIBLE` (charbon, charbon de bois, bloc de charbon ; en plus, tout item dont le nom contient « coal », comme les blocs de charbon de bois de Mekanism, compte comme combustible et n'est jamais jeté), `ATTENTE_ATELIER` (30 s).
 

@@ -57,8 +57,10 @@ local PLANCHER = 0          -- couche ou roule la tortue dans la ferme (y)
 local PLANCHER_SALLE = -14  -- ferme deja creusee sous terre par l'ancien programme
 local Z_CARRIERE = -7       -- elle creuse ses cobblestones sous l'allee, ici
 local PROF_CARRIERE = 20
-local VERIF_GRAINE = 3600   -- s de jeu entre deux controles d'une graine pas encore au sol
-local HAUTEUR = 9           -- longueur des lianes (fleurs a 4 et 8 blocs)
+local VERIF_GRAINE = 3600   -- s de jeu avant le 1er controle d'une graine plantee (eau ?)
+local VERIF_GRAINE_SUITE = 14400   -- puis entre deux controles : chaque montee coute
+local HAUTEUR = 17          -- longueur des lianes : 4 fleurs, une tous les 4 blocs
+local HAUTEUR_AVANT = 9     -- ferme deja construite par l'ancien programme
 local NB_RANGS = 4          -- rangs de 2 lianes : 8 lianes
 local AGE_MUR = 15          -- age d'une fleur (vrille) mure : 0..15
 local PAS_MIN = 600         -- s : borne basse (optimiste) d'un cran d'age ; sert
@@ -131,10 +133,13 @@ local function lireFerme()
 end
 local function ecrireFerme(f) ecrireTable(FICHIER_FERME, f) end
 
--- Une ferme creusee sous terre par l'ancien programme reste ou elle est.
+-- Une ferme deja construite garde sa place (sous terre) et sa hauteur.
 do
   local f = lireTable(FICHIER_FERME)
-  if f and f.construite and not f.surface then PLANCHER = PLANCHER_SALLE end
+  if f and f.construite then
+    if not f.surface then PLANCHER = PLANCHER_SALLE end
+    HAUTEUR = f.hauteur or HAUTEUR_AVANT
+  end
   HAUT_LIANE = PLANCHER + HAUTEUR - 1
 end
 
@@ -523,6 +528,7 @@ local function construire()
   local f = lireFerme()
   f.construite = true
   f.surface = surface or nil
+  f.hauteur = HAUTEUR
   ecrireFerme(f)
   journal("Ferme prete")
   jalon("Ferme des perles prete")
@@ -613,7 +619,9 @@ end
 
 -- Monte dans l'allee devant un rang (z) et lit l'age des fleurs des deux
 -- lianes (x = 0 a gauche, x = 2 a droite). Rend { [cle] = { tete, fleurs,
--- mini } } : tete = la liane touche le sol, mini = age le plus bas.
+-- mini } } : tete = la liane touche le sol, mini = age le plus bas. Elle
+-- redescend des que chaque liane a montre une fleur verte (les plus jeunes
+-- sont en bas) : la recolte attendra, inutile de monter plus haut.
 local function examiner(z)
   local res = {}
   for _, l in ipairs(LIANES) do
@@ -622,6 +630,9 @@ local function examiner(z)
   local ok, err = allerA(X_ALLEE, PLANCHER, z)
   if not ok then return nil, err end
   for y = PLANCHER, HAUT_LIANE - 1 do
+    local monter = false
+    for _, r in pairs(res) do if r.mini >= AGE_MUR then monter = true end end
+    if not monter then break end
     ok, err = axe("y", y)
     if not ok then return nil, err end
     for _, d in ipairs({ 3, 1 }) do
@@ -742,7 +753,7 @@ local function tournee(forcer)
         if (s.sol or 0) > t then s.sol = t end
         if (s.plante or 0) > t then s.plante = t end
         if (s.verif or 0) > t + AGE_MUR * PAS_MIN then s.verif = nil end
-        if (s.graine or 0) > t + VERIF_GRAINE then s.graine = nil end
+        if (s.graine or 0) > t + VERIF_GRAINE_SUITE then s.graine = nil end
         if bloc then
           s.vu = { name = bloc.name, state = bloc.state }
           if not s.sol then
@@ -757,7 +768,7 @@ local function tournee(forcer)
           local la, errG = graineLa(l)
           if la == nil then return false, errG end
           if la then
-            s.graine = t + VERIF_GRAINE
+            s.graine = t + VERIF_GRAINE_SUITE
           else
             journal("Liane " .. l.cle .. " : la graine n'est plus la (eau ?)")
             s = {}
@@ -783,7 +794,7 @@ local function tournee(forcer)
             s.fleurs, s.mini = r.fleurs, r.mini
             s.verif = t + math.max(ATTENTE, (AGE_MUR - (r.fleurs > 0 and r.mini or 0)) * PAS_MIN)
             if r.tete then
-              journal(("Liane %s : %d fleur(s), la plus jeune a %d/%d"):format(l.cle, r.fleurs,
+              journal(("Liane %s : %d fleur(s) lue(s), la plus jeune a %d/%d"):format(l.cle, r.fleurs,
                 r.fleurs > 0 and r.mini or 0, AGE_MUR))
             end
           end
@@ -883,7 +894,7 @@ if args[1] == "etat" then
     if s.sol then
       txt = ("au sol depuis %d min"):format(math.floor((t - s.sol) / 60))
       if s.fleurs then
-        txt = txt .. ((", %d fleur(s), la plus jeune a %d/%d"):format(s.fleurs, s.mini or 0, AGE_MUR))
+        txt = txt .. ((", %d fleur(s) lue(s), la plus jeune a %d/%d"):format(s.fleurs, s.mini or 0, AGE_MUR))
       end
     elseif s.plante then
       txt = ("plantee il y a %d min"):format(math.floor((t - s.plante) / 60))

@@ -633,9 +633,9 @@ local function orienter(d)
 end
 
 -- Ferme des perles de la fermiere, derriere la base (lianes en x = 0 et 2,
--- z = -6 a -12, sous des cobblestones en y = 9). `etat.fermeSurface` est pose
+-- z = -6 a -12, sous des cobblestones en y = 17). `etat.fermeSurface` est pose
 -- a la naissance de la fermiere : avant, rien n'y est a proteger.
-K.FERME = { x1 = 0, x2 = 2, z1 = -12, z2 = -6, haut = 9 }
+K.FERME = { x1 = 0, x2 = 2, z1 = -12, z2 = -6, haut = 17 }   -- haut : HAUTEUR de fermiere.lua
 
 -- Bande jamais visee par les sorties (une case de marge, et tout ce qui est
 -- derriere : on n'y va pas en traversant la ferme).
