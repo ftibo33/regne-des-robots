@@ -6,14 +6,14 @@ Les noms d'objets sont donnés en anglais, comme dans le jeu.
 
 ## En bref : l'installation en 10 gestes
 
-1. Profil CurseForge 1.21.1 + NeoForge + les mods de la section 1, dont `regne-recettes-1.1.0.jar`.
+1. Profil CurseForge 1.21.1 + NeoForge + les mods de la section 1, dont `regne-recettes-1.2.0.jar` et ChickenChunks.
 2. Nouveau monde **Default**, graine `Claude AI`, Paisible, commandes activées (section 2).
 3. Tape les 3 commandes de règles : `/difficulty peaceful`, `/gamerule doTraderSpawning false`, `/gamerule keepInventory true`. **Laisse le cycle jour/nuit actif.**
 4. Choisis le site : arbres, eau, sable, sol en terre, et un carré d'herbe plat (section 3). **Ne coupe pas les arbres**, la tortue s'en charge.
-5. Note les coordonnées de la tortue, tape le `/forceload` et le `/spawnpoint` (section 4).
+5. Note les coordonnées de la tortue et tape le `/spawnpoint` (section 4). Le Chunk Loader du kit remplace le `/forceload`.
 6. Pose la tortue et ses trois coffres : le **coffre double** de dépôt, le coffre à cuire et le coffre carburant (section 5).
 7. Mets **256 Coal** (4 piles) dans le coffre carburant, au-dessus de la tortue.
-8. Mets **tout le reste du kit dans le coffre double** (section 6) : 6 sortes d'objets, rien dans la tortue.
+8. Mets **tout le reste du kit dans le coffre double** (section 6) : 7 sortes d'objets, rien dans la tortue.
 9. Nomme la tortue (`label set pionniere`) et installe les programmes avec `wget` (section 7).
 10. Tape **`pionniere base`** (section 8) et laisse faire : c'est la seule commande de production.
 
@@ -32,7 +32,8 @@ Crée un profil CurseForge **Minecraft 1.21.1** avec le chargeur **NeoForge**, p
 | Mekanism Generators | 10.7.20.86 (**même version que Mekanism**) | Solar Generator (énergie de l'Enrichment Chamber, puis du Metallurgic Infuser) |
 | Generator Galore | 1.21.1-1.3.4 NeoForge | Copper Generator : premier courant du Metallurgic Infuser, au charbon, sans lave |
 | Ex Deorum | dernière NeoForge 1.21.1 | Porcelain Crucible : fait de la lave avec de la Cobblestone et une Torch, donc l'Obsidian des Ender Chests |
-| regne-recettes (notre mini-mod) | [regne-recettes-1.1.0.jar](../mods/regne-recettes-1.1.0.jar) (bouton *Download raw file*, à glisser dans le dossier `mods`) | 8 Dirt autour d'un Water Bucket = 8 Clay Ball (le Bucket est rendu), et les Shears deviennent un outil de tortue : la bûcheronne cueille des feuilles pour le Bone Meal. **Retire l'ancienne 1.0.0** si tu l'as |
+| regne-recettes (notre mini-mod) | [regne-recettes-1.2.0.jar](../mods/regne-recettes-1.2.0.jar) (bouton *Download raw file*, à glisser dans le dossier `mods`) | 8 Dirt autour d'un Water Bucket = 8 Clay Ball (le Bucket est rendu), et les Shears deviennent un outil de tortue : la bûcheronne cueille des feuilles pour le Bone Meal. **Retire les anciennes versions** (1.0.0, 1.1.0) |
+| ChickenChunks (+ CodeChicken Lib) | 2.12.0.103 NeoForge 1.21.1 (Modrinth) | Chunk Loader : la base reste chargée sans toi, et ses plantes poussent. Recette sans cuir par regne-recettes |
 | Functional Storage | 1.5.7 | Storage Controller et Drawers, que la base fabrique elle-même (section « Stockage ») |
 | Titanium | 4.0.57 | Bibliothèque exigée par Functional Storage |
 | Trash Cans (SuperMartijn642) | dernière 1.21.1 | Item Trash Can sous la tortue à la base (elle la fabrique) |
@@ -110,7 +111,7 @@ Une fois l'emplacement de la tortue choisi, appuie sur **F3** et note :
   (monde de test « Claude AI » : base vers **X = -2254, Y = 65, Z = 3331**, biome *sparse_jungle*, près d'une rivière et d'une plage ; à préciser une fois la tortue posée)
 - la **direction** vers laquelle elle regarde (la carrière) : `______` (North, South, East ou West)
 
-Puis **charge en permanence les chunks de la base** (vanilla, pas de mod). Tout ce que les tortues utilisent autour de la base (sable à 24 blocs, ferme des perles, bûcheronne à 22 blocs) tient dans un carré de ±24 blocs, quelle que soit l'orientation de la tortue. Avec `X` et `Z` les coordonnées de la tortue notées plus haut :
+**Chunks de la base :** avec le **Chunk Loader** dans le kit, rien à taper, la pionnière le pose au premier passage en (6, -1, -7). Sans lui seulement, charge les chunks à la main : Tout ce que les tortues utilisent autour de la base (sable à 24 blocs, ferme des perles, bûcheronne à 22 blocs) tient dans un carré de ±24 blocs, quelle que soit l'orientation de la tortue. Avec `X` et `Z` les coordonnées de la tortue notées plus haut :
 
 ```
 /forceload add <X-24> <Z-24> <X+24> <Z+24>
@@ -185,6 +186,7 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Chunk Controller (Advanced Peripherals) | 1 | Garde son chunk chargé loin de la base |
 | Sugar Cane | 12 | 6 deviennent du papier (Floppy Disk du central, puis Linking Tool), 6 sont plantées sur la rive |
 | Sheep Spawn Egg | 1 | Le mouton de l'enclos : la laine des 2 Ender Chests |
+| Chunk Loader (ChickenChunks) | 1 | Remplace le `/forceload`. La base en fabriquera pour les colonies : 2 Diamond, 1 Ender Pearl, 5 Gold Ingot, 1 Obsidian |
 
 C'est tout. Ce qui était au kit avant est maintenant fait ou récolté sur place : bûches, Oak Sapling, Dirt, sable, redstone, Bucket, Item Trash Can, Floppy Disk, Wireless Modem, Ender Chests, Storage Controller, Drawers et Linking Tool. Il n'y a plus de lave à verser ni de Basic Fluid Tank à remplir.
 
@@ -201,6 +203,7 @@ C'est tout. Ce qui était au kit avant est maintenant fait ou récolté sur plac
 /give @s advancedperipherals:chunk_controller 1
 /give @s minecraft:sugar_cane 12
 /give @s minecraft:sheep_spawn_egg 1
+/give @s chickenchunks:chunk_loader 1
 /give @s minecraft:white_bed 1
 ```
 

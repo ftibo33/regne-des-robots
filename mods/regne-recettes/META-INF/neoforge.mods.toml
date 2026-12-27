@@ -4,11 +4,12 @@ license = "MIT"
 
 [[mods]]
 modId = "regne_recettes"
-version = "1.1.0"
+version = "1.2.0"
 displayName = "Regne des robots : recettes"
 description = '''
 8 Dirt + 1 Water Bucket -> 8 Clay Ball (le Bucket vide est rendu).
 Shears : outil de tortue CC:Tweaked, pour cueillir des feuilles entieres.
+Chunk Loader de ChickenChunks sans Enchanting Table (donc sans cuir).
 '''
 
 [[dependencies.regne_recettes]]

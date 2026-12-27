@@ -239,6 +239,7 @@ local GARDER = {
   ["minecraft:ender_pearl"] = 1,    -- pour le modem du central
   ["advancedperipherals:chunk_controller"] = 1, -- Chunky Turtle, pendant l'etabli
   ["advancedperipherals:geo_scanner"] = 1,      -- Geo Scanner de la mineuse (voir K.SCANNER)
+  ["chickenchunks:chunk_loader"] = 1,           -- Chunk Loader de la base, pas encore pose
   ["mekanism:metallurgic_infuser"] = 1,         -- machines Mekanism, pas encore posees
   ["mekanismgenerators:heat_generator"] = 1,
   ["mekanism:basic_fluid_tank"] = 1,            -- reserve de lave, pas encore posee
@@ -642,6 +643,9 @@ function K.dansFerme(x, z)
   return x >= K.FERME.x1 - 1 and x <= K.FERME.x2 + 1 and z <= K.FERME.z2 + 1
 end
 
+K.CHARGEUR = "chickenchunks:chunk_loader"
+K.CHARGEUR_X, K.CHARGEUR_Z = 6, -7
+
 -- Cases de la base que la tortue ne doit jamais creuser en se deplacant :
 -- coffres, poubelle, emplacements des fours, ordinateur central et lecteur.
 local function estProtege(x, y, z)
@@ -652,6 +656,7 @@ local function estProtege(x, y, z)
     return p == "vider" or p == "echange" or p == "moitie" or p == "relier" or p == "remplir"
   end
   if x == 0 and y == 0 and z <= -1 and z >= -5 then return true end  -- depot, central, berceau, jumeau
+  if etat.chargeur and x == K.CHARGEUR_X and y == -1 and z == K.CHARGEUR_Z then return true end
   if x == -1 and y == 0 and z == -2 then return true end      -- modem du central
   local st = etat.stock
   if st and (st.n or 0) > 0 and z == K.STOCK_Z and y >= 0 and x <= -2 and x >= K.STOCK_X[#K.STOCK_X]
@@ -1694,7 +1699,8 @@ end
 local function colonnesSable()
   local l = {}
   local function ajouter(x, z)
-    if not dansBase(x, z) then l[#l + 1] = { x, z } end
+    -- jamais la colonne du Chunk Loader
+    if not dansBase(x, z) and not (x == K.CHARGEUR_X and z == K.CHARGEUR_Z) then l[#l + 1] = { x, z } end
   end
   for r = 1, RAYON_SABLE do
     for z = -r, r do ajouter(r, z) end
@@ -8949,6 +8955,35 @@ function K.passerAuxDrawers()
   end
 end
 
+-- ---------------------------------------------------------------------
+-- Chunk Loader (mod ChickenChunks) : remplace le /forceload de la base.
+-- Pose par la tortue, il charge aussitot 3 x 3 chunks, donc au moins 16
+-- blocs de chaque cote : en (6, -1, -7), sous terre, il couvre la base
+-- (x >= -9, z <= 5) et le bois de la bucheronne (x <= 22, z >= -20).
+-- ---------------------------------------------------------------------
+function K.poserChargeur()
+  if etat.chargeur or not etat.base or etat.nomade then return end
+  if not avoir(K.CHARGEUR, 1) then return end
+  sortieAtelier()
+  local ok, err = true, nil
+  if etat.x == 0 and etat.z == 0 then ok, err = allerAtelier(1) end
+  if ok then ok, err = allerAxe("y", 1) end
+  -- en passant derriere la base avant de filer a droite (la ferme est plus loin)
+  if ok then ok, err = allerAxe("z", K.Z_BERCEAU) end
+  if ok then ok, err = allerAxe("x", K.CHARGEUR_X) end
+  if ok then ok, err = allerAxe("z", K.CHARGEUR_Z) end
+  if ok then ok, err = allerAxe("y", 0) end
+  if ok then ok, err = poserDessous(K.CHARGEUR) end
+  if ok then
+    etat.chargeur = true
+    sauver()
+    journal(("Chunk Loader pose en x=%d z=%d : la base reste chargee sans toi"):format(K.CHARGEUR_X, K.CHARGEUR_Z))
+    K.jalon("Chunk Loader pose")
+    ok, err = allerAxe("y", 1)
+  end
+  finSortie(ok, err)
+end
+
 local function passageBase()
   calibrer()
   if K.nouveau() then
@@ -8973,6 +9008,7 @@ local function passageBase()
   quartzDeFragments()
   if tournee() then deposer() end
   K.fabriquerPoubelle()
+  K.poserChargeur()
   if CENTRAL and not centralFini() then
     local ok, raison, attendre = installerCentral()
     etat.centralAttendre = attendre
@@ -11689,6 +11725,7 @@ function K.bilanKit()
     perle = avecDepot(contient("ender_pearl")),
     table = avecDepot(estNom("minecraft:crafting_table")),
     chunk = avecDepot(contient("chunk_controller")),
+    chargeur = avecDepot(estNom(K.CHARGEUR)),
     tendril = avecDepot(contient("tendril_seed")),
     canne = avecDepot(estNom(K.CANNE)),
     oeuf = avecDepot(estNom("minecraft:sheep_spawn_egg")),
@@ -11712,6 +11749,9 @@ function K.bilanKit()
   -- 3 cannes au moins : le papier du Floppy Disk, donc du central
   exiger("Sugar Cane", lot.canne, lot.papier > 0 and 0 or 3, 12)
   exiger("Ender Tendril Seed", lot.tendril, 0, 4)
+  if lot.chargeur < 1 and not (etat and etat.chargeur) then
+    avert[#avert + 1] = "Chunk Loader (1, sinon tape le /forceload de la base)"
+  end
   if lot.chunk < 1 and not nomEquipe(contient("chunk")) then
     avert[#avert + 1] = "Chunk Controller (1)"
   end

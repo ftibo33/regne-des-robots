@@ -41,7 +41,8 @@ local MODEMS = {
 local ouvert = nil
 local dernier = nil
 local RECEPTION = 1              -- secondes d'ecoute de la reponse du central
-local ROLES_MAJ = { pionniere = true, bucheronne = true, fermiere = true, mineuse = true }
+local ROLES_MAJ = { pionniere = true, bucheronne = true, fermiere = true, mineuse = true,
+  eclaireuse = true }
 local ordreRecu = nil            -- ordre arrive, a executer apres l'envoi
 local majPrete = false           -- fichiers mis a jour, redemarrage en attente
 
