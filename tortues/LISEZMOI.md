@@ -661,7 +661,7 @@ Les positions sont données depuis le point de départ, dans les axes du monde :
 
 **Ravitaillement** : avec un Furnace dans son inventaire, quand sa réserve devient courte, elle coupe des troncs vus au scan et cuit les bûches en charbon de bois, en attendant posée au-dessus du four. Elle ne touche pas aux arbres des sites qu'elle garde.
 
-**Recherche** : spirale autour du point visé, un scan tous les 24 blocs ; là où il y a des arbres sur de l'herbe, 25 scans puis une note. **Un site est refusé** si la zone de la base (12 x 11) a plus d'un bloc de dénivelé ou un arbre, s'il y a de l'eau sur la ferme ou le bois de la bûcheronne, moins de 5 arbres à 24 blocs, pas d'eau à 20, moins de 40 cases de sable, ou un sol à moins de 60 % de terre ou d'herbe. Elle s'arrête au premier très bon site (8 arbres, 80 % de terre).
+**Recherche** : l'eau d'abord. Spirale autour du point visé, un scan tous les 24 blocs ; dès qu'un scan voit de l'eau, elle longe le rivage (dans un sens puis dans l'autre), sans jamais viser le large, et examine la terre à côté (16 scans). **Un site est refusé** s'il y a de l'eau sur la base, la ferme ou le bois, un relief de plus de 2 blocs au-dessus ou 3 en dessous sur la base, plus de 12 colonnes de tronc sur la base, moins de 5 arbres à 24 blocs, pas d'eau à 20, moins de 40 cases de sable, ou un sol (hors eau) à moins de 60 % de terre ou d'herbe. Le journal donne les causes de refus avec leur part. La future fondatrice devra couper les troncs et creuser les bosses de sa base. Au central, sa position est comptée depuis son départ (X est, Z sud) ; au terminal, `outils/journaux.sh`, choix 6.
 
 ## Chunk Loader (`K.poserChargeur`)
 

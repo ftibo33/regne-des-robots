@@ -137,5 +137,85 @@ do
   verifier(e and e.phase == "fini" and aLaMaison(S), "rentree")
 end
 
+print("Scenario 6 : de l'eau loin des arbres, elle longe le rivage jusqu'a eux")
+do
+  -- une cote nord-sud (l'eau a l'ouest, x monde < 104), herbe et sable a
+  -- l'est ; les arbres seulement 90 a 120 blocs au sud de l'arrivee
+  local function cote(x, y, z)
+    local X, Z = z, x
+    if y >= 0 then
+      if y <= 3 and Z >= 90 and Z <= 120 and (X == 122 or X == 130) and Z % 5 == 0 then
+        return { name = "minecraft:oak_log" }
+      end
+      return nil
+    end
+    if y == -1 then
+      if X < 112 then return { name = "minecraft:water" } end
+      if X < 116 then return { name = "minecraft:sand" } end
+      return { name = "minecraft:grass_block" }
+    end
+    if y < -40 then return { name = "minecraft:bedrock" } end
+    return { name = "minecraft:stone" }
+  end
+  local S = sim.nouveau({ fuel = 0, monde = cote })
+  S.geoF0 = 1
+  S.tortue.gauche = "advancedperipherals:chunk_controller"
+  S.ajouter("advancedperipherals:geo_scanner", 1)
+  S.ajouter("minecraft:cobblestone", 1)
+  S.ajouter("minecraft:coal", 256)
+  lancer(S, "est", "128")
+  local e = etat(S)
+  local s = e and e.sites[1]
+  local j = table.concat(S.sortie, "\n")
+  verifier(j:find("je longe le rivage") ~= nil, "rivage trouve et suivi")
+  verifier(s ~= nil, "site trouve le long de la cote")
+  if s then
+    verifier(s.z >= 70 and s.z <= 140, "au niveau des arbres : Z " .. s.z)
+    verifier(s.x >= 112, "sur la terre ferme : X " .. s.x)
+  end
+  local large = 0
+  for _, p in ipairs(e.rives) do if p[1] < 106 then large = large + 1 end end
+  verifier(large == 0, "jamais partie au large")
+  verifier(aLaMaison(S), "revenue au point de depart")
+end
+
+print("Scenario 7 : foret vallonnee a grands arbres, au bord d'une riviere")
+do
+  -- bosses d'un bloc, un arbre tous les 6 blocs avec sa cime a 8 de haut
+  local function foret(x, y, z)
+    local X, Z = z, x
+    local h = (X > 3 and X % 7 < 2 and Z % 5 < 2) and 0 or -1     -- hauteur du sol
+    if X >= 100 and X <= 107 then
+      if y == -1 then return { name = "minecraft:water" } end
+      if y >= 0 then return nil end
+    end
+    local tronc = X % 6 == 0 and Z % 6 == 0 and (X > 110 or X < 97)
+    if y > h then
+      if tronc and y <= 8 then return { name = "minecraft:oak_log" } end
+      if y >= 7 and y <= 9 and (X % 6 <= 1 or X % 6 == 5) and (Z % 6 <= 1 or Z % 6 == 5) and (X > 110 or X < 97) then
+        return { name = "minecraft:oak_leaves" }
+      end
+      return nil
+    end
+    if y == h then
+      if X >= 96 and X <= 111 then return { name = "minecraft:sand" } end
+      return { name = "minecraft:grass_block" }
+    end
+    if y < -40 then return { name = "minecraft:bedrock" } end
+    return { name = "minecraft:stone" }
+  end
+  local S = sim.nouveau({ fuel = 0, monde = foret })
+  S.geoF0 = 1
+  S.tortue.gauche = "advancedperipherals:chunk_controller"
+  S.ajouter("advancedperipherals:geo_scanner", 1)
+  S.ajouter("minecraft:cobblestone", 1)
+  S.ajouter("minecraft:coal", 256)
+  lancer(S, "est", "96")
+  local e = etat(S)
+  verifier(e and e.sites[1] ~= nil, "site trouve malgre les troncs et les bosses")
+  verifier(aLaMaison(S), "revenue au point de depart")
+  if not aLaMaison(S) or not (e and e.sites[1]) then print(table.concat(S.sortie, "\n")); print(S.tortue.x, S.tortue.y, S.tortue.z, e and e.x, e and e.y, e and e.z, e and e.phase) end
+end
+
 if echecs > 0 then print(echecs .. " echec(s)"); os.exit(1) end
 print("Tous les tests de l'eclaireuse passent.")
