@@ -256,6 +256,7 @@ function M.nouveau(opts)
       return k
     end
     if b.inv and b.tiroirs then
+      if S.refuserObjet == nom then return 0 end    -- plus de case pour cet objet
       -- Storage Controller : une case = un type d'objet, jusqu'a 512 (2x2 : 8 piles)
       local CAP = 512
       local reste = n
@@ -663,9 +664,9 @@ function M.nouveau(opts)
     s = s or T.sel; local it = T.inv[s]
     return it and (pile(it.name) - it.count) or 64
   end
-  turtle.getItemDetail = function(s)
+  turtle.getItemDetail = function(s, detail)
     s = s or T.sel; local it = T.inv[s]
-    return it and { name = it.name, count = it.count } or nil
+    return it and { name = it.name, count = it.count, damage = detail and it.damage or nil } or nil
   end
   turtle.compareTo = function(s)
     local a, b = T.inv[T.sel], T.inv[s]
