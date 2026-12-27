@@ -1132,6 +1132,10 @@ function CIS.prendre()
     end
   end
   local k = chercher("front")
+  if not k and not CIS.pasVues then
+    CIS.pasVues = true
+    journal("Pas de Shears neuves visibles au depot")
+  end
   if k then
     local contenu, place = lire("front"), true
     if k ~= 1 then

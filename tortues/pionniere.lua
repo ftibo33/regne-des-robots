@@ -7634,13 +7634,30 @@ end
 function K.creusetShears(stock)
   local c = K.lireCreuset()
   local u = lireUsine()
-  if c.shears or not (u.roles and u.roles.bucheronne) or (stock[K.FER] or 0) < 5 then return end
-  if K.faire({ [2] = K.FER, [5] = K.FER }, 1, "Shears") then
-    deposer()
-    c.shears = true
-    K.ecrireCreuset()
-    journal("Shears au depot pour la bucheronne : des feuilles pour le Bone Meal")
+  if c.shears or not (u.roles and u.roles.bucheronne) then return end
+  local function auDepot()
+    orienter(2)
+    return (compterDans("front", estNom(K.SHEARS)) or 0) > 0
   end
+  -- refusees la derniere fois : elle les porte, ou un passage les a deposees
+  if not (c.shearsAttente and auDepot()) then
+    if compterInventaire(estNom(K.SHEARS)) == 0 then
+      if (stock[K.FER] or 0) < 5 then return end
+      if not K.faire({ [2] = K.FER, [5] = K.FER }, 1, "Shears") then return end
+    end
+    deposer()
+    -- un Storage Controller sans case libre les refuse, et elle les garde sur elle
+    if not auDepot() then
+      if not c.shearsAttente then journal("Shears refusees par le depot (plus de case libre ?) : je reessaierai") end
+      c.shearsAttente = true
+      K.ecrireCreuset()
+      return
+    end
+  end
+  c.shears, c.shearsAttente = true, nil
+  K.ecrireCreuset()
+  journal("Shears au depot pour la bucheronne : des feuilles pour le Bone Meal")
+  K.jalon("Shears au depot pour la bucheronne")
 end
 
 -- Composter : une fois pose, elle y met une pile ou deux de pousses par
@@ -7980,7 +7997,9 @@ function K.creuset(voulu)
     return raison
   end
   local manque = voulu - (contenuDepot()[K.OBSIDIENNE] or 0)
-  if manque <= 0 then return "assez d'Obsidian au depot", true end
+  -- assez d'Obsidian (lave des galeries) : elle monte quand meme le Crucible et
+  -- le moule, une fois
+  if manque <= 0 and c.creuset and c.moule then return "assez d'Obsidian au depot", true end
   if c.pause then
     if K.secondes() < c.pause then return c.raison or "en pause" end
     c.pause = nil
@@ -8544,8 +8563,10 @@ end
 
 -- Le Crucible sert a l'Obsidian des Ender Chests : juste avant la mineuse. Il
 -- fond pendant qu'elle fait autre chose, et ne retient rien.
+-- La gardienne le termine aussi (demande de Frank, 27 dec.) : l'installation a
+-- lave doit exister, et de l'Obsidian d'avance attend les colonies.
 function K.creusetVoulu()
-  return K.nouveau() and not etat.gardienne and not K.attendreTour("mineuse")
+  return K.nouveau() and not K.attendreTour("mineuse")
 end
 
 -- Premiere matiere qui manque pour les etapes 2 a 4, dans l'ordre. Renvoie le

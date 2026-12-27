@@ -256,6 +256,7 @@ function M.nouveau(opts)
       return k
     end
     if b.inv and b.tiroirs then
+      if S.refuserObjet == nom then return 0 end    -- plus de case pour cet objet
       -- Storage Controller : une case = un type d'objet, jusqu'a 512 (2x2 : 8 piles)
       local CAP = 512
       local reste = n
