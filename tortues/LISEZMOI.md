@@ -666,6 +666,18 @@ Les positions sont données depuis le point de départ, dans les axes du monde :
 
 **Terrassement** : sur la base seulement (12 × 11 blocs), elle retire les bosses et les troncs et bouche les trous avec la terre récupérée (150 blocs au plus). Le bois et la ferme restent tels quels. Au central, sa position est comptée depuis son départ (X est, Z sud) ; au terminal, `outils/journaux.sh`, choix 6.
 
+## Colonie (`pionniere colonie`)
+
+Même programme que `pionniere base`, avec `etat.surface.colonie` (fichier `depart`). Kit et marche à suivre : docs/installation.md, « Colonie ». Essayée au simulateur seulement.
+
+- `K.poserBase` : pose les 4 Chests et y range le kit (`etat.poseBase` : repris par `pionniere reprendre`).
+- `K.arbresColonie` : pousses aux 12 emplacements de la bûcheronne (x = 8 à 20, z = -10 à -18), sol refait au besoin, premiers arbres coupés, nouvelles pousses replantées.
+- `K.creuserBassin` : 3 cases d'eau en ligne (2 sources versées, celle du milieu se refait) au premier des `K.BASSINS` qui convient, puis `K.cannesBassin` plante autour. Le bassin est interdit au creusement (`K.presDuBassin`).
+- `K.poserBroyeur` : Crusher en (-2,-1,4), Basic Universal Cable en (-1,-1,4), Solar Generator en (-1,0,4). `K.broyeur` y passe des lots de `K.BROYEUR_LOT` = 32 : Cobblestone en Gravel, Gravel en Sand, un pour un. Il remplace la récolte de sable.
+- `K.surfaceFaite` attend le premier Sand, au plus `K.COLONIE_TOURS` tours.
+
+Test : `lua5.4 tests/test_colonie_partout.lua`.
+
 ## Chunk Loader (`K.poserChargeur`)
 
 Un Chunk Loader (mod ChickenChunks) dans le coffre de dépôt : au passage à la base, la pionnière le pose sous terre en (6, -1, -7). Il charge 3 x 3 chunks, ce qui couvre la base et le bois de la bûcheronne sans `/forceload`. Cela vaut aussi pour une partie en cours. Pas encore vu en jeu.

@@ -256,6 +256,7 @@ Toutes les commandes se tapent dans la tortue.
 | Commande | Ce qu'elle fait |
 |---|---|
 | **`pionniere base`** | **LA commande à taper après l'installation.** Elle enchaîne tout, dans l'ordre décrit plus bas, puis mine sans fin. Reprise automatique après un redémarrage, étape par étape ; ce qui manque est attendu ou cherché |
+| `pionniere colonie` | Comme `pionniere base`, sur un terrain en terre à peu près plat, sans arbres, eau ni sable : voir « Colonie » plus bas |
 | `pionniere <largeur> <longueur> <profondeur>` | Nouveau chantier de carrière : `<largeur>` vers la droite, `<longueur>` devant, `<profondeur>` vers le bas (sa couche comprise). Exemple de test : `pionniere 5 5 9` |
 | `pionniere galeries [tunnel [branche [niveau]]]` | **Minage de production** : un puits devant la base jusqu'à la roche-mère, puis un tunnel principal (`tunnel` blocs, 60 par défaut) et des branches de `branche` blocs de chaque côté tous les 3 blocs (24 par défaut), au niveau « fond du puits + 5 » (au-dessus de la roche-mère mêlée). `niveau` (y relatif à la base, -3 ou moins) remplace ce choix. Elle ne remonte que si l'inventaire est plein ou le carburant bas, puis reprend où elle en était. Exemple de test : `pionniere galeries 12 6 -20` |
 | `pionniere reprendre` | Reprend le chantier en cours (automatique au redémarrage grâce à `startup.lua`) |
@@ -301,6 +302,34 @@ Si tu quittes pendant l'attente, `pionniere reprendre` refait la vérification. 
 **Coffre double plein ?** Avant les Drawers, si le dépôt déborde, elle jette le surplus des objets dont elle a déjà 4 piles, plutôt que d'attendre sans fin.
 
 **Redstone** : une fois les 128 Blaze Powder au dépôt, elle en garde 512 (une case de Drawer 2x2) et jette le surplus. La pionnière et la mineuse laissent alors son minerai, jusqu'à ce que le stock passe sous 384. Avant les 128 poudres, toute la redstone est gardée pour les faire.
+
+### Colonie : s'installer n'importe où (`pionniere colonie`)
+
+Pour un site choisi et aplani par l'éclaireuse, ou n'importe quel terrain en terre à peu près plat. La tortue pose elle-même ses 4 Chests, plante ses arbres, creuse son bassin d'eau infinie, plante ses Sugar Cane autour et fait son sable au Crusher. Ensuite, c'est le même programme que `pionniere base`. **Essayé au simulateur seulement.**
+
+1. Prends une Mining Turtle neuve avec un **Chunk Controller** équipé à côté de la pioche (comme l'éclaireuse).
+2. Pose-la à la position donnée par `eclaireuse bilan` (X, Y et Z comptés depuis le départ de l'éclaireuse), tournée vers la **face** indiquée. La base s'étend derrière elle.
+3. `label set pionniere`, puis le `wget` de la section 7.
+4. Mets le kit **dans la tortue** : il remplit exactement ses 16 cases.
+
+| Objet | Quantité | Sert à |
+|---|---|---|
+| Chest | 4 | dépôt double, coffre à cuire, coffre carburant |
+| Coal | 256 | 4 piles |
+| Crafting Table | 1 | fabriquer |
+| Ender Pearl | 16 | modems, GPS |
+| Ender Tendril Seed | 4 | ferme à perles |
+| Sugar Cane | 12 (1 au moins) | papier |
+| Chunk Loader | 1 | garder la base chargée |
+| Water Bucket | 2 | 2 cases, bassin d'eau infinie |
+| Oak Sapling | 64 (4 au moins) | arbres |
+| Crusher | 1 | Cobblestone, puis Gravel, puis Sand |
+| Solar Generator | 3 (1 au moins) | le premier alimente le Crusher |
+| Basic Universal Cable | 3 (1 au moins) | un sous chaque Solar Generator |
+
+5. Tape **`pionniere colonie`**. S'il manque un objet indispensable, elle le dit et attend.
+
+Le premier arbre demande une quinzaine de minutes ou plus, et le Crusher s'arrête la nuit : le départ est plus lent que sur un site avec arbres et plage.
 
 ### Ordre à la main (pour tester une brique)
 
