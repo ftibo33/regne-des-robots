@@ -10,7 +10,8 @@
 --
 --    eclaireuse [nord|est|sud|ouest] [distance]   (est, 2500 par defaut)
 --    eclaireuse reprendre     apres un redemarrage (automatique)
---    eclaireuse retour        abandonne la recherche et rentre
+--    eclaireuse retour        arrete la recherche et rentre
+--    eclaireuse abandon       oublie la recherche sans bouger (tortue deplacee)
 --    eclaireuse bilan         affiche les sites trouves
 --
 --  A mettre sur la tortue : Mining Turtle avec un Chunk Controller (equipe
@@ -982,6 +983,13 @@ local function principal()
   etat = charger()
   local cmd = args[1]
   if cmd == "bilan" then return bilan() end
+  if cmd == "abandon" then
+    for _, f in ipairs({ K.ETAT, K.ETAT .. ".tmp" }) do
+      if fs.exists(f) then fs.delete(f) end
+    end
+    print("Recherche oubliee. Tu peux en lancer une autre.")
+    return
+  end
 
   if cmd == "reprendre" or cmd == "retour" then
     if not etat or etat.phase == "fini" then print("Rien a reprendre."); return end
@@ -992,16 +1000,23 @@ local function principal()
     etat.mouv = nil
     etat.rives, etat.examens = etat.rives or {}, etat.examens or 0
     installerControleur()
+    -- avant de poser la Cobblestone : sans pioche elle resterait dehors
+    for _, o in ipairs({ { K.SCANNER, "un Geo Scanner" }, { K.PIOCHE, "une pioche" } }) do
+      if not possede(o[1]) then
+        print("Je ne reprends pas : il me manque " .. o[2])
+        return
+      end
+    end
     if cmd == "retour" then etat.phase = "retour" end
   else
     local direction, distance = 1, K.DISTANCE
     for _, a in ipairs(args) do
       if NOMS[a] then direction = NOMS[a]
       elseif tonumber(a) then distance = math.floor(tonumber(a))
-      else print("Usage : eclaireuse [nord|est|sud|ouest] [distance] | reprendre | retour | bilan"); return end
+      else print("Usage : eclaireuse [nord|est|sud|ouest] [distance] | reprendre | retour | abandon | bilan"); return end
     end
     if etat and etat.phase ~= "fini" then
-      print("Une recherche est en cours : eclaireuse reprendre (ou retour).")
+      print("Une recherche est en cours : eclaireuse reprendre, retour ou abandon.")
       return
     end
     local raison = verifier(distance)
