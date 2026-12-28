@@ -2,11 +2,11 @@
 --  eclaireuse.lua : cherche seule le site d'une nouvelle colonie
 --  Projet « Le regne des robots »  (CC:Tweaked 1.122, Minecraft 1.21.1)
 --
---  Elle vole vers une direction et cherche d'abord de l'EAU, en spirale avec
---  un Geo Scanner (les arbres et le terrain plat ne manquent pas, l'eau si).
---  De l'eau trouvee, elle longe le rivage sans partir au large, et examine
---  la terre ferme a cote (16 scans) jusqu'a trouver un site. Elle garde les
---  3 meilleurs, puis revient a son point de depart.
+--  Elle vole jusqu'a la distance demandee, puis prend le premier terrain
+--  convenable : de la terre a peu pres plate, sans eau dessus, sans neige ni
+--  glace. La colonie apporte son eau, son sable et ses pousses : il n'y a ni
+--  riviere, ni plage, ni arbres a chercher. Elle aplanit la base (150 blocs
+--  au plus), puis revient a son point de depart.
 --
 --    eclaireuse [nord|est|sud|ouest] [distance]   (est, 2500 par defaut)
 --    eclaireuse reprendre     apres un redemarrage (automatique)
@@ -27,17 +27,14 @@
 local K = {}
 K.RAYON = 8                  -- rayon gratuit du Geo Scanner
 K.DISTANCE = 2500            -- du depart au centre de la recherche
-K.PAS = 24                   -- blocs entre deux points de la spirale
-K.POINTS_MAX = 250           -- points de la spirale au plus
-K.APRES_PREMIER = 4          -- examens encore faits apres le premier site accepte
+K.PAS = 32                   -- blocs entre deux points de la spirale
+K.POINTS_MAX = 200           -- points de la spirale au plus
 K.ALTITUDE = 5               -- au-dessus du sol pour scanner
 K.DEPART = 10                -- montee au depart, au-dessus de la base
 K.RESERVE = 200              -- carburant garde en plus du trajet de retour
-K.EXAMEN = { -24, -8, 8, 24 }
-K.TERRES = 16                -- blocs entre la rive et le centre de l'examen
-K.EAU_MIN = 12               -- colonnes d'eau dans un scan pour suivre un rivage
-K.RIVE_PAS = 80              -- pas de rivage au plus dans un sens (8 blocs environ)
-K.RIVE_PRES = 24             -- une eau a moins de ca d'un rivage deja suivi est ignoree
+K.EXAMEN = { -12, 0, 12 }    -- 9 scans : 40 x 40 blocs
+K.TERRE_MAX = 150            -- blocs a retirer ou a poser sur la base, au plus
+K.TRONCS_BASE = 12           -- colonnes de tronc sur la base, au plus
 K.MESSAGE_S = 120            -- secondes entre deux nouvelles au central
 K.ETAT = "etat_eclaireuse"
 K.CONTROLEUR = "advancedperipherals:chunk_controller"
@@ -46,6 +43,7 @@ K.PIOCHE = "minecraft:diamond_pickaxe"
 K.MODEM = "computercraft:wireless_modem_normal"
 K.COBBLE = "minecraft:cobblestone"
 K.FOUR = "minecraft:furnace"
+K.DIRT = "minecraft:dirt"
 K.SEUIL_BOIS = 2500          -- reserve au-dela du retour en dessous de laquelle elle coupe
 K.BUCHES = 48                -- buches coupees au plus avant de les cuire
 
@@ -359,8 +357,12 @@ local function nature(nom)
   return "autre"
 end
 
+local FROID = { ["minecraft:snow"] = true, ["minecraft:snow_block"] = true, ["minecraft:powder_snow"] = true,
+  ["minecraft:ice"] = true, ["minecraft:packed_ice"] = true, ["minecraft:blue_ice"] = true }
+
 local function ajouterScan(carte, liste)
   for _, b in ipairs(liste) do
+    if FROID[b.name] then carte.froid = true end
     local x, y, z = etat.x + b.x, etat.y + b.y, etat.z + b.z
     local k = cle(x, z)
     if b.name:find("_log$") then
@@ -376,6 +378,7 @@ end
 local function nouvelleCarte() return { sol = {}, troncs = {} } end
 
 local function fondre(carte, autre)
+  carte.froid = carte.froid or autre.froid
   for k, c in pairs(autre.sol) do
     local d = carte.sol[k]
     if not d or c.y > d.y then carte.sol[k] = c end
@@ -560,37 +563,27 @@ local function ceder()
   sleep(0)                   -- sinon CC:Tweaked coupe un calcul trop long
 end
 
--- Pieds d'arbres : un tronc pose sur la terre ; les troncs colles (2 x 2)
--- comptent pour un seul.
-local function arbres(carte)
-  local liste, pris = {}, {}
-  for k, t in pairs(carte.troncs) do
-    local c = carte.sol[k]
-    if not pris[k] and c and t.y == c.y + 1 and (c.t == "herbe" or c.t == "terre") then
-      for dx = -1, 1 do for dz = -1, 1 do pris[cle(t.x + dx, t.z + dz)] = true end end
-      liste[#liste + 1] = t
-    end
-  end
-  return liste
-end
-
--- Rectangle r = { x1, x2, z1, z2 } du repere de la base (x droite, z devant),
+-- Rectangles r = { x1, x2, z1, z2 } du repere de la base (x droite, z devant),
 -- pose en (bx, bz) face au cap `face`.
--- Les colonnes du rectangle r (repere de la base, voir plus haut) passent-
--- elles `test` ? Quelques colonnes jamais vues sont tolerees. Renvoie true,
--- ou false et la premiere cause de refus.
-local function zone(carte, bx, bz, face, r, test)
+local BASE = { -9, 2, -5, 5 }
+local BOIS = { 6, 22, -20, -8 }
+local FERME = { 0, 2, -13, -5 }
+
+-- Passe les colonnes du rectangle a `voir`. Quelques colonnes jamais vues
+-- sont tolerees. Renvoie true, ou false et la premiere cause de refus.
+local function zone(carte, bx, bz, face, r, voir)
   local F, R = V[face], V[(face + 1) % 4]
   local nonVues = math.floor((r[2] - r[1] + 1) * (r[4] - r[3] + 1) * 0.03)
   for a = r[1], r[2] do
     for b = r[3], r[4] do
-      local k = cle(bx + R[1] * a + F[1] * b, bz + R[2] * a + F[2] * b)
+      local x, z = bx + R[1] * a + F[1] * b, bz + R[2] * a + F[2] * b
+      local k = cle(x, z)
       local c = carte.sol[k]
       if not c then
         nonVues = nonVues - 1
         if nonVues < 0 then return false, "sol non vu" end
       else
-        local cause = test(c, k)
+        local cause = voir(c, k, x, z)
         if cause then return false, cause end
       end
     end
@@ -598,87 +591,69 @@ local function zone(carte, bx, bz, face, r, test)
   return true
 end
 
-local BASE = { -9, 2, -5, 5 }
-local BOIS = { 6, 22, -20, -8 }
-local FERME = { 0, 2, -13, -5 }
-K.TRONCS_BASE = 12           -- colonnes de tronc que la fondatrice aura a couper
+-- La base posee en (bx, bz) : sa note et les colonnes a terrasser, ou nil et
+-- la cause du refus.
+local function essayer(carte, bx, bz, face)
+  local hauteurs = {}
+  local ok, cause = zone(carte, bx, bz, face, BASE, function(c)
+    if c.t == "eau" or c.t == "lave" then return "eau sur la base" end
+    hauteurs[#hauteurs + 1] = c.y
+  end)
+  if not ok then return nil, cause end
+  if #hauteurs == 0 then return nil, "sol non vu" end
+  table.sort(hauteurs)
+  local h = hauteurs[math.ceil(#hauteurs / 2)]
+  local creuser, combler, deblai, remblai, troncs = {}, {}, 0, 0, 0
+  local vus, terre = 0, 0
+  local function sol(c)
+    vus = vus + 1
+    if c.t == "herbe" or c.t == "terre" then terre = terre + 1 end
+  end
+  ok, cause = zone(carte, bx, bz, face, BASE, function(c, k, x, z)
+    sol(c)
+    if c.y > h + 2 or c.y < h - 2 then return "relief de la base" end
+    if carte.troncs[k] then troncs = troncs + 1 end
+    if c.y > h or carte.troncs[k] then
+      deblai = deblai + math.max(0, c.y - h)
+      creuser[#creuser + 1] = { x, z }
+    elseif c.y < h then
+      remblai = remblai + h - c.y
+      combler[#combler + 1] = { x, z }
+    end
+  end)
+  if not ok then return nil, cause end
+  if troncs > K.TRONCS_BASE then return nil, "trop d'arbres sur la base" end
+  if deblai + remblai > K.TERRE_MAX then return nil, "base trop bosselee" end
+  if remblai > deblai + 8 then return nil, "trop de trous sur la base" end
+  local function autour(c)
+    sol(c)
+    if c.t == "eau" or c.t == "lave" then return "eau sur le bois ou la ferme" end
+    if c.y > h + 3 or c.y < h - 3 then return "relief du bois ou de la ferme" end
+  end
+  ok, cause = zone(carte, bx, bz, face, BOIS, autour)
+  if ok then ok, cause = zone(carte, bx, bz, face, FERME, autour) end
+  if not ok then return nil, cause end
+  local part = terre / math.max(1, vus)
+  if part < 0.6 then return nil, "sol pas assez en terre" end
+  return { x = bx, y = h + 1, z = bz, face = face, terre = math.floor(part * 100),
+    travail = deblai + remblai, score = math.floor(part * 100) - deblai - remblai - 2 * troncs,
+    creuser = creuser, combler = combler }
+end
 
-local function mouille(c) return c.t == "eau" or c.t == "lave" end
-
--- Meilleur emplacement de la tortue pres de (cx, cz), ou nil et les raisons.
+-- Meilleur emplacement pres de (cx, cz), ou nil et les raisons.
 local function evaluer(carte, cx, cz)
-  local tous = arbres(carte)
-  local refus, essais = {}, 0
-  local function refuser(cause) refus[cause] = (refus[cause] or 0) + 1 end
-  local mieux
-  for i = -16, 16, 2 do
+  if carte.froid then return nil, "neige ou glace (l'eau y gele)" end
+  local refus, essais, mieux = {}, 0, nil
+  for i = -4, 4, 2 do
     ceder()
-    for j = -16, 16, 2 do
-      local bx, bz = cx + i, cz + j
-      local c0 = carte.sol[cle(bx, bz)]
-      local stats
+    for j = -4, 4, 2 do
       for face = 0, 3 do
         essais = essais + 1
-        local h = c0 and c0.y
-        -- la base : la tortue creuse les bosses (2 blocs au plus) et coupe
-        -- quelques troncs ; ses blocs poses n'ont pas besoin de support
-        local gene, troncs = 0, 0
-        local function plat(c, k)
-          if mouille(c) then return "eau sur la base" end
-          if c.y > h + 2 or c.y < h - 3 then return "relief de la base" end
-          if c.y ~= h then gene = gene + 1 end
-          if carte.troncs[k] then
-            troncs = troncs + 1
-            if troncs > K.TRONCS_BASE then return "trop d'arbres sur la base" end
-          end
-        end
-        local function bois(c)
-          if mouille(c) then return "eau sur le bois ou la ferme" end
-          if c.y > h + 3 or c.y < h - 6 then return "relief du bois ou de la ferme" end
-        end
-        local ok, cause
-        if not h then ok, cause = false, "sol non vu"
-        else
-          ok, cause = zone(carte, bx, bz, face, BASE, plat)
-          if ok then ok, cause = zone(carte, bx, bz, face, BOIS, bois) end
-          if ok then ok, cause = zone(carte, bx, bz, face, FERME, bois) end
-        end
-        if not ok then
-          refuser(cause)
-        else
-          if not stats then
-            stats = { arbres = 0, eau = 99, sable = 0, terre = 0, vus = 0 }
-            for _, t in ipairs(tous) do
-              if math.max(math.abs(t.x - bx), math.abs(t.z - bz)) <= 24 then stats.arbres = stats.arbres + 1 end
-            end
-            for _, c in pairs(carte.sol) do
-              local d = math.max(math.abs(c.x - bx), math.abs(c.z - bz))
-              if d <= 24 then
-                if c.t == "eau" then
-                  if d < stats.eau then stats.eau = d end
-                else                             -- la part de terre : hors de l'eau
-                  stats.vus = stats.vus + 1
-                  if c.t == "herbe" or c.t == "terre" then stats.terre = stats.terre + 1
-                  elseif c.t == "sable" then stats.sable = stats.sable + 1 end
-                end
-              end
-            end
-            stats.terre = stats.terre / math.max(1, stats.vus)
-          end
-          if stats.arbres < 5 then refuser("moins de 5 arbres")
-          elseif stats.eau > 20 then refuser("eau trop loin")
-          elseif stats.sable < 40 then refuser("pas assez de sable")
-          elseif stats.terre < 0.6 then refuser("sol pas assez en terre")
-          else
-            local score = math.min(stats.arbres, 15) * 10 + math.floor(stats.terre * 50) - stats.eau
-              - math.floor(gene / 4) - 2 * troncs
-            if not mieux or score > mieux.score then
-              mieux = { x = bx, y = h + 1, z = bz, face = face, score = score,
-                arbres = stats.arbres, eau = stats.eau, terre = math.floor(stats.terre * 100),
-                tresBon = stats.arbres >= 8 and stats.terre >= 0.8 }
-            end
-          end
-        end
+        -- le centre du terrain (base, bois, ferme) tombe pres de (cx, cz)
+        local F, R = V[face], V[(face + 1) % 4]
+        local site, cause = essayer(carte, cx + i - 6 * R[1] + 7 * F[1], cz + j - 6 * R[2] + 7 * F[2], face)
+        if not site then refus[cause] = (refus[cause] or 0) + 1
+        elseif not mieux or site.score > mieux.score then mieux = site end
       end
     end
   end
@@ -720,15 +695,8 @@ local function nouvelles(mode, force)
 end
 
 local function ligne(s)
-  return ("X %+d  Y %+d  Z %+d, face %s : %d arbres, eau a %d, %d%% de terre (note %d)")
-    :format(s.x, s.y, s.z, ({ [0] = "nord", "est", "sud", "ouest" })[s.face], s.arbres, s.eau, s.terre, s.score)
-end
-
-local function garder(site)
-  local l = etat.sites
-  l[#l + 1] = site
-  table.sort(l, function(a, b) return a.score > b.score end)
-  while #l > 3 do table.remove(l) end
+  return ("X %+d  Y %+d  Z %+d, face %s : %d%% de terre, %d blocs a terrasser")
+    :format(s.x, s.y, s.z, ({ [0] = "nord", "est", "sud", "ouest" })[s.face], s.terre, s.travail)
 end
 
 local function dejaExamine(X, Z)
@@ -738,7 +706,25 @@ local function dejaExamine(X, Z)
   return false
 end
 
--- 16 scans autour de (X, Z), puis la note. Renvoie false s'il faut rentrer.
+-- Range le chantier d'un site : les colonnes en lacets, pour voler peu.
+local function lacets(l)
+  table.sort(l, function(a, b)
+    if a[1] ~= b[1] then return a[1] < b[1] end
+    if a[1] % 2 == 0 then return a[2] < b[2] end
+    return a[2] > b[2]
+  end)
+  return l
+end
+
+local function retenir(site)
+  local travaux = { creuser = lacets(site.creuser), combler = lacets(site.combler), i = 1, manque = 0 }
+  site.creuser, site.combler = nil, nil
+  etat.sites = { site }
+  etat.travaux, etat.phase = travaux, "terrasser"
+  journal("Site retenu : " .. ligne(site))
+end
+
+-- 9 scans autour de (X, Z), puis la note. Renvoie false s'il faut rentrer.
 local function examiner(X, Z)
   local carte = nouvelleCarte()
   for i, a in ipairs(K.EXAMEN) do
@@ -752,145 +738,107 @@ local function examiner(X, Z)
     end
   end
   etat.examines[#etat.examines + 1] = { X, Z }
-  etat.examens = etat.examens + 1
   local site, raison = evaluer(carte, X, Z)
-  if site then
-    garder(site)
-    etat.premier = etat.premier or etat.examens
-    journal("Site accepte : " .. ligne(site))
-  else
-    journal(("Ecarte vers X %+d Z %+d : %s"):format(X, Z, raison))
-  end
+  if site then retenir(site)
+  else journal(("Ecarte vers X %+d Z %+d : %s"):format(X, Z, raison)) end
   sauver()
   if besoinBois() then ravitailler(carte) end
   return true
 end
 
-local function assezDeSites()
-  local meilleur = etat.sites[1]
-  return meilleur ~= nil and (meilleur.tresBon or etat.examens >= etat.premier + K.APRES_PREMIER)
-end
-
-local function compteEau(carte)
-  local n = 0
-  for _, c in pairs(carte.sol) do if c.t == "eau" then n = n + 1 end end
-  return n
-end
-
-local function rivageConnu(x, z)
-  for _, p in ipairs(etat.rives) do
-    if math.max(math.abs(p[1] - x), math.abs(p[2] - z)) <= K.RIVE_PRES then return true end
-  end
-  return false
-end
-
--- Cases de terre ferme au bord de l'eau, et la direction eau -> terre.
-local function bordDeLEau(carte)
-  local bord, ex, ez, ne, tx, tz, nt = {}, 0, 0, 0, 0, 0, 0
+-- Un scan suffit pour passer son chemin : ocean, neige, desert, roche.
+local function sansEspoir(carte)
+  if carte.froid then return "neige ou glace" end
+  local n, eau, terre = 0, 0, 0
   for _, c in pairs(carte.sol) do
-    if c.t == "eau" then ex, ez, ne = ex + c.x, ez + c.z, ne + 1
-    elseif c.t ~= "lave" then
-      tx, tz, nt = tx + c.x, tz + c.z, nt + 1
-      for d = 0, 3 do
-        local v = carte.sol[cle(c.x + V[d][1], c.z + V[d][2])]
-        if v and v.t == "eau" then bord[#bord + 1] = c break end
-      end
+    n = n + 1
+    if c.t == "eau" then eau = eau + 1
+    elseif c.t == "herbe" or c.t == "terre" then terre = terre + 1 end
+  end
+  if eau > 0.25 * n then return "trop d'eau" end
+  if terre < 0.5 * n then return "pas assez de terre" end
+end
+
+-- ---------------------------------------------------------------------
+-- Terrassement : le sol de la base est mis a la hauteur h.
+-- ---------------------------------------------------------------------
+-- Ne garde que ce qui sert : le reste du terrassement est jete.
+local function trier()
+  local paves, terres = 0, 0
+  for s = 1, 16 do
+    local d = turtle.getItemDetail(s)
+    if d then
+      local garde = d.name == K.SCANNER or d.name == K.PIOCHE or d.name == K.MODEM or d.name == K.CONTROLEUR
+        or d.name == K.FOUR or estCharbon(d.name) or estBuche(d.name)
+      if d.name == K.COBBLE then paves = paves + 1; garde = paves <= 1 end
+      if d.name == K.DIRT then terres = terres + 1; garde = terres <= 3 end
+      if not garde then turtle.select(s); turtle.drop() end
     end
   end
-  table.sort(bord, function(a, b) if a.x ~= b.x then return a.x < b.x end return a.z < b.z end)
-  local dx, dz = 0, 0
-  if ne > 0 and nt > 0 then dx, dz = tx / nt - ex / ne, tz / nt - ez / ne end
-  local n = math.sqrt(dx * dx + dz * dz)
-  if n > 0 then dx, dz = dx / n, dz / n end
-  return bord, dx, dz
+  turtle.select(1)
 end
 
--- La case de rive la plus loin dans le sens (hx, hz), ou nil.
-local function prochaineRive(bord, hx, hz)
-  local mieux, score
-  for _, c in ipairs(bord) do
-    local ax, az = c.x - etat.x, c.z - etat.z
-    local avance = ax * hx + az * hz
-    if avance >= 3 and (not score or avance > score) then mieux, score = c, avance end
+-- Descend d'un bloc en creusant le terrain naturel et les plantes.
+local function creuserBas()
+  if pas(turtle.down, 0, -1, 0) then return true end
+  local vu, b = turtle.inspectDown()
+  if not (vu and (naturel(b.name) or estPlante(b.name)) and outil(K.PIOCHE) and turtle.digDown()) then
+    return false
   end
-  return mieux
+  return pas(turtle.down, 0, -1, 0)
 end
 
--- Examine la terre a cote de la rive ou elle se trouve, si elle s'y prete.
-local function examinerIci(carte, dx, dz)
-  local X = math.floor(etat.x + K.TERRES * dx + 0.5)
-  local Z = math.floor(etat.z + K.TERRES * dz + 0.5)
-  if dejaExamine(X, Z) then return true end
-  local herbe = 0
-  for _, c in pairs(carte.sol) do if c.t == "herbe" then herbe = herbe + 1 end end
-  if not (herbe >= 40 or (herbe >= 10 and next(carte.troncs))) then return true end
-  local x, z = etat.x, etat.z
-  if not examiner(X, Z) then return false end
-  return allerXZ(x, z)
+local function terreAPoser()
+  local s = slot(K.DIRT)
+  if s then return s end
+  s = slot(K.COBBLE)                     -- la derniere sert a s'orienter
+  if s and turtle.getItemCount(s) > 1 then return s end
 end
 
--- Longe le rivage (etat.suivi), dans un sens puis dans l'autre, sans jamais
--- viser autre chose qu'une case de terre au bord de l'eau. Renvoie une
--- raison s'il faut rentrer.
-local function longer()
-  local s = etat.suivi
-  while s do
-    if assezDeSites() then break end
-    faireLePlein(retourCout() + 400)
+local function colonne(c, h, combler)
+  if not (allerY(math.max(etat.y, h + 6)) and allerXZ(c[1], c[2])) then return false end
+  while etat.y > h + 1 do if not creuserBas() then break end end
+  if etat.y ~= h + 1 then return true end          -- quelque chose de bati : laisse
+  if combler then
+    while etat.y > h - 1 do
+      local vu, b = turtle.inspectDown()
+      if vu and estPlante(b.name) and outil(K.PIOCHE) then turtle.digDown() end
+      if not pas(turtle.down, 0, -1, 0) then break end
+    end
+    while etat.y <= h do
+      if not monter() then return true end
+      local s = terreAPoser()
+      if s then turtle.select(s); turtle.placeDown(); turtle.select(1)
+      else etat.travaux.manque = etat.travaux.manque + 1 end
+    end
+  else
+    -- les troncs au-dessus : elle remonte en les coupant
+    allerY(h + 6)
+    while true do
+      local vu, b = turtle.inspectUp()
+      if not (vu and (estBuche(b.name) or b.name:find("_leaves$"))) or not monter() then break end
+    end
+  end
+  return true
+end
+
+local function terrasser()
+  local w, h = etat.travaux, etat.sites[1].y - 1
+  local n = #w.creuser
+  while w.i <= n + #w.combler do
+    faireLePlein(retourCout() + 300)
     if not assezPourContinuer() then return "plus assez de charbon" end
-    local carte = scanAuDessus()
-    local suite
-    if carte then
-      local bord, dx, dz = bordDeLEau(carte)
-      if not s.hx then
-        -- premier pas : le long de l'eau, donc en travers de la direction eau -> terre
-        s.hx, s.hz = -dz, dx
-        s.h0 = { s.hx, s.hz }
-      end
-      if dx ~= 0 or dz ~= 0 then
-        if not examinerIci(carte, dx, dz) then return "plus assez de charbon" end
-      end
-      if besoinBois() then ravitailler(carte) end
-      suite = prochaineRive(bord, s.hx, s.hz)
-      if not suite then
-        -- la rive tourne : a droite ou a gauche du sens suivi
-        for _, v in ipairs({ { -s.hz, s.hx }, { s.hz, -s.hx } }) do
-          suite = prochaineRive(bord, v[1], v[2])
-          if suite then break end
-        end
-      end
-    end
-    s.pas = s.pas + 1
-    -- revenue sur ses pas : le tour d'un lac est fait
-    if suite then
-      for i = 1, #s.chemin - 3 do
-        local p = s.chemin[i]
-        if math.max(math.abs(p[1] - suite.x), math.abs(p[2] - suite.z)) < 4 then suite = nil break end
-      end
-    end
-    if suite and s.pas <= K.RIVE_PAS then
-      local ax, az = suite.x - etat.x, suite.z - etat.z
-      local n = math.sqrt(ax * ax + az * az)
-      s.hx, s.hz = (s.hx + ax / n) / 2, (s.hz + az / n) / 2
-      local m = math.sqrt(s.hx * s.hx + s.hz * s.hz)
-      if m < 0.2 then s.hx, s.hz = ax / n, az / n else s.hx, s.hz = s.hx / m, s.hz / m end
-      s.chemin[#s.chemin + 1] = { etat.x, etat.z }
-      etat.rives[#etat.rives + 1] = { etat.x, etat.z }
-      sauver()
-      if not allerXZ(suite.x, suite.z) then return "bloquee" end
-      nouvelles("rivage")
-    elseif not s.retour and s.h0 then
-      -- l'autre sens, depuis le debut
-      if not allerXZ(s.x, s.z) then return "bloquee" end
-      s.retour, s.pas, s.chemin = true, 0, {}
-      s.hx, s.hz = -s.h0[1], -s.h0[2]
-      sauver()
-    else
-      break
-    end
+    local ok
+    if w.i <= n then ok = colonne(w.creuser[w.i], h, false)
+    else ok = colonne(w.combler[w.i - n], h, true) end
+    if not ok then return "bloquee" end
+    trier()
+    w.i = w.i + 1
+    sauver()
+    nouvelles("terrasse")
   end
-  etat.suivi = nil
-  sauver()
+  journal("Site pret : " .. ligne(etat.sites[1]))
+  if w.manque > 0 then journal(("Il a manque %d blocs de terre"):format(w.manque)) end
 end
 
 local function chercher()
@@ -901,43 +849,34 @@ local function chercher()
     if not allerXZ(cx, cz) then return "bloquee en route" end
     etat.phase, etat.point = "chercher", 1
     sauver()
-    journal("Arrivee dans la zone de recherche : je cherche de l'eau")
+    journal("Arrivee dans la zone de recherche")
   end
-  while etat.point <= K.POINTS_MAX do
-    if etat.suivi then
-      local raison = longer()
-      if raison then return raison end
-      if etat.sites[1] then return end
-    end
+  while etat.phase == "chercher" do
+    if etat.point > K.POINTS_MAX then return "aucun terrain convenable" end
     faireLePlein(retourCout() + 400)
     if not assezPourContinuer() then return "plus assez de charbon" end
     local i, j = spirale(etat.point)
     local X, Z = cx + i * K.PAS, cz + j * K.PAS
-    if not rivageConnu(X, Z) then
+    if not dejaExamine(X, Z) then
       if not allerXZ(X, Z) then return "bloquee" end
       local carte, err = scanAuDessus()
       if not carte then
         journal("Scan impossible : " .. tostring(err))
       else
-        if compteEau(carte) >= K.EAU_MIN then
-          -- va d'abord au bord : le rivage commence la
-          local bord = bordDeLEau(carte)
-          local c = bord[math.ceil(#bord / 2)]
-          if c then
-            if not allerXZ(c.x, c.z) then return "bloquee" end
-            journal(("Eau trouvee vers X %+d Z %+d : je longe le rivage"):format(c.x, c.z))
-            etat.suivi = { x = c.x, z = c.z, pas = 0, chemin = {} }
-            sauver()
-          end
-        end
         if besoinBois() then ravitailler(carte) end
+        local raison = sansEspoir(carte)
+        if raison then
+          journal(("Passe X %+d Z %+d : %s"):format(X, Z, raison))
+        elseif not examiner(X, Z) then
+          return "plus assez de charbon"
+        end
       end
     end
     etat.point = etat.point + 1
     sauver()
     nouvelles("cherche")
   end
-  if etat.suivi then return longer() end
+  return terrasser()
 end
 
 local function bilan()
@@ -998,7 +937,13 @@ local function principal()
       etat.x, etat.y, etat.z = etat.x + m[1], etat.y + m[2], etat.z + m[3]
     end
     etat.mouv = nil
-    etat.rives, etat.examens = etat.rives or {}, etat.examens or 0
+    if etat.version ~= 3 then                 -- recherche d'une ancienne version
+      if cmd == "reprendre" then
+        print("Ancienne recherche : eclaireuse retour, ou eclaireuse abandon.")
+        return
+      end
+      etat.sites = {}
+    end
     installerControleur()
     -- avant de poser la Cobblestone : sans pioche elle resterait dehors
     for _, o in ipairs({ { K.SCANNER, "un Geo Scanner" }, { K.PIOCHE, "une pioche" } }) do
@@ -1022,7 +967,7 @@ local function principal()
     local raison = verifier(distance)
     if raison then print("Je ne pars pas : " .. raison); return end
     etat = { x = 0, y = 0, z = 0, phase = "aller", point = 1, direction = direction,
-      distance = distance, sites = {}, examines = {}, rives = {}, examens = 0 }
+      distance = distance, sites = {}, examines = {}, version = 3 }
     installerStartup()
     journal(("Depart en reconnaissance : %d blocs"):format(distance))
   end
@@ -1044,8 +989,8 @@ local function principal()
   if not rentrer() then journal("Retour impossible : eclaireuse retour pour reessayer"); return end
   etat.phase = "fini"
   sauver()
-  if etat.sites[1] then journal("Meilleur site : " .. ligne(etat.sites[1]))
-  else journal("Aucun site accepte") end
+  if etat.sites[1] then journal("Site : " .. ligne(etat.sites[1]))
+  else journal("Aucun site retenu") end
   nouvelles("de retour", true)
   outil(K.PIOCHE)
   bilan()

@@ -640,7 +640,7 @@ Test : `lua tests/test_colonie.lua`.
 
 ## Éclaireuse (`eclaireuse.lua`)
 
-Elle cherche seule le site d'une nouvelle colonie, garde les 3 meilleurs et revient à son point de départ. Essayée au simulateur seulement.
+Elle cherche seule le site d'une nouvelle colonie, aplanit la base et revient à son point de départ. Essayée au simulateur seulement.
 
 **Équipement** (posé à la main pour l'instant) : une Mining Turtle, un Chunk Controller, un Geo Scanner, 1 Cobblestone, 1 Furnace, 2 piles de charbon, et un Wireless Modem pour la suivre au central. Pose-la sur une case avec le ciel libre au-dessus.
 
@@ -656,13 +656,15 @@ Sans argument : vers l'est, à 2500 blocs. Pour un essai : `eclaireuse est 200`.
 | `eclaireuse reprendre` | reprend après un arrêt (automatique au redémarrage) |
 | `eclaireuse retour` | arrête la recherche et rentre |
 | `eclaireuse abandon` | oublie la recherche sans bouger (tortue cassée puis reposée ailleurs) |
-| `eclaireuse bilan` | affiche les sites gardés |
+| `eclaireuse bilan` | affiche le site retenu |
 
-Les positions sont données depuis le point de départ, dans les axes du monde : ajoute X et Z aux coordonnées F3 du départ pour aller voir un site.
+Les positions sont données depuis le point de départ, dans les axes du monde : ajoute X et Z aux coordonnées F3 du départ pour aller voir le site.
 
-**Ravitaillement** : avec un Furnace dans son inventaire, quand sa réserve devient courte, elle coupe des troncs vus au scan et cuit les bûches en charbon de bois, en attendant posée au-dessus du four. Elle ne touche pas aux arbres des sites qu'elle garde.
+**Ravitaillement** : avec un Furnace dans son inventaire, quand sa réserve devient courte, elle coupe des troncs vus au scan et cuit les bûches en charbon de bois, en attendant posée au-dessus du four. Elle ne touche pas aux arbres autour d'un site retenu.
 
-**Recherche** : l'eau d'abord. Spirale autour du point visé, un scan tous les 24 blocs ; dès qu'un scan voit de l'eau, elle longe le rivage (dans un sens puis dans l'autre), sans jamais viser le large, et examine la terre à côté (16 scans). **Un site est refusé** s'il y a de l'eau sur la base, la ferme ou le bois, un relief de plus de 2 blocs au-dessus ou 3 en dessous sur la base, plus de 12 colonnes de tronc sur la base, moins de 5 arbres à 24 blocs, pas d'eau à 20, moins de 40 cases de sable, ou un sol (hors eau) à moins de 60 % de terre ou d'herbe. Le journal donne les causes de refus avec leur part. La future fondatrice devra couper les troncs et creuser les bosses de sa base. Au central, sa position est comptée depuis son départ (X est, Z sud) ; au terminal, `outils/journaux.sh`, choix 6.
+**Recherche** : le premier terrain convenable. La colonie apportera son eau, son sable et ses pousses, il n'y a donc ni rivière, ni plage, ni arbres à chercher. Elle vole à la distance demandée puis suit une spirale, un scan tous les 32 blocs. Un scan avec plus d'un quart d'eau, moins de moitié de terre ou d'herbe, ou de la neige ou de la glace, suffit pour passer son chemin ; sinon elle examine 40 × 40 blocs (9 scans). **Un site est refusé** s'il y a de l'eau sur la base, la ferme ou le bois, un relief de plus de 2 blocs sur la base ou 3 sur le bois, plus de 12 colonnes de tronc sur la base, plus de 150 blocs à terrasser, ou moins de 60 % de terre ou d'herbe.
+
+**Terrassement** : sur la base seulement (12 × 11 blocs), elle retire les bosses et les troncs et bouche les trous avec la terre récupérée (150 blocs au plus). Le bois et la ferme restent tels quels. Au central, sa position est comptée depuis son départ (X est, Z sud) ; au terminal, `outils/journaux.sh`, choix 6.
 
 ## Chunk Loader (`K.poserChargeur`)
 
