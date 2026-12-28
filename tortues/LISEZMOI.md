@@ -654,7 +654,8 @@ Sans argument : vers l'est, à 2500 blocs. Pour un essai : `eclaireuse est 200`.
 | Commande | Effet |
 |---|---|
 | `eclaireuse reprendre` | reprend après un arrêt (automatique au redémarrage) |
-| `eclaireuse retour` | abandonne la recherche et rentre |
+| `eclaireuse retour` | arrête la recherche et rentre |
+| `eclaireuse abandon` | oublie la recherche sans bouger (tortue cassée puis reposée ailleurs) |
 | `eclaireuse bilan` | affiche les sites gardés |
 
 Les positions sont données depuis le point de départ, dans les axes du monde : ajoute X et Z aux coordonnées F3 du départ pour aller voir un site.

@@ -217,5 +217,22 @@ do
   if not aLaMaison(S) or not (e and e.sites[1]) then print(table.concat(S.sortie, "\n")); print(S.tortue.x, S.tortue.y, S.tortue.z, e and e.x, e and e.y, e and e.z, e and e.phase) end
 end
 
+print("Scenario 8 : deplacee a la main sans pioche, puis abandon")
+do
+  local S = nouvelle(true, 256)
+  S.limiteActions = 150
+  lancer(S, "est", "128")
+  S.tortue.droite = nil
+  for i, c in pairs(S.tortue.inv) do if c.name == "minecraft:diamond_pickaxe" then S.tortue.inv[i] = nil end end
+  local x, y, z = S.tortue.x, S.tortue.y, S.tortue.z
+  S.sortie = {}
+  S.ajouter("advancedperipherals:geo_scanner", 1)
+  lancer(S, "reprendre")
+  verifier(table.concat(S.sortie, "\n"):find("il me manque une pioche") ~= nil, "pioche manquante annoncee")
+  verifier(S.tortue.x == x and S.tortue.y == y and S.tortue.z == z, "reste sur place")
+  lancer(S, "abandon")
+  verifier(etat(S) == nil, "recherche oubliee")
+end
+
 if echecs > 0 then print(echecs .. " echec(s)"); os.exit(1) end
 print("Tous les tests de l'eclaireuse passent.")
