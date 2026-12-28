@@ -177,7 +177,8 @@ do
   verifier(nbItems(S.tortue.inv, "enderstorage:ender_chest") == 2, "elle a repris son coffre Ender")
   verifier(not chercherCoffreEnder(S), "aucun coffre Ender laisse dans le monde")
   verifier(not (S.casse and S.casse > 0), "rien de protege n'a ete casse")
-  verifier(maxY <= yDepart + 3, "elle n'est jamais remontee a la base (y max " .. maxY .. ")")
+  -- arretee dans le puits, elle peut etre un peu sous le niveau des galeries
+  verifier(maxY <= math.max(yDepart, e0.niveau) + 3, "elle n'est jamais remontee a la base (y max " .. maxY .. ")")
   local e2 = etat(S)
   verifier(e2.echange == nil, "l'echange est termine")
   verifier(e2.mode == "minage", "elle mine (mode " .. tostring(e2.mode) .. ")")
