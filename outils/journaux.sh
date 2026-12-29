@@ -17,26 +17,52 @@ fi
 ORDIS="$MONDE/computercraft/computer"
 [[ -d $ORDIS ]] || { echo "Monde introuvable. Essaie : $0 /chemin/vers/saves/TonMonde"; exit 1; }
 
-# Journal le plus recent de la tortue qui a ce role (son numero change a chaque monde)
-journal_de() {
-  local d recent=""
+# « colonie #12 » : le nom de la tortue (fichier « nom », sinon son role) et son numero d'ordinateur
+nom_de() {
+  local nom=""
+  [[ -f $1/nom ]] && nom=$(tr -d '\r\n\t' < "$1/nom")
+  [[ -n $nom ]] || nom=$(tr -d '[:space:]"' < "$1/role")
+  printf '%s #%s' "$nom" "$(basename "$1")"
+}
+
+# Dossiers des tortues qui ont ce role et un journal, la derniere active d'abord
+tortues_de() {
+  local d
   for d in "$ORDIS"/*/; do
-    [[ -f ${d}role && -f ${d}journal ]] || continue
-    [[ $(tr -d '[:space:]"' < "${d}role") == "$1" ]] || continue
-    [[ -z $recent || ${d}journal -nt $recent ]] && recent="${d}journal"
-  done
-  printf '%s' "$recent"
+    d=${d%/}
+    [[ -f $d/role && -f $d/journal ]] || continue
+    [[ $(tr -d '[:space:]"' < "$d/role") == "$1" ]] || continue
+    printf '%s\t%s\n' "$(stat -c %Y "$d/journal")" "$d"
+  done | sort -rn | cut -f2-
+}
+
+# Affiche le journal d'une tortue de ce role ; s'il y en a plusieurs, demande laquelle
+montrer_journal() {
+  local liste i n=1
+  mapfile -t liste < <(tortues_de "$1")
+  if (( ${#liste[@]} == 0 )); then echo "Pas de journal pour cette tortue."; return; fi
+  if (( ${#liste[@]} > 1 )); then
+    echo
+    for i in "${!liste[@]}"; do
+      printf '%d. %-20s dernière ligne le %s\n' $((i + 1)) "$(nom_de "${liste[i]}")" "$(date -r "${liste[i]}/journal" '+%d/%m à %H:%M')"
+    done
+    read -rp "Laquelle ? (Entrée = 1) > " n || exit 0
+    n=${n:-1}
+    if ! [[ $n =~ ^[1-9][0-9]{0,3}$ ]] || (( n > ${#liste[@]} )); then echo "Pas de tortue à ce numéro."; return; fi
+  fi
+  printf '\n--- %s ---\n' "$(nom_de "${liste[n-1]}")"
+  cat "${liste[n-1]}/journal"
 }
 
 # Grandes etapes de toutes les tortues du monde, de la plus ancienne a la plus recente
 # (fichier « jalons » de chaque tortue : « AAAA-MM-JJ HH:MM jN etape »)
 jalons() {
-  local d role
+  local d nom
   for d in "$ORDIS"/*/; do
     [[ -f ${d}role && -f ${d}jalons ]] || continue
-    role=$(tr -d '[:space:]"' < "${d}role")
+    nom=$(nom_de "${d%/}")
     while read -r jour heure jeu etape; do
-      printf '%s %s  %-5s %-11s %s\n' "$jour" "$heure" "$jeu" "$role" "$etape"
+      printf '%s %s  %-5s %-16s %s\n' "$jour" "$heure" "$jeu" "$nom" "$etape"
     done < "${d}jalons"
   done | sort -s -k1,2
 }
@@ -47,14 +73,12 @@ while true; do
   read -rp "> " choix || exit 0
   case $choix in
     [1-4])
-      f=$(journal_de "${ROLES[choix-1]}")
-      if [[ -n $f ]]; then echo; cat "$f"; else echo "Pas de journal pour cette tortue."; fi ;;
+      montrer_journal "${ROLES[choix-1]}" ;;
     5)
       j=$(jalons)
       if [[ -n $j ]]; then printf '\n%s\n' "$j"; else echo "Pas encore de jalon dans ce monde."; fi ;;
     6)
-      f=$(journal_de eclaireuse)
-      if [[ -n $f ]]; then echo; cat "$f"; else echo "Pas de journal pour cette tortue."; fi ;;
+      montrer_journal eclaireuse ;;
     q|Q) exit 0 ;;
     *) echo "Tape 1, 2, 3, 4, 5, 6 ou q." ;;
   esac

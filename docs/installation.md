@@ -309,7 +309,7 @@ Pour un site choisi et aplani par l'éclaireuse, ou n'importe quel terrain en te
 
 1. Prends une Mining Turtle neuve avec un **Chunk Controller** équipé à côté de la pioche (comme l'éclaireuse).
 2. Pose-la à la position donnée par `eclaireuse bilan` (X, Y et Z comptés depuis le départ de l'éclaireuse), tournée vers la **face** indiquée. La base s'étend derrière elle.
-3. `label set pionniere`, puis le `wget` de la section 7.
+3. `label set colonie` (un autre nom que la première pionnière, pour les distinguer dans les journaux et au central), puis le `wget` de la section 7, sans rien y changer : le rôle reste `pionniere`.
 4. Mets le kit **dans la tortue** : il remplit exactement ses 16 cases.
 
 | Objet | Quantité | Sert à |
