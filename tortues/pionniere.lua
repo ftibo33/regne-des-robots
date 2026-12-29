@@ -8914,9 +8914,10 @@ end
 
 -- Le terrain y est-il plat a un bloc pres ? Renvoie la hauteur du sol, ou nil.
 function K.jugerBassin(x, z)
+  -- l'arbre a vers de la bucheronne est en (8,6)
+  if math.abs(x - 8) <= 2 and math.abs(z - 6) <= 1 then return nil end
   local h
   for _, c in ipairs({ { 0, 0 }, { -2, -1 }, { 2, -1 }, { 2, 1 }, { -2, 1 } }) do
-    if K.surEnclos(x + c[1], z + c[2]) then return nil end
     local ok, err = K.canneVers(x + c[1], z + c[2])
     if not ok then return nil, err end
     local nom = K.canneSol()
