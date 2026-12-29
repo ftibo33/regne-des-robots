@@ -9043,8 +9043,8 @@ K.COLONIE_TOURS = 240             -- passages au plus avant la premiere descente
 K.SOLS = { ["minecraft:dirt"] = true, ["minecraft:grass_block"] = true, ["minecraft:podzol"] = true,
   ["minecraft:coarse_dirt"] = true, ["minecraft:rooted_dirt"] = true, ["minecraft:mycelium"] = true }
 -- milieux possibles du bassin (5 x 3 cases) : a droite devant la base, sous le
--- Chunk Loader, puis plus loin
-K.BASSINS = { { 10, 4 }, { 14, 4 }, { 18, 4 }, { 10, 7 }, { 14, 7 }, { 18, 7 }, { 10, 11 }, { 15, 11 },
+-- Chunk Loader, puis plus loin (x = 6 a 10, z = 4 a 8 : l'arbre a vers de la bucheronne)
+K.BASSINS = { { 14, 4 }, { 18, 4 }, { 14, 7 }, { 18, 7 }, { 10, 11 }, { 15, 11 },
   { 3, 11 }, { -4, 11 }, { -10, 11 }, { -16, 6 }, { -16, 1 }, { -16, -5 }, { -10, -13 }, { -5, -13 } }
 
 function K.colonie() return K.nouveau() and etat.surface.colonie == true end

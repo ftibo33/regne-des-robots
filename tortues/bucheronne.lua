@@ -41,6 +41,7 @@
 --      bucheronne etat     ce qu'elle sait de ses arbres
 --      bucheronne journal [n]   les n dernieres lignes du journal (fichier « journal »)
 --      bucheronne jalons   les grandes etapes, avec leur date (fichier « jalons »)
+--      bucheronne cimes    survoler le bois : buches restees en l'air
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -362,6 +363,7 @@ local doux = false
 -- l'arbre reste en l'air (les buches ne tombent pas). Elle note l'endroit ; traiterBouts
 -- recupere ensuite ces buches, a portee de ses emplacements seulement.
 local bouts, enSuivi = {}, false
+local CIMES                 -- buches restees en l'air dans un bois herite (plus bas)
 local function noterBout(x, y, z)
   if enSuivi or #bouts >= 12 then return end
   for _, g in ipairs(bouts) do if g[1] == x and g[2] == y and g[3] == z then return end end
@@ -750,7 +752,9 @@ local function allerCase(x, y, z)
   return ok
 end
 
-local function suivreBranches(a, graines, urgence)
+-- partout : regarde les diagonales des 4 cotes (bois herite : on ne sait plus d'ou
+-- partait la branche).
+local function suivreBranches(a, graines, urgence, partout)
   enSuivi = true
   local f0 = carburant()
   local pile, fait, vus = {}, {}, {}
@@ -811,7 +815,7 @@ local function suivreBranches(a, graines, urgence)
         end
         local ox, oz = etat.x - proche.x, etat.z - proche.z
         local sorties = {}
-        if ox == 0 and oz == 0 then sorties = { 0, 1, 2, 3 }
+        if partout or (ox == 0 and oz == 0) then sorties = { 0, 1, 2, 3 }
         else
           if ox > 0 then sorties[#sorties + 1] = 1 elseif ox < 0 then sorties[#sorties + 1] = 3 end
           if oz > 0 then sorties[#sorties + 1] = 0 elseif oz < 0 then sorties[#sorties + 1] = 2 end
@@ -1323,6 +1327,111 @@ local function traiterBouts()
     fini and "" or " (pas fini : carburant ou limite)"))
 end
 
+-- Bois plante et coupe avant elle (la pionniere d'une colonie ne coupe que les
+-- troncs) : des branches et des cimes d'arbres naturels restent en l'air,
+-- parfois sans rien qui touche la colonne d'un emplacement, donc invisibles pour
+-- ratisser(). Elle survole une fois tout le bois, par allees d'est en ouest, un
+-- z sur deux (jamais celui des troncs) et un y sur deux, regarde a cote, dessus
+-- et dessous, et suit chaque buche vue. Une partie par tournee, selon le
+-- carburant ; b.cimes = { i = allee suivante, n = buches }, fini = true a la fin.
+CIMES = { Z = { -21, -19, -17, -15, -13, -11, -9, -7 }, Y = { 3, 5, 7, 9, 11, 13, 15 },
+  X1 = 4, X2 = 24, HERITES = 3, BUDGET = 400, ALLEE = 60 }
+
+-- Premier regard sur un emplacement : une pousse, ou plusieurs troncs a leur
+-- place exacte, c'est le bois d'une autre.
+function CIMES.heritage(b, nom)
+  if not nom or b.cimes then return end
+  if estPousse(nom) then b.herites = CIMES.HERITES
+  elseif estBuche(nom) then b.herites = (b.herites or 0) + 1 end
+  if (b.herites or 0) >= CIMES.HERITES then
+    b.cimes = { i = 1, n = 0 }
+    journal("Ce bois a ete plante avant moi : je chercherai les buches restees en l'air")
+  end
+end
+
+-- En l'air, vers (x, y, z) d'une allee, par une colonne sans tronc.
+function CIMES.vers(x, y, z)
+  local c = math.max(CIMES.X1, math.min(CIMES.X2, math.floor((etat.x - 2) / 4 + 0.5) * 4 + 2))
+  if c == 2 or etat.x <= 4 then c = 4 elseif etat.x >= 24 then c = 24 end
+  if etat.z ~= z then
+    if not axe("x", c) then return false end
+    if not (axe("y", y) and axe("z", z)) then return false end
+  end
+  return axe("y", y) and axe("x", x)
+end
+
+function CIMES.reste()
+  local c = lireBois().cimes
+  return c ~= nil and not c.fini
+end
+
+function CIMES.passer()
+  local b = lireBois()
+  local c = b.cimes
+  if not c or c.fini then return end
+  local depart = siteProche(4, -7)
+  if libres() < 4 or not peutPayer(depart, 200) or not versArbre(depart) then return end
+  local f0, avant = carburant(), compter(estBuche)
+  local total = #CIMES.Z * #CIMES.Y
+  doux, enSuivi = true, true         -- feuilles, buches et herbes seulement
+  local function arret()
+    return libres() < 4 or (f0 ~= math.huge and f0 - carburant() >= CIMES.BUDGET)
+      or not peutContinuer(depart, false)
+  end
+  local stop = false
+  while c.i <= total and not stop do
+    local y = CIMES.Y[math.floor((c.i - 1) / #CIMES.Z) + 1]
+    local k = (c.i - 1) % #CIMES.Z + 1
+    local z = CIMES.Z[k]
+    local de, fin = CIMES.X1, CIMES.X2
+    if etat.x > 14 then de, fin = fin, de end
+    -- de quoi finir l'allee et rentrer du bout du bois
+    local f = carburant()
+    if f ~= math.huge and f - CIMES.ALLEE - distance(CIMES.X2, z, PARKING_X, PARKING_Z) - y < RESERVE then break end
+    if CIMES.vers(de, y, z) then
+      local devant = de < fin and 1 or 3
+      for x = de, fin, de < fin and 1 or -1 do
+        if not axe("x", x) then break end          -- colline : cette allee s'arrete la
+        local graines = {}
+        for _, d in ipairs({ 0, 4, 5, devant }) do
+          local nom = inspecter(d)
+          if nom and estBuche(nom) then
+            local gx, gy, gz = posVoisin(d)
+            if not TRONCS[gx .. "," .. gz] then graines[#graines + 1] = { gx, gy, gz } end
+          end
+        end
+        if #graines > 0 then
+          -- vu du couloir : aucun tronc debout n'est touche
+          local a = siteProche(x, z)
+          suivreBranches({ x = a.x, z = a.z + 1 }, graines, false, true)
+          enSuivi = true
+          if arret() or not CIMES.vers(x, y, z) then stop = true; break end
+        end
+      end
+    end
+    if not stop then
+      c.i = c.i + 1
+      b = lireBois(); b.cimes = c; ecrireBois(b)      -- un arret n'oblige pas a tout refaire
+    end
+    if arret() then stop = true end
+  end
+  c.essais = (c.essais or 0) + 1
+  local n = compter(estBuche) - avant
+  c.n = c.n + math.max(0, n)
+  if c.i > total or c.essais >= 40 then c.fini = true end
+  b = lireBois()
+  b.cimes = c
+  ecrireBois(b)
+  -- retour au couloir d'un emplacement, jamais sur une pousse
+  local a = siteProche(etat.x, etat.z)
+  local ok = CIMES.vers(a.x, etat.y, a.z + 1) and axe("y", 0)
+  doux, enSuivi = false, false
+  if ok then tourner(2) end
+  journal(("Buches en l'air : %d recuperee(s), allee %d / %d, %s de carburant"):format(n,
+    math.min(c.i - 1, total), total, tostring(f0 ~= math.huge and f0 - carburant() or "?")))
+  if c.fini then jalon("Bois nettoye", c.n .. " buches en l'air") end
+end
+
 -- Les rangs tournent d'une tournee a l'autre et se parcourent en serpentin :
 -- peu de marche, et aucun rang n'est toujours le dernier servi.
 local function ordreArbres(b)
@@ -1368,7 +1477,10 @@ local function tournee(permis, buches, urgence)
     ratisse = b.cout.ratisse or 40, ramasse = b.cout.ramasse or 30 }
   -- monde de la version precedente (des arbres ont ete coupes sans suivre leurs branches) : un ratissage
   -- unique par emplacement ; monde neuf : inutile
-  if b.v == nil then b.v = next(b.arbres) and 1 or 2 end
+  if b.v == nil then
+    b.v = next(b.arbres) and 1 or 2
+    b.neuf = b.v == 2 or nil           -- sa toute premiere tournee (voir CIMES)
+  end
   local coupes, vus, recolte, manque = 0, 0, 0, false
   local ordre = ordreArbres(b)
   b.cout = cout
@@ -1440,6 +1552,7 @@ local function tournee(permis, buches, urgence)
       if not ok then return false, err end
       if not urgence then traiterBouts() end
       local vu, bloc = turtle.inspect()
+      if b.neuf and s.devant == nil then CIMES.heritage(b, vu and bloc.name) end
       s.devant = vu and bloc.name or "rien"
       if vu and estBuche(bloc.name) then
         local veutRat = b.v == 1 and not s.ratisse
@@ -1453,7 +1566,9 @@ local function tournee(permis, buches, urgence)
           local depense = f0 ~= math.huge and (f0 - carburant()) or nil
           mesurer(cout, balaye and "balai" or "sobre", depense)
           recolte = recolte + gain
+          local neuf, herites, cimes = b.neuf, b.herites, b.cimes
           b = lireBois()
+          b.neuf, b.herites, b.cimes = neuf, herites, cimes
           b.buches = (b.buches or 0) + gain
           journal(("Arbre %s coupe : %d buche(s), %s carburant%s"):format(a.cle, gain,
             tostring(depense), balaye and ", feuilles balayees" or ""))
@@ -1508,6 +1623,7 @@ local function tournee(permis, buches, urgence)
   end
   servirRamassages(true)
   if not urgence then traiterBouts() end
+  if b.neuf then b.neuf = nil; ecrireBois(b) end
   return true, coupes, vus, manque
 end
 
@@ -1556,6 +1672,12 @@ local function boucle()
     if carburant() < SEC then ok, res, vus, manque = true, 0, 0, true
     else ok, res, vus, manque = tournee(permis, buches, urgence) end
     if urgence then depanner() end
+    -- un bois herite : une partie du nettoyage par tournee, une fois videe
+    if ok and buches and buches < 2 * LIMITE_BUCHES and not urgence and carburant() >= SEC and CIMES.reste() then
+      if aDeposer() then deposer() end
+      refaireLePlein()
+      CIMES.passer()
+    end
     if not ok then journal("Tournee interrompue : " .. tostring(res))
     else
       journal(("Tournee : %d emplacement(s) regarde(s), %d arbre(s) coupe(s), carburant %s%s")
@@ -1585,6 +1707,16 @@ end
 -- Demarrage
 -- ---------------------------------------------------------------------
 local args = { ... }
+
+-- `bucheronne cimes` : survoler tout le bois a la recherche de buches en l'air.
+if args[1] == "cimes" then
+  local b = lireBois()
+  b.cimes = { i = 1, n = 0 }
+  ecrireBois(b)
+  print("Je chercherai les buches en l'air apres la prochaine tournee.")
+  print("Tape 'bucheronne' pour me relancer.")
+  return
+end
 
 if args[1] == "journal" then
   if radio and radio.afficherJournal then radio.afficherJournal(tonumber(args[2]))
