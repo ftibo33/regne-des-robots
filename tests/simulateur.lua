@@ -877,6 +877,11 @@ function M.nouveau(opts)
       grille = { [1] = "minecraft:redstone", [2] = "mekanism:basic_control_circuit", [3] = "minecraft:redstone",
                  [5] = "minecraft:iron_ingot", [6] = "mekanism:steel_casing", [7] = "minecraft:iron_ingot",
                  [9] = "minecraft:redstone", [10] = "mekanism:basic_control_circuit", [11] = "minecraft:redstone" } },
+    -- Crook (Ex Deorum) et Wool de String
+    { produit = "exdeorum:crook", n = 1, mod = "exdeorum",
+      grille = { [1] = "minecraft:stick", [2] = "minecraft:stick", [6] = "minecraft:stick", [10] = "minecraft:stick" } },
+    { produit = "minecraft:white_wool", n = 1, grille = { [1] = "minecraft:string", [2] = "minecraft:string",
+      [5] = "minecraft:string", [6] = "minecraft:string" } },
     -- papier et Linking Tool (Functional Storage 1.5.7)
     { produit = "minecraft:paper", n = 3, grille = { [1] = "minecraft:sugar_cane",
       [2] = "minecraft:sugar_cane", [3] = "minecraft:sugar_cane" } },
