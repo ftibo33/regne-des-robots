@@ -397,7 +397,8 @@ local function refaireLePleinInventaire(cible)
   for slot = 1, 16 do
     if turtle.getFuelLevel() >= cible then break end
     local d = turtle.getItemDetail(slot)
-    if d and (estCombustible(d.name) or d.name == "minecraft:lava_bucket") then
+    -- etat.colonieLave : ces seaux attendent d'entrer dans le Crusher du kit
+    if d and (estCombustible(d.name) or (d.name == "minecraft:lava_bucket" and not etat.colonieLave)) then
       turtle.select(slot)
       while turtle.getFuelLevel() < cible and turtle.getItemCount(slot) > 0 do
         if not turtle.refuel(1) then break end
@@ -428,7 +429,7 @@ K.MEK_GARDES = {
   ["mekanismgenerators:heat_generator"] = true, ["mekanism:basic_universal_cable"] = true,
   ["generatorgalore:copper_generator"] = true,
   ["mekanismgenerators:solar_generator"] = true, ["mekanismgenerators:solar_panel"] = true,
-  ["mekanism:energy_tablet"] = true,
+  ["mekanism:energy_tablet"] = true, ["mekanism:crusher"] = true,
 }
 
 -- Cuivre (brut et lingot) : garde pour les alliages et le generateur a chaleur.
@@ -550,7 +551,7 @@ local function recolterLave(sens)
   if K.PLACER[sens]() then
     journal("Lave recoltee")
     local plein = trouverItem("minecraft:lava_bucket")
-    if plein and not carburantIllimite()
+    if plein and not carburantIllimite() and not etat.colonieLave
        and turtle.getFuelLevel() + 1000 <= turtle.getFuelLimit() then
       turtle.select(plein)
       turtle.refuel(1)          -- rend un seau vide
@@ -1371,8 +1372,24 @@ local function fabriquer(grille, nb, quoi)
     local d = turtle.getItemDetail(slot)
     if d and case[d.name] ~= slot then turtle.select(slot); turtle.transferTo(case[d.name]) end
   end
+  -- Un Lava Bucket ne s'empile pas : le second a pu rester dans la grille. Tout
+  -- repasse hors de la grille, puis chaque case prend dans ce qui est range.
+  local hors = { 4, 8, 12, 13, 14, 15, 16 }
+  for _, slot in ipairs({ 1, 2, 3, 5, 6, 7, 9, 10, 11 }) do
+    if turtle.getItemCount(slot) > 0 then
+      for _, libre in ipairs(hors) do
+        if turtle.getItemCount(libre) == 0 then
+          turtle.select(slot); turtle.transferTo(libre); break
+        end
+      end
+    end
+  end
   for g, nom in pairs(grille) do
-    turtle.select(case[nom]); turtle.transferTo(g, nb)
+    for _, slot in ipairs(hors) do
+      local d = turtle.getItemDetail(slot)
+      local manque = nb - turtle.getItemCount(g)
+      if d and d.name == nom and manque > 0 then turtle.select(slot); turtle.transferTo(g, manque) end
+    end
   end
   turtle.select(1)
   local ok, raison = peripheral.call(cote, "craft", nb)
@@ -3416,8 +3433,9 @@ local function contenuDepot()
 end
 
 -- ---------------------------------------------------------------------
--- Kit de la prochaine colonie : un Bucket, un Storage Controller et 2 Solar
--- Generators avec leurs cables (K.colonieSolaire, plus bas)
+-- Kit de la prochaine colonie : un Bucket, un Storage Controller, 3 Solar
+-- Generators avec leurs cables (K.colonieSolaire, plus bas) et un Crusher
+-- (K.colonieBroyeur)
 --
 -- La gardienne en garde un exemplaire de chacun au depot. Elle ne prend que
 -- ce qui depasse les reserves de la base, apres le Geo Scanner. S'il ne
@@ -3542,7 +3560,7 @@ function K.kitColonie()
   local stock = contenuDepot()
   local function n(nom) return stock[nom] or 0 end
   local raisons = {}
-  for _, f in ipairs({ K.colonieSeau, K.colonieControleur, K.colonieSolaire }) do
+  for _, f in ipairs({ K.colonieSeau, K.colonieControleur, K.colonieSolaire, K.colonieBroyeur }) do
     local ok, raison = f(n, stock)
     if not ok then raisons[#raisons + 1] = raison end
   end
@@ -5883,10 +5901,10 @@ function K.ciblesSolaire(stock, voulus, cables)
   return { alliage = alliage, circuit = 0, acier = stock(K.CABLE) >= cables and 0 or 2 }
 end
 
--- Kit de la prochaine colonie : un Solar Generator et un cable par machine. La
--- colonie demarre alors son Infuser et sa chambre sans lave. Apres les machines
+-- Kit de la prochaine colonie : un Solar Generator et un cable par machine
+-- (Crusher, Infuser, chambre). La colonie les fait tourner sans lave. Apres les machines
 -- de la base et le GPS (l'or des hotes passe d'abord).
-K.COLONIE_SOLAIRES = 2          -- 0 : pas de Solar Generator dans le kit de colonie
+K.COLONIE_SOLAIRES = 3          -- 0 : pas de Solar Generator dans le kit de colonie
 function K.colonieSolaireVoulu()
   local m = etat.machines
   return K.COLONIE and K.SOLAIRE and K.COLONIE_SOLAIRES > 0 and etat.gardienne and etat.scannerFait
@@ -5908,6 +5926,116 @@ function K.colonieSolaire(n)
   local ok, raison = K.avoirSolaire(math.min(a + 1, voulus), voulus, K.FER_RESERVE)
   if ok and math.min(a + 1, voulus) >= voulus then return true end
   return false, ("Solar Generator %d/%d : %s"):format(ok and a + 1 or a, voulus, raison or "le suivant au prochain passage")
+end
+
+-- Kit de la prochaine colonie : le Crusher (Cobblestone -> Gravel -> Sand).
+-- Recette Mekanism 1.21 : 4 redstone, 2 circuits, 1 Steel Casing et 2 Lava
+-- Buckets, remplis au Porcelain Crucible. Les seaux vides sont rendus.
+K.COLONIE_BROYEUR = true
+
+function K.ciblesBroyeur(stock)
+  if stock(K.BROYEUR) > 0 then return K.CIBLES_APRES end
+  return { alliage = 0, circuit = 2, acier = stock(K.CASING) > 0 and 0 or 4 }
+end
+
+-- Jusqu'a nb seaux de lave au Crucible, et sa Cobblestone pour les suivants.
+function K.creusetLave(nb)
+  local c = K.lireCreuset()
+  if not c.creuset then return false, "il me faut d'abord le Porcelain Crucible" end
+  if K.secondes() < (c.prochaine or 0) then return true end
+  if not avoir(K.SEAU, nb) then
+    local F = K.FER
+    if compterInventaire(estNom(F)) + (contenuDepot()[F] or 0) >= K.FER_RESERVE + 3 then
+      K.faire({ [1] = F, [3] = F, [6] = F }, 1, "Bucket")
+    end
+    if not avoir(K.SEAU, 1) then return false, "il me faut un Bucket (3 lingots de fer)" end
+  end
+  avoir(K.COBBLE, 16)
+  if slotsLibres() < 2 then return false, "inventaire trop plein pour le Crucible" end
+  sortieAtelier()
+  local ok, err = K.versCreuset(K.CREUSET_X, K.CREUSET_Z)
+  if ok then
+    local _, bloc = turtle.inspectDown()
+    if not (type(bloc) == "table" and bloc.name == K.PORCELAIN_CRUCIBLE) then
+      c.creuset = nil                    -- repris par Frank : elle le refera
+      ok, err = false, "le Porcelain Crucible n'est plus la"
+    end
+  end
+  local pris = 0
+  while ok and pris < nb and trouverItem(K.SEAU) do
+    turtle.select(trouverItem(K.SEAU))
+    local plein = turtle.placeDown()
+    turtle.select(1)
+    if not plein then break end          -- moins d'un seau de lave dedans
+    pris = pris + 1
+  end
+  for _ = 1, 16 do
+    local slot = ok and trouverItem(K.COBBLE)
+    if not slot then break end
+    turtle.select(slot)
+    local mis = turtle.dropDown(1)
+    turtle.select(1)
+    if not mis then break end            -- 4 Cobblestone attendent deja
+  end
+  c.prochaine = K.secondes() + K.CREUSET_SEAU
+  K.ecrireCreuset()
+  finSortie(ok, err)
+  deposer()
+  return ok, err
+end
+
+function K.colonieBroyeur(n)
+  if not K.COLONIE_BROYEUR or K.COLONIE_SOLAIRES <= 0 or n(K.BROYEUR) >= 1 then
+    etat.colonieBroyeur, etat.colonieLave = nil, nil
+    return true
+  end
+  if n(K.SOLAR) < K.COLONIE_SOLAIRES or n(K.CABLE) < K.COLONIE_SOLAIRES or not K.colonieSolaireVoulu() then
+    return false, "Crusher : apres les Solar Generators"
+  end
+  if not etat.colonieBroyeur then
+    etat.colonieBroyeur = true           -- l'Infuser fait circuits et acier
+    etat.acierFait = 0
+    sauver()
+  end
+  orienter(2)
+  local function stock(nom)
+    return compterInventaire(estNom(nom)) + (compterDans("front", estNom(nom)) or 0)
+  end
+  local R, Ci, S, G, O, X, L = K.REDSTONE, K.CIRCUIT, K.ACIER, K.VERRE, K.LINGOT_OSMIUM, K.CASING, K.LAVE_BUCKET
+  local casing = stock(X) > 0
+  local manque = {}
+  for _, b in ipairs({
+    { Ci, 2, "Basic Control Circuit" },
+    { R, 4 + K.reserveRedstone(), "redstone (reserve de " .. K.reserveRedstone() .. " comprise)" },
+    { S, casing and 0 or 4, "Steel Ingot" },
+    { G, casing and 0 or 4, "verre" },
+    { O, casing and 0 or 1, "lingots d'osmium" },
+  }) do
+    if stock(b[1]) < b[2] then manque[#manque + 1] = ("%d %s (%d)"):format(b[2], b[3], stock(b[1])) end
+  end
+  if #manque > 0 then return false, "Crusher : il me manque " .. table.concat(manque, ", ") end
+  if not casing then
+    local ok, err = K.faire({ [1] = S, [2] = G, [3] = S, [5] = G, [6] = O, [7] = G,
+      [9] = S, [10] = G, [11] = S }, 1, "Steel Casing")
+    if not ok then return false, "Crusher : " .. tostring(err) end
+    etat.acierFait = 0
+  end
+  etat.colonieLave = true                -- ne pas bruler ces seaux
+  sauver()
+  orienter(2)
+  if stock(L) < 2 then
+    local ok, err = K.creusetLave(2 - stock(L))
+    if not ok then return false, "Crusher : " .. tostring(err) end
+    orienter(2)
+    if stock(L) < 2 then return false, ("Crusher : Lava Bucket %d/2, le Crucible fond"):format(stock(L)) end
+  end
+  local ok, err = K.faire({ [1] = R, [2] = Ci, [3] = R, [5] = L, [6] = X, [7] = L,
+    [9] = R, [10] = Ci, [11] = R }, 1, "Crusher")
+  if not ok then return false, "Crusher : " .. tostring(err) end
+  etat.colonieBroyeur, etat.colonieLave = nil, nil
+  sauver()
+  K.jalon("Crusher du kit de colonie fabrique")
+  return true
 end
 
 -- Ressources et fabrication ; true, ou false et la raison. `ferGarde` : fer que
@@ -6440,6 +6568,8 @@ function K.choisirRecette(stock)
   local R, C = K.RECETTES_INFUSEUR, K.CIBLES_MEK
   if K.solaireVoulu() then
     C = K.ciblesSolaire(stock, 1, K.uniteSolaire().cable and 0 or 1)
+  elseif etat.colonieBroyeur and K.colonieSolaireVoulu() then
+    C = K.ciblesBroyeur(stock)
   elseif etat.colonieSolaire and K.colonieSolaireVoulu() then
     C = K.ciblesSolaire(stock, K.COLONIE_SOLAIRES, K.COLONIE_SOLAIRES)
   elseif K.chambreFaite() or stock(K.CHAMBRE) > 0 then
