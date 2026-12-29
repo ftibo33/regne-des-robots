@@ -499,6 +499,35 @@ for _, auDepot in ipairs({ 0, 64 }) do
 end
 verifier(passages[0] > 2 * passages[64], ("ramassages : %d (depot vide), %d (64 au depot)"):format(passages[0], passages[64]))
 
+print("21b2. bois en terrasses, plus haut que la base : les pousses sont ramassees sur le relief")
+do
+  local HAUT = function(x, z) return x >= 5 and z <= -8 and (x >= 15 and 2 or 1) or 0 end
+  local S = base({ pousses = 6, monde = function(x, y, z)
+    local h = HAUT(x, z)
+    if y == h - 1 then return { name = "minecraft:grass_block" } end
+    if y < h - 1 and y >= -3 then return { name = "minecraft:dirt" } end
+    if y < -3 then return { name = "minecraft:stone" } end
+  end })
+  S.carbu.inv[1].count = 512
+  S.sol = {}
+  local n = 0
+  for _, x in ipairs({ 8, 12, 16, 20 }) do for _, z in ipairs({ -10, -14, -18 }) do
+    -- (x + 2, z - 1) : terrasse intacte ; (x, z + 1) : couloir, creuse a y = 0
+    S.sol[cle(x + 2, HAUT(x, z), z - 1)] = { { name = POUSSE, count = 2 } }
+    S.sol[cle(x, 0, z + 1)] = { { name = POUSSE, count = 1 } }
+    n = n + 3
+  end end
+  S.fin = 6 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  intacte(S, "")
+  local restes = 0
+  for _, l in pairs(S.sol) do for _, it in ipairs(l) do if it.name == POUSSE then restes = restes + it.count end end end
+  verifier(restes <= n / 4, ("pousses laissees au sol : %d / %d"):format(restes, n))
+  verifier(arbresDebout(S) >= 10, "le bois reste plante : " .. arbresDebout(S))
+  verifier(S.t.fuel > 0, "carburant restant " .. S.t.fuel)
+end
+
 print("21c. Shears au depot : elle cueille des feuilles en coupant, sans carburant en plus, et s'arrete a 64")
 local SHEARS, MODEM = "minecraft:shears", "computercraft:wireless_modem_normal"
 local function feuillage(S)
