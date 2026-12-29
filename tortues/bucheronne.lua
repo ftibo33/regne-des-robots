@@ -1013,6 +1013,35 @@ end
 -- cime et ramasse ce qu'il y a dessous (suckDown) : ~25 cases pour environ 2 pousses,
 -- contre ~70 cases et ~90 de carburant pour balayer les feuilles une a une. Elle
 -- ne descend jamais sur la pousse qu'elle vient de planter.
+--
+-- Le terrain du bois peut etre plus haut que la base (y = 0) : les pousses tombent
+-- alors sur les terrasses qui restent autour des couloirs. Elle suit donc le relief :
+-- avant chaque pas, elle ramasse devant elle (sol a sa hauteur), monte si un talus
+-- barre la route, redescend apres lui, et ramasse dessous.
+local H_TALUS = 5
+local function suivreSol(x, z)
+  local function videSous(prendre) for _ = 1, 4 do if not prendre() then break end end end
+  while etat.x ~= x or etat.z ~= z do
+    local d
+    if etat.x ~= x then d = x > etat.x and 1 or 3 else d = z > etat.z and 0 or 2 end
+    tourner(d)
+    while true do
+      local vu, bl = turtle.inspect()
+      if not vu or estFeuille(bl.name) or estBuche(bl.name) or estHerbe(bl.name) then break end
+      if etat.y >= H_TALUS or not axe("y", etat.y + 1) then return false end
+    end
+    videSous(turtle.suck)
+    if not pas("avant", DX[d], 0, DZ[d]) then return false end
+    while true do
+      videSous(turtle.suckDown)
+      if etat.y <= 1 then break end
+      local vu, bl = turtle.inspectDown()
+      if (vu and not estHerbe(bl.name)) or not axe("y", etat.y - 1) then break end
+    end
+  end
+  return true
+end
+
 local function ramasserPousses(a)
   local avant = compter(estLaPousse)
   doux = true
@@ -1023,15 +1052,11 @@ local function ramasserPousses(a)
       local largeur = (math.abs(dz) == 2) and 1 or 2      -- sans les coins de la cime
       local de, fin, pa = -largeur, largeur, 1
       if sens < 0 then de, fin, pa = largeur, -largeur, -1 end
-      for dx = de, fin, pa do
-        if allerCase(a.x + dx, 1, a.z + dz) then
-          for _ = 1, 4 do if not turtle.suckDown() then break end end
-        end
-      end
+      for dx = de, fin, pa do suivreSol(a.x + dx, a.z + dz) end
       sens = -sens
     end
   end
-  allerCase(a.x, etat.y, a.z + 1)
+  if not suivreSol(a.x, a.z + 1) then allerCase(a.x, etat.y, a.z + 1) end
   doux = false
   axe("y", 0)
   tourner(2)
