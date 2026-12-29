@@ -1,5 +1,6 @@
--- Tests de la laine : sans Ender Chest dans le kit, la pionniere va tondre un
--- mouton en pleine nature, puis fabrique les 2 Ender Chests de la mineuse.
+-- Tests de la laine : sans Ender Chest dans le kit, la pionniere fabrique un
+-- Crook pour la bucheronne, puis, avec les String rapportees au depot (ici
+-- posees a la main), la Wool et les 2 Ender Chests de la mineuse.
 -- Lancer depuis la racine du depot : lua5.4 tests/test_laine.lua
 package.path = "tests/?.lua;" .. package.path
 local sim = require("simulateur")
@@ -42,11 +43,7 @@ local monde = function(x, y, z)
   return { name = "minecraft:stone" }
 end
 
-local function mouton(x, z, laine, nom)
-  return { x = x, y = sol(x, z) + 1, z = z, laine = laine, nom = nom }
-end
-
-local function partie(moutons, extra, chunky)
+local function partie(extra, chunky)
   local S = sim.nouveau({ fuel = 3000, monde = function(x, y, z) return monde(x, y, z) end })
   S.depot = S.coffre(0, 0, -1, 54)
   S.carbu = S.coffre(0, 1, 0)
@@ -62,7 +59,6 @@ local function partie(moutons, extra, chunky)
   end
   local i = 30
   for _, it in ipairs(extra) do S.depot.inv[i] = { name = it[1], count = it[2] }; i = i + 1 end
-  S.moutons = moutons
   S.reglages = { RECOLTE_SABLE = false, PAROIS = false }
   local f = io.open(S.dossier .. "/usine", "w")
   f:write(S.textutils.serialize({ roles = { bucheronne = 1, fermiere = 2 }, nees = 2 })); f:close()
@@ -104,70 +100,48 @@ local function mineuseNee(S)
   return u and u.roles and u.roles.mineuse ~= nil
 end
 
-print("1. un mouton blanc a 20 blocs : tonte, 2 Ender Chests, mineuse (avec des redemarrages)")
+local CROOK, FIL, COFFRE = "exdeorum:crook", "minecraft:string", "enderstorage:ender_chest"
+local function crooks(S) return nb(S.depot.inv, CROOK) + nb(S.tortue.inv, CROOK) end
+
+print("1. pas de String : un Crook au depot pour la bucheronne, puis les 2 Ender Chests (avec des redemarrages)")
 for _, pas in ipairs({ 20000, 1777 }) do
-  local S = partie({ mouton(-6, 20, 2), mouton(10, -14, 3) }, TOUT, true)
+  local S = partie(TOUT, true)
+  verifier(jouer(S, 60, pas, function(s) return crooks(s) > 0 end), "Crook fabrique (arret toutes les " .. pas .. " actions)")
+  verifier(not mineuseNee(S), "la mineuse attend la laine")
+  S.depot.inv[50] = { name = FIL, count = 9 }          -- la bucheronne les rapporte
   local ok = jouer(S, 80, pas, mineuseNee)
-  verifier(ok, "la mineuse est nee (arret toutes les " .. pas .. " actions)")
+  verifier(ok, "la mineuse est nee")
   local t = S.bloc(0, 0, -4)
-  verifier(t and nb(t.inv, "enderstorage:ender_chest") == 1, "elle a recu un Ender Chest")
-  verifier(S.moutons[2].laine == 3, "le mouton dans le bois de la bucheronne n'est pas approche")
-  verifier(S.tontes == 1, "un seul mouton tondu (" .. tostring(S.tontes) .. ")")
-  verifier(#S.degats == 0, "rien creuse en surface que des vegetaux " .. table.concat(S.degats, " ; "))
-  verifier(not S.dansLeBois, "elle contourne le bois")
+  verifier(t and nb(t.inv, COFFRE) == 1, "elle a recu un Ender Chest")
+  verifier(crooks(S) == 1, "un seul Crook (" .. crooks(S) .. ")")
+  verifier(nb(S.depot.inv, FIL) == 1, "8 String employees, 1 reste")
   verifier(not S.casse, "rien de protege casse")
 end
 
-print("2. couleurs : un mouton noir (1) puis un blanc (1) puis un noir (2)")
+print("2. les 2 Ender Chests du kit sont la : ni Crook ni sortie")
 do
-  local S = partie({ mouton(5, 8, 1, "minecraft:black_wool"), mouton(-8, 8, 1),
-    mouton(14, 4, 2, "minecraft:black_wool") }, { TOUT[4] }, true)
-  local function noires(s) return nb(s.depot.inv, "minecraft:black_wool") >= 2 end
-  verifier(jouer(S, 40, 5000, noires), "elle continue jusqu'a 2 laines de la meme couleur")
-  local e = etat(S)
-  verifier(e and e.obsidienneVoulue, "l'obsidienne rencontree en minant est gardee comme un minerai")
-end
-
-print("3. aucun mouton, pas de controleur : elle reste dans le rayon et reprend le minage")
-do
-  local S = partie({}, { TOUT[4] }, false)
-  local function fini(s)
-    local l = s.textutils.unserialize(lireFichier(s.dossier .. "/laine") or "nil")
-    local e = etat(s)
-    return l and l.fini and e and (e.creuses or 0) > 0
-  end
-  verifier(jouer(S, 80, 5000, fini), "zone parcourue, puis minage")
-  verifier((S.loin or 0) <= 28, "jamais loin de la base (" .. tostring(S.loin) .. ")")
-  verifier(S.tortue.fuel > 0, "jamais en panne")
-  verifier(not S.plonge, "elle passe au-dessus de la riviere sans y plonger")
-end
-
-print("4. les 2 Ender Chests du kit sont la : aucune sortie")
-do
-  local S = partie({ mouton(4, 7, 2) }, { { "enderstorage:ender_chest", 2 }, TOUT[4], TOUT[5] }, true)
+  local S = partie({ { COFFRE, 2 }, TOUT[4], TOUT[5] }, true)
   verifier(jouer(S, 40, 5000, mineuseNee), "la mineuse nait comme avant")
-  verifier(not S.tontes and not lireFichier(S.dossier .. "/laine"), "pas de recherche de laine")
+  verifier(crooks(S) == 0 and not lireFichier(S.dossier .. "/laine"), "pas de Crook, pas de sortie")
 end
 
-print("5. `pionniere laine` : la gardienne fait 2 coffres de plus sans toucher a la mineuse")
+print("3. `pionniere laine` : la gardienne fait 2 coffres de plus sans toucher a la mineuse")
 do
-  local S = partie({ mouton(-6, 14, 2) }, TOUT, false)
-  S.depot.inv[29] = { name = "enderstorage:ender_chest", count = 1 }
+  local S = partie(TOUT, false)
+  S.depot.inv[29] = { name = COFFRE, count = 1 }
   local f = io.open(S.dossier .. "/usine", "w")
   f:write(S.textutils.serialize({ roles = { bucheronne = 1, fermiere = 2, mineuse = 3 }, nees = 3 })); f:close()
   jouer(S, 60, 3000, function(s) local e = etat(s); return e and e.gardienne and e.jumeau end)
-  local e = etat(S)
-  verifier(e and e.gardienne and not S.tontes, "gardienne, aucune tonte d'elle-meme")
+  S.depot.inv[50] = { name = FIL, count = 8 }
   sim.lancer(S, PROG, "laine")
-  local avant = nb(S.depot.inv, "enderstorage:ender_chest")
+  local avant = nb(S.depot.inv, COFFRE)
   for _ = 1, 40 do
     S.limiteActions = S.actions + 3000
     sim.lancer(S, PROG, "reprendre")
     if not etat(S).laineEssai then break end
   end
-  verifier(S.tontes == 1, "mouton tondu")
-  verifier(nb(S.depot.inv, "enderstorage:ender_chest") + nb(S.tortue.inv, "enderstorage:ender_chest") == avant + 2, "2 Ender Chests de plus")
-  e = etat(S)
+  verifier(nb(S.depot.inv, COFFRE) + nb(S.tortue.inv, COFFRE) == avant + 2, "2 Ender Chests de plus")
+  local e = etat(S)
   verifier(e.gardienne and not e.laineEssai, "elle reste gardienne, essai termine")
 end
 

@@ -545,6 +545,43 @@ for _, cas in ipairs({ { nom = "sans Shears", sans = true }, { nom = "coffre" },
 end
 verifier(depenses["coffre"] <= depenses["sans Shears"], ("deplacements : %d avec, %d sans"):format(depenses["coffre"], depenses["sans Shears"]))
 
+print("21f. Crook au depot : un chene a part, un Silkworm, 8 String, puis elle s'arrete")
+do
+  local CROOK, FIL = "exdeorum:crook", "minecraft:string"
+  for _, coupe in ipairs({ false, true }) do
+    local S = base({ pousses = 30 })
+    S.t.gauche, S.t.droite = MODEM, "minecraft:diamond_pickaxe"
+    S.depot.inv[1] = { name = "minecraft:coal", count = 5 }
+    S.depot.inv[7] = { name = CROOK, count = 1 }
+    S.fin = 8 * 3600
+    local ok, err
+    if coupe then
+      for _ = 1, 400 do
+        S.limiteActions = S.actions + 997
+        ok, err = lancer(S)
+        if S.temps >= S.fin then break end
+        ok = true
+      end
+      S.limiteActions = nil
+    else ok, err = lancer(S) end
+    local quoi = coupe and "avec coupures : " or ""
+    verifier(ok, quoi .. "tourne sans erreur " .. tostring(err))
+    local n = compte(S.depot.inv, nom(FIL)) + compte(S.t.inv, nom(FIL))
+    verifier(n >= 8, quoi .. n .. " String")
+    verifier((S.vers or 0) >= 1, quoi .. "un Silkworm pose")
+    local total = compte(S.depot.inv, nom(CROOK)) + compte(S.t.inv, nom(CROOK))
+      + (S.t.gauche == CROOK and 1 or 0) + (S.t.droite == CROOK and 1 or 0)
+    verifier(total == 1, quoi .. "le Crook n'est pas perdu")
+    verifier((S.t.gauche == MODEM or S.t.droite == MODEM) and (S.t.gauche == "minecraft:diamond_pickaxe"
+      or S.t.droite == "minecraft:diamond_pickaxe"), quoi .. "pioche et modem en place")
+    verifier(compte(S.depot.inv, nom(BUCHE)) > 0 and arbresDebout(S) >= 10, quoi .. "le bois continue")
+    intacte(S, quoi)
+    if n < 8 then
+      for i = 1, 60 do print(S.sortie[i]) end
+    end
+  end
+end
+
 print("21d. mod trop ancien : Shears rendues au depot, tout continue comme avant")
 do
   local S = cueillette({ sansMod = "tout" })

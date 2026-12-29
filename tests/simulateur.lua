@@ -387,12 +387,28 @@ function M.nouveau(opts)
       -- regne-recettes) ne cassent que les feuilles, et les rendent entieres
       local outil
       for _, o in ipairs({ cote ~= "right" and T.gauche or false, cote ~= "left" and T.droite or false }) do
-        if o == "minecraft:diamond_pickaxe" or (o == "minecraft:shears" and b.name:find("_leaves$")) then
+        if o == "minecraft:diamond_pickaxe"
+            or ((o == "minecraft:shears" or o == "exdeorum:crook") and b.name:find("_leaves$")) then
           outil = outil or o
         end
       end
       if not outil then return false, "No tool to dig with" end
       S.poser(x, y, z, nil)
+      -- Ex Deorum : une feuille sur S.chanceVer donne un Silkworm ; infestee
+      -- (200 s apres la pose du ver, a moins de 7 blocs), une sur deux un String
+      if outil == "exdeorum:crook" then
+        local v = S.ver
+        if v and S.temps - v.t >= 200 and math.max(math.abs(x - v.x), math.abs(y - v.y), math.abs(z - v.z)) <= 6 then
+          S.infestees = (S.infestees or 0) + 1
+          if S.infestees % 2 == 0 then ajouter("minecraft:string", 1) end
+        else
+          S.cassees = (S.cassees or 0) + 1
+          if S.cassees % (S.chanceVer or 30) == 0 then ajouter("exdeorum:silkworm", 1) end
+        end
+        if S.creuse then S.creuse(x, y, z, b) end
+        gravite(x, y, z)
+        return true
+      end
       if outil == "minecraft:shears" then
         ajouter(b.name, 1)
         S.cueillies = (S.cueillies or 0) + 1
@@ -519,6 +535,13 @@ function M.nouveau(opts)
           b.lie = true
           S.outilLie.taille = S.outilLie.taille + tonumber(n)
         end
+        return true
+      end
+      if it.name == "exdeorum:silkworm" then
+        if not (b and b.name:find("_leaves$")) then return false, "Cannot place item here" end
+        S.ver = { t = S.temps, x = x, y = y, z = z }
+        S.vers = (S.vers or 0) + 1
+        retirer(T.sel, 1)
         return true
       end
       if b and not liquide(b) then return false, "Cannot place block here" end
@@ -709,7 +732,7 @@ function M.nouveau(opts)
             and it.name ~= "computercraft:wireless_modem_advanced"
             and it.name ~= "advancedperipherals:chunk_controller"
             and it.name ~= "advancedperipherals:geo_scanner"
-            and not (it.name == "minecraft:shears" and not S.sansMod) then
+            and not ((it.name == "minecraft:shears" or it.name == "exdeorum:crook") and not S.sansMod) then
           return false, "Not a valid upgrade"
         end
         T[cote] = it.name; retirer(T.sel, 1)

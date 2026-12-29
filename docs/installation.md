@@ -6,7 +6,7 @@ Les noms d'objets sont donnés en anglais, comme dans le jeu.
 
 ## En bref : l'installation en 10 gestes
 
-1. Profil CurseForge 1.21.1 + NeoForge + les mods de la section 1, dont `regne-recettes-1.2.0.jar` et ChickenChunks.
+1. Profil CurseForge 1.21.1 + NeoForge + les mods de la section 1, dont `regne-recettes-1.3.0.jar` et ChickenChunks.
 2. Nouveau monde **Default**, graine `Claude AI`, Paisible, commandes activées (section 2).
 3. Tape les 3 commandes de règles : `/difficulty peaceful`, `/gamerule doTraderSpawning false`, `/gamerule keepInventory true`. **Laisse le cycle jour/nuit actif.**
 4. Choisis le site : arbres, eau, sable, sol en terre, et un carré d'herbe plat (section 3). **Ne coupe pas les arbres**, la tortue s'en charge.
@@ -32,7 +32,7 @@ Crée un profil CurseForge **Minecraft 1.21.1** avec le chargeur **NeoForge**, p
 | Mekanism Generators | 10.7.20.86 (**même version que Mekanism**) | Solar Generator (énergie de l'Enrichment Chamber, puis du Metallurgic Infuser) |
 | Generator Galore | 1.21.1-1.3.4 NeoForge | Copper Generator : premier courant du Metallurgic Infuser, au charbon, sans lave |
 | Ex Deorum | dernière NeoForge 1.21.1 | Porcelain Crucible : fait de la lave avec de la Cobblestone et une Torch, donc l'Obsidian des Ender Chests |
-| regne-recettes (notre mini-mod) | [regne-recettes-1.2.0.jar](../mods/regne-recettes-1.2.0.jar) (bouton *Download raw file*, à glisser dans le dossier `mods`) | 8 Dirt autour d'un Water Bucket = 8 Clay Ball (le Bucket est rendu), et les Shears deviennent un outil de tortue : la bûcheronne cueille des feuilles pour le Bone Meal. **Retire les anciennes versions** (1.0.0, 1.1.0) |
+| regne-recettes (notre mini-mod) | [regne-recettes-1.3.0.jar](../mods/regne-recettes-1.3.0.jar) (bouton *Download raw file*, à glisser dans le dossier `mods`) | 8 Dirt autour d'un Water Bucket = 8 Clay Ball (le Bucket est rendu), et les Shears deviennent un outil de tortue : la bûcheronne cueille des feuilles pour le Bone Meal. **Retire les anciennes versions** (1.0.0, 1.1.0) |
 | ChickenChunks (+ CodeChicken Lib) | 2.12.0.103 NeoForge 1.21.1 (Modrinth) | Chunk Loader : la base reste chargée sans toi, et ses plantes poussent. Recette sans cuir par regne-recettes |
 | Functional Storage | **1.5.8** (CurseForge ; la 1.5.7 peut figer le monde à l'ouverture) | Storage Controller et Drawers, que la base fabrique elle-même (section « Stockage ») |
 | Titanium | 4.0.57 | Bibliothèque exigée par Functional Storage |
@@ -82,7 +82,6 @@ Cherche une **plaine boisée près d'une rivière**. Le kit ne contient plus ni 
 | **Sol en terre** (herbe) | presque tout le site, dans les 24 blocs | 32 Dirt : le sol des arbres de la bûcheronne et l'argile du Porcelain Crucible |
 | **Eau** (rivière, lac) | à moins de 20 blocs | Rive des Sugar Cane (le pied doit toucher l'eau), et l'eau du Bucket |
 | **Sable** (plage) | à moins de 24 blocs | Verre des ordinateurs |
-| **Carré d'herbe plat de 3 x 3** (grass_block, rien dessus) | à 8 à 20 blocs de la tortue, au plus 1 bloc plus haut et 8 plus bas | Enclos du mouton, pour la laine des Ender Chests |
 
 Conseils :
 
@@ -185,7 +184,6 @@ Tu peux poser la tortue **dans n'importe quel sens** une fois les coffres en pla
 | Ender Tendril Seed | 4 | Culture de perles de la fermière, qui prend le relais du kit |
 | Chunk Controller (Advanced Peripherals) | 1 | Garde son chunk chargé loin de la base |
 | Sugar Cane | 12 | 6 deviennent du papier (Floppy Disk du central, puis Linking Tool), 6 sont plantées sur la rive |
-| Sheep Spawn Egg | 1 | Le mouton de l'enclos : la laine des 2 Ender Chests |
 | Chunk Loader (ChickenChunks) | 1 | Remplace le `/forceload`. La base en fabriquera pour les colonies : 2 Diamond, 1 Ender Pearl, 5 Gold Ingot, 1 Obsidian |
 
 C'est tout. Ce qui était au kit avant est maintenant fait ou récolté sur place : bûches, Oak Sapling, Dirt, sable, redstone, Bucket, Item Trash Can, Floppy Disk, Wireless Modem, Ender Chests, Storage Controller, Drawers et Linking Tool. Il n'y a plus de lave à verser ni de Basic Fluid Tank à remplir.
@@ -202,7 +200,6 @@ C'est tout. Ce qui était au kit avant est maintenant fait ou récolté sur plac
 /give @s endertendril:ender_tendril_seed 4
 /give @s advancedperipherals:chunk_controller 1
 /give @s minecraft:sugar_cane 12
-/give @s minecraft:sheep_spawn_egg 1
 /give @s chickenchunks:chunk_loader 1
 /give @s minecraft:white_bed 1
 ```
@@ -267,7 +264,7 @@ Toutes les commandes se tapent dans la tortue.
 | `pionniere gps` | Fabrique et pose les 4 hôtes GPS (voir « Constellation GPS » plus bas). Automatique dans `pionniere base` ; la commande sert à la relancer à la main |
 | `pionniere tortue` | Fabrique une Mining Turtle (rôle `fermiere`) et la pose derrière le lecteur ; il faut 7 lingots de fer et 3 diamants au dépôt |
 | `pionniere tortue bucheronne` | Pareil avec le rôle `bucheronne` (ferme de chênes derrière la base, charbon de bois) ; met 8 à 16 pousses de chêne au dépôt avant |
-| `pionniere cuivre`, `pionniere enclos`, `pionniere creuset` | Essais au labo d'une seule étape : Copper Generator, enclos du mouton, Porcelain Crucible (voir `tortues/LISEZMOI.md`) |
+| `pionniere cuivre`, `pionniere creuset` | Essais au labo d'une seule étape : Copper Generator, Porcelain Crucible (voir `tortues/LISEZMOI.md`) |
 | `pionniere atelier veille` | Reste à la base et repasse toutes les 10 min : cuit les bûches de la bûcheronne, récolte du sable si besoin |
 | `maj` | Met les programmes à jour depuis GitHub |
 | `maj disquette` | Prépare une disquette d'installation pour une tortue neuve (lecteur de disquette à côté) |
@@ -286,7 +283,7 @@ Une fois le kit, les coffres et les programmes en place (sections 5 à 7), **tap
 | 2. Première descente | puits et galeries : fer, cuivre, redstone, diamants |
 | 3. Cerveau et bois | Floppy Disk, ordinateur central et son Wireless Modem, Bucket, bûcheronne, fermière |
 | 4. Énergie | Copper Generator et Metallurgic Infuser, Enrichment Chamber et son Solar Generator, puis un Solar Generator pour l'Infuser |
-| 5. Autonomie | Storage Controller et Drawers, GPS, Geo Scanner, mouton et Porcelain Crucible, 2 Ender Chests, mineuse nomade |
+| 5. Autonomie | Storage Controller et Drawers, GPS, Geo Scanner, Porcelain Crucible, String de l'arbre à vers, 2 Ender Chests, mineuse nomade |
 | 6. Kit de colonie | Bucket, Storage Controller, Solar Generators, Linking Tool de rechange |
 
 Une étape qui n'aboutit pas ne bloque pas la partie : après 12 passages à la base, elle commence la suivante et réessaie la première à chaque passage. Le fichier `jalons` (choix 5 de `outils/journaux.sh`) date chaque grande étape.
@@ -294,7 +291,7 @@ Une étape qui n'aboutit pas ne bloque pas la partie : après 12 passages à la 
 **Vérification du kit (premier départ seulement).** Au premier `pionniere base`, elle contrôle son kit et l'écrit à l'écran :
 
 - **INDISPENSABLE** (elle attend, tu complètes, elle revérifie toutes les 10 secondes) : coffre de dépôt derrière elle, coffre carburant au-dessus, au moins 64 Coal, 1 Crafting Table, 1 Ender Pearl, 3 Sugar Cane (le papier du Floppy Disk).
-- **Facultatif** (simple avertissement, elle continue) : moins de 256 Coal, 16 Ender Pearl, 12 Sugar Cane ou 4 Ender Tendril Seed ; pas de Chunk Controller ; pas de Sheep Spawn Egg.
+- **Facultatif** (simple avertissement, elle continue) : moins de 256 Coal, 16 Ender Pearl, 12 Sugar Cane ou 4 Ender Tendril Seed ; pas de Chunk Controller .
 
 Si tu quittes pendant l'attente, `pionniere reprendre` refait la vérification. `pionniere base tant-pis` continue malgré les manques. Aucune vérification sur une base déjà avancée.
 
@@ -330,7 +327,7 @@ Dans `pionniere base`, une fois le central et son modem Ender posés, la pionni�
 
 ## Mineuse nomade (coffre Ender Storage)
 
-La base fabrique elle-même les 2 Ender Chests, avec la laine de l'enclos et l'Obsidian du Porcelain Crucible (voir `tortues/LISEZMOI.md`). La mineuse naît ensuite.
+La base fabrique elle-même les 2 Ender Chests, avec la laine filée des String de l'arbre à vers et l'Obsidian du Porcelain Crucible (voir `tortues/LISEZMOI.md`). La mineuse naît ensuite.
 
 Au lieu de rentrer à la base quand son inventaire est plein ou son carburant bas, la pionnière peut porter un coffre Ender (mod Ender Storage) : elle le pose sur place (au-dessus d'elle), y vide son stock, y prend du charbon qu'elle brûle, puis le casse et le reprend. Un coffre de même couleur à la base partage son contenu : celui qui tient la base le vide dans le dépôt et y met du charbon.
 
