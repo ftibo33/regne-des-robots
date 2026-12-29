@@ -683,6 +683,52 @@ do
   if echecs > 0 then for i = math.max(1, #S.sortie - 25), #S.sortie do print("     > " .. S.sortie[i]) end end
 end
 
+print("19b. bois plante et coupe par une autre (colonie) : les buches en l'air sont retrouvees")
+do
+  local DEHORS = { { 2, 6, 1 }, { 3, 6, 1 }, { 3, 7, 2 }, { -2, 7, -1 }, { -3, 8, -2 }, { 2, 11, 2 } }  -- rien contre le tronc
+  local function essai(coupures)
+    local S = base({ pousses = 4 })
+    S.carbu.inv[1].count = 1024
+    local n = 0
+    for x = 8, 20, 4 do for z = -10, -18, -4 do
+      S.poser(x, 0, z, { name = POUSSE })
+      if (x + z) % 8 == 2 then for _, l in ipairs(DEHORS) do S.poser(x + l[1], l[2], z + l[3], { name = BUCHE }); n = n + 1 end end
+    end end
+    local ok, err
+    if coupures then
+      S.fin = 9 * 3600
+      math.randomseed(coupures)
+      for _ = 1, 4000 do
+        S.limiteActions = S.actions + math.random(1000, 4000)
+        ok, err = lancer(S)
+        if err == "FIN_TEST" then break end
+      end
+    else S.fin = 9 * 3600; ok, err = lancer(S) end
+    local restes = 0
+    for x = 8, 20, 4 do for z = -10, -18, -4 do
+      if (x + z) % 8 == 2 then for _, l in ipairs(DEHORS) do
+        local b = S.bloc(x + l[1], l[2], z + l[3])
+        if b and b.name == BUCHE then restes = restes + 1 end
+      end end
+    end end
+    local q = coupures and "avec coupures : " or ""
+    verifier(ok or coupures, q .. "tourne sans erreur " .. tostring(err))
+    verifier(n > 0 and restes == 0, q .. ("buches encore en l'air : %d / %d"):format(restes, n))
+    verifier(arbresDebout(S) >= 10, q .. "le bois est toujours plante : " .. arbresDebout(S))
+    verifier(S.t.fuel > 0, q .. "carburant restant " .. S.t.fuel)
+    intacte(S, q)
+    local tout, k = table.concat(S.sortie, "\n"), 0
+    for l in tout:gmatch("[^\n]*en l'air[^\n]*") do if not coupures and k < 12 then print("     > " .. l) end; k = k + 1 end
+    verifier(k > 0, q .. "annonce le nettoyage")
+  end
+  essai()
+  essai(3)
+  local S = base()
+  S.fin = 2 * 3600
+  lancer(S)
+  verifier(not table.concat(S.sortie, "\n"):find("en l'air", 1, true), "bois neuf : pas de survol")
+end
+
 print("6. redemarrages au hasard")
 math.randomseed(7)
 local total = 0
