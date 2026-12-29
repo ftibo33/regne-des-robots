@@ -565,6 +565,12 @@ function M.nouveau(opts)
       local nb = { name = it.name }
       if it.name == "mekanism:metallurgic_infuser" then nb.mek = { mode = "NONE", quantite = 0 } end
       if it.name == "mekanism:enrichment_chamber" then nb.mek = { mode = "NONE", quantite = 0, chambre = true } end
+      if it.name == "mekanism:crusher" then nb.mek = { mode = "NONE", quantite = 0, broyeur = { x, y, z } } end
+      if it.name == "minecraft:oak_sapling" then
+        local sol = S.bloc(x, y - 1, z)
+        if not sol or not (sol.name:find("dirt") or sol.name:find("grass_block")) then return false, "Cannot place block here" end
+        nb.plante = S.temps
+      end
       if it.name == "minecraft:furnace" then nb.inv = {} end
       if it.name == "functionalstorage:storage_controller" then nb.inv = {}; nb.taille = 0; nb.tiroirs = true end
       if it.name == "minecraft:chest" then
@@ -629,6 +635,7 @@ function M.nouveau(opts)
           retirer(T.sel, n); return true
         elseif M.mode == "INPUT" or M.mode == "INPUT_OUTPUT" then
           if M.entree and M.entree.name ~= it.name then return false, "No space for items" end
+          M.vu = S.temps
           M.entree = { name = it.name, count = (M.entree and M.entree.count or 0) + n }
           retirer(T.sel, n); return true
         end
@@ -929,6 +936,26 @@ function M.nouveau(opts)
   }
   travaille = function(b)
     local M = b.mek
+    if M.broyeur then       -- Crusher : 1 pour 1, 10 s par objet, le jour, avec son Solar Generator sur son cable
+      local c = M.broyeur
+      local cable, sol = S.bloc(c[1] + 1, c[2], c[3]), S.bloc(c[1] + 1, c[2] + 1, c[3])
+      local alimente = cable and cable.name == "mekanism:basic_universal_cable" and sol and sol.name == "mekanismgenerators:solar_generator"
+      local dt = S.temps - (M.vu or S.temps)
+      M.vu = S.temps
+      local e = M.entree
+      local prod = e and ({ ["minecraft:cobblestone"] = "minecraft:gravel", ["minecraft:gravel"] = "minecraft:sand" })[e.name]
+      if not (alimente and prod) then M.reste = 0; return end
+      M.reste = (M.reste or 0) + dt / 2                  -- une moitie de nuit
+      local n = math.min(math.floor(M.reste / 10), e.count, 64 - (M.sortie and M.sortie.count or 0))
+      if M.sortie and M.sortie.name ~= prod then n = 0 end
+      M.reste = M.reste - 10 * n
+      if n > 0 then
+        e.count = e.count - n
+        M.sortie = { name = prod, count = (M.sortie and M.sortie.count or 0) + n }
+        if e.count == 0 then M.entree = nil end
+      end
+      return
+    end
     if M.chambre then       -- Enrichment Chamber : 3 bruts -> 4 poudres
       local e = M.entree
       local poudre = e and e.name:match("^[%w_]+:raw_(%w+)$")
@@ -955,7 +982,7 @@ function M.nouveau(opts)
   local sansEnergie = travaille
   travaille = function(b)
     local M = b.mek
-    if not S.energie or M.chambre then return sansEnergie(b) end
+    if not S.energie or M.chambre or M.broyeur then return sansEnergie(b) end
     if S.bloc(-6, 0, 0) and S.bloc(-6, 0, 0).name == "mekanismgenerators:solar_generator" then return sansEnergie(b) end
     M.joules = M.joules or 0
     local r = M.entree and MEK[M.entree.name]
@@ -1102,7 +1129,7 @@ function M.nouveau(opts)
     if b and b.mek then
       local M = b.mek
       local function pile_(t) return t and { name = t.name, count = t.count } or { name = "minecraft:air", count = 0 } end
-      return { types = { M.chambre and "enrichmentChamber" or "metallurgicInfuser" },
+      return { types = { M.broyeur and "crusher" or M.chambre and "enrichmentChamber" or "metallurgicInfuser" },
         getInput = function() travaille(b); return pile_(M.entree) end,
         getOutput = function() travaille(b); return pile_(M.sortie) end,
         getInfuseType = function()

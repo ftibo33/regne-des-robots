@@ -55,6 +55,34 @@ jouer([[local vrai = fs.open
   radio.jalon("Kit de colonie complet")]])
 verifier(compter(jalons(), "Kit de colonie complet") == 1, "notee une fois le disque libere")
 
+print("3b. outils/journaux.sh distingue deux tortues du meme role")
+do
+  local M = os.tmpname() .. "_monde"
+  local C = M .. "/computercraft/computer/"
+  os.execute(("mkdir -p '%s3' '%s12'"):format(C, C))
+  ecrire(C .. "3/role", "pionniere"); ecrire(C .. "12/role", "pionniere")
+  ecrire(C .. "3/journal", "ligne de la base\n"); ecrire(C .. "12/journal", "ligne de la colonie\n")
+  ecrire(C .. "3/jalons", "2026-12-28 10:00 j1 Etape A\n"); ecrire(C .. "12/jalons", "2026-12-28 11:00 j2 Etape B\n")
+  os.execute(("touch -d '2026-12-28 10:00' '%s3/journal'"):format(C))
+  -- le nom vient de radio.lua
+  S.etiquette = "colonie"; jouer("")
+  ecrire(C .. "12/nom", lire(S.dossier .. "/nom"))
+  local function menu(touches)
+    local p = io.popen(("printf '%s' | bash outils/journaux.sh '%s' 2>&1"):format(touches, M))
+    local s = p:read("a"); p:close(); return s
+  end
+  local s = menu("1\\n\\nq\\n")
+  verifier(s:find("1. colonie #12", 1, true) and s:find("2. pionniere #3", 1, true), "les deux sont proposees, la derniere active d'abord")
+  verifier(s:find("ligne de la colonie", 1, true) and not s:find("ligne de la base", 1, true), "Entree : la derniere active")
+  s = menu("1\\n2\\nq\\n")
+  verifier(s:find("ligne de la base", 1, true) and not s:find("ligne de la colonie", 1, true), "choix 2 : l'autre")
+  verifier(menu("1\\n9\\nq\\n"):find("Pas de tortue", 1, true), "numero inconnu : pas de plantage")
+  s = menu("5\\nq\\n")
+  verifier(s:find("pionniere #3 +Etape A") and s:find("colonie #12 +Etape B"), "jalons : chaque tortue a son nom")
+  verifier(menu("2\\nq\\n"):find("Pas de journal", 1, true), "role absent")
+  os.execute(("rm -rf '%s'"):format(M))
+end
+
 print("4. commande jalons des trois programmes")
 for _, p in ipairs({ "pionniere", "bucheronne", "fermiere" }) do
   S.sortie, S.reglages = {}, nil

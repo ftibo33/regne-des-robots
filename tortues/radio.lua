@@ -452,6 +452,21 @@ function R.jalon(texte, detail)
   end)
 end
 
+-- Nom de la tortue (`label set ...`) recopie dans le fichier « nom » : le jeu ne
+-- le range pas dans le dossier de l'ordinateur, et outils/journaux.sh en a
+-- besoin pour distinguer deux tortues du meme role (deux bases).
+function R.noterNom()
+  pcall(function()
+    local nom = os.getComputerLabel and os.getComputerLabel()
+    if not nom or lireTexte("/nom") == nom then return end
+    local f = fs.open("/nom", "w")
+    if not f then return end
+    f.write(nom)
+    f.close()
+  end)
+end
+R.noterNom()
+
 function R.afficherJalons()
   local lignes = lireJalons()
   if #lignes == 0 then print("Aucun jalon pour l'instant.") end

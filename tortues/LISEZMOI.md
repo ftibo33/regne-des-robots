@@ -85,7 +85,7 @@ pionniere base
 
 **Journal sur disque.** Chaque message de la pionnière est aussi écrit dans le fichier `journal` (heure réelle, jour du jeu, position). `pionniere journal [n]` affiche les n dernières lignes (20 par défaut) ; `edit journal` et `edit journal.old` donnent tout. Le fichier est borné : au-delà de 24 000 octets il devient `journal.old` (l'ancien est écrasé). Un message identique répété n'est écrit qu'à sa 1re, 2e, 10e, 100e... fois, avec « (repete N fois) ». Le journal n'est ni effacé par `annuler` ni touché par `maj`.
 
-**Jalons.** Les grandes étapes (début de la base, atelier, central, naissance de chaque tortue, GPS, machines Mekanism, premier Steel Dust, Linking Tool, Ender Chests, Sugar Cane, première récolte de perles, premier arbre coupé, kit de colonie complet...) sont aussi notées dans un fichier à part, `jalons`, une ligne datée la première fois seulement : `2026-12-25 09:10 j12 GPS en place (4 hotes)`. Il n'a pas de rotation, donc rien ne s'y perd, et il reste petit puisque chaque étape n'y entre qu'une fois. Chaque tortue écrit le sien sur son propre disque (jamais sur la disquette du central). `pionniere jalons`, `bucheronne jalons` et `fermiere jalons` l'affichent ; `outils/journaux.sh` (choix 5) réunit ceux de toutes les tortues, dans l'ordre, depuis le terminal du PC et sans arrêter personne. Ajouter une étape : `K.jalon("Texte fixe", "détail variable")` (`jalon(...)` chez les deux autres), sans parenthèse dans le texte fixe. Une partie commencée avant cette version n'a pas ses étapes passées : une étape qui se reproduit y est notée à sa prochaine occurrence. Test : `lua tests/test_jalons.lua`.
+**Jalons.** Les grandes étapes (début de la base, atelier, central, naissance de chaque tortue, GPS, machines Mekanism, premier Steel Dust, Linking Tool, Ender Chests, Sugar Cane, première récolte de perles, premier arbre coupé, kit de colonie complet...) sont aussi notées dans un fichier à part, `jalons`, une ligne datée la première fois seulement : `2026-12-25 09:10 j12 GPS en place (4 hotes)`. Il n'a pas de rotation, donc rien ne s'y perd, et il reste petit puisque chaque étape n'y entre qu'une fois. Chaque tortue écrit le sien sur son propre disque (jamais sur la disquette du central). `pionniere jalons`, `bucheronne jalons` et `fermiere jalons` l'affichent ; `outils/journaux.sh` (choix 5) réunit ceux de toutes les tortues, dans l'ordre, depuis le terminal du PC et sans arrêter personne, avec le nom et le numéro de chacune (`colonie #12` ; nom recopié par `radio.lua` dans le fichier `nom`). Quand un rôle a plusieurs tortues, les choix 1 à 4 et 6 demandent laquelle. Ajouter une étape : `K.jalon("Texte fixe", "détail variable")` (`jalon(...)` chez les deux autres), sans parenthèse dans le texte fixe. Une partie commencée avant cette version n'a pas ses étapes passées : une étape qui se reproduit y est notée à sa prochaine occurrence. Test : `lua tests/test_jalons.lua`.
 
 **Choix du réseau.** Tant qu'il reste une tortue de base à fabriquer et que le fer manque, elle reste au fond jusqu'à avoir 3 diamants (ou une pioche en diamant au dépôt), puis monte aussitôt au réseau haut, sans attendre `K.ETAPES_MIN`.
 
@@ -658,6 +658,18 @@ Les positions sont données depuis le point de départ, dans les axes du monde :
 **Recherche** : le premier terrain convenable. La colonie apportera son eau, son sable et ses pousses, il n'y a donc ni rivière, ni plage, ni arbres à chercher. Elle vole à la distance demandée puis suit une spirale, un scan tous les 32 blocs. Un scan avec plus d'un quart d'eau, moins de moitié de terre ou d'herbe, ou de la neige ou de la glace, suffit pour passer son chemin ; sinon elle examine 40 × 40 blocs (9 scans). **Un site est refusé** s'il y a de l'eau sur la base, la ferme ou le bois, un relief de plus de 2 blocs sur la base ou 3 sur le bois, plus de 12 colonnes de tronc sur la base, plus de 150 blocs à terrasser, ou moins de 60 % de terre ou d'herbe.
 
 **Terrassement** : sur la base seulement (12 × 11 blocs), elle retire les bosses et les troncs et bouche les trous avec la terre récupérée (150 blocs au plus). Le bois et la ferme restent tels quels. Au central, sa position est comptée depuis son départ (X est, Z sud) ; au terminal, `outils/journaux.sh`, choix 6.
+
+## Colonie (`pionniere colonie`)
+
+Même programme que `pionniere base`, avec `etat.surface.colonie` (fichier `depart`). Kit et marche à suivre : docs/installation.md, « Colonie ». Essayée au simulateur seulement.
+
+- `K.poserBase` : pose les 4 Chests et y range le kit (`etat.poseBase` : repris par `pionniere reprendre`).
+- `K.arbresColonie` : pousses aux 12 emplacements de la bûcheronne (x = 8 à 20, z = -10 à -18), sol refait au besoin, premiers arbres coupés, nouvelles pousses replantées.
+- `K.creuserBassin` : 3 cases d'eau en ligne (2 sources versées, celle du milieu se refait) au premier des `K.BASSINS` qui convient, puis `K.cannesBassin` plante autour. Le bassin est interdit au creusement (`K.presDuBassin`).
+- `K.poserBroyeur` : Crusher en (-2,-1,4), Basic Universal Cable en (-1,-1,4), Solar Generator en (-1,0,4). `K.broyeur` y passe des lots de `K.BROYEUR_LOT` = 32 : Cobblestone en Gravel, Gravel en Sand, un pour un. Il remplace la récolte de sable.
+- `K.surfaceFaite` attend le premier Sand, au plus `K.COLONIE_TOURS` tours.
+
+Test : `lua5.4 tests/test_colonie_partout.lua`.
 
 ## Chunk Loader (`K.poserChargeur`)
 

@@ -31,6 +31,8 @@
 --      pionniere atelier                             fours + cuisson seule
 --      pionniere sable [oublier]                     recolte de sable seule
 --                     (oublier : revisite aussi les colonnes deja vides)
+--      pionniere colonie                             comme base, sur n'importe
+--                                                    quel terrain (voir « Colonie »)
 --      pionniere cannes                              sortie Sugar Cane seule
 --      pionniere cuivre                              essai du Copper Generator
 --      pionniere creuset                             Porcelain Crucible et
@@ -1678,7 +1680,7 @@ end
 -- tortue, coffres, ordinateur central et son lecteur (z = -2, -3), avec
 -- une case de marge tout autour.
 local function dansBase(x, z)
-  if K.presDuMoule(x, z) then return true end                   -- eau du moule a Obsidian
+  if K.presDuMoule(x, z) or K.presDuBassin(x, z) then return true end     -- eau du moule a Obsidian, bassin
   if K.dansFerme(x, z) then return true end                     -- ferme des perles
   return x >= -2 - NB_FOURS and x <= 2 and z >= -6 and z <= 1   -- avec l'entree de la ferme
 end
@@ -1921,6 +1923,7 @@ end
 local function recolterSable(force, oublier)
   if not RECOLTE_SABLE and not force then return false, "RECOLTE_SABLE = false" end
   if etat.x ~= 0 or etat.y ~= 0 or etat.z ~= 0 then return false, "pas a la base" end
+  if not force and K.broyeurVoulu() then return false, "le Crusher fait le sable" end
   local s = stockSable()
   if not s then return false, "coffre de depot illisible derriere moi" end
   local stock = force and s.sable or (s.sable + s.verre)
@@ -3966,6 +3969,7 @@ function K.zoneInterdite(x, z)
   for _, r in ipairs(etat.arbres and { K.LAINE_INTERDIT[1] } or K.LAINE_INTERDIT) do
     if x >= r[1] and x <= r[2] and z >= r[3] and z <= r[4] then return true end
   end
+  if K.presDuBassin(x, z) then return true end                 -- bassin d'une colonie
   return etat.fermeSurface == true and x >= K.FERME.x1 - 1 and x <= K.FERME.x2 + 1
     and z >= K.FERME.z1 - 1 and z <= K.FERME.z2 + 1
 end
@@ -5965,7 +5969,8 @@ end
 -- Depuis le couloir (y = 1) : le cable contre la machine, puis le Solar
 -- Generator par-dessus, pose depuis le couloir.
 function K.poserSolaire(u, dz)
-  local ok, err = allerAxe("x", K.X_SOLAIRE)
+  local xs = u.xs or K.X_SOLAIRE           -- u.xs : celui du Crusher (K.broyeur)
+  local ok, err = allerAxe("x", xs)
   if ok then ok, err = allerAxe("z", dz) end
   local function poser(nom, champ, libelle)
     local vu, bloc = turtle.inspectDown()
@@ -5988,7 +5993,7 @@ function K.poserSolaire(u, dz)
     if ok then ok, err = allerAxe("y", 1) end
   end
   if ok then ok, err = poser(K.SOLAR, "solaire", "Solar Generator") end
-  if ok then journal("Solar Generator pose en x=" .. K.X_SOLAIRE .. " y=0 z=" .. dz .. ", sur son Basic Universal Cable") end
+  if ok then journal("Solar Generator pose en x=" .. xs .. " y=0 z=" .. dz .. ", sur son Basic Universal Cable") end
   return ok, err
 end
 
@@ -6027,7 +6032,7 @@ function K.degagerCiel(u, dz)
   u.cielEssais = (u.cielEssais or 0) + 1
   sauver()
   local ok, err = allerAxe("y", 1)
-  if ok then ok, err = allerAxe("x", K.X_SOLAIRE) end
+  if ok then ok, err = allerAxe("x", u.xs or K.X_SOLAIRE) end
   local creuses, obstacle = 0, nil
   while ok and etat.y < 1 + K.CIEL_MONTEE do
     local vu, bloc = turtle.inspectUp()
@@ -6043,7 +6048,7 @@ function K.degagerCiel(u, dz)
   end
   if ok then ok, err = allerAxe("y", 1) end
   if obstacle then
-    journal(("Solar Generator : %s lui cache le ciel au-dessus de x=%d z=%d, a retirer a la main"):format(obstacle, K.X_SOLAIRE, dz))
+    journal(("Solar Generator : %s lui cache le ciel au-dessus de x=%d z=%d, a retirer a la main"):format(obstacle, u.xs or K.X_SOLAIRE, dz))
   else
     journal(("Solar Generator : il ne voit pas le soleil, %d bloc(s) d'arbre retire(s) au-dessus%s"):format(creuses,
       creuses == 0 and " (orage ?)" or ""))
@@ -6102,6 +6107,11 @@ K.LAVE_BUCKET = "minecraft:lava_bucket"
 -- Cases des machines et des cavites (pour estProtege)
 function K.caseMachine(x, y, z)
   if y ~= K.Y_MACHINES and y ~= 0 then return false end
+  local br = etat.surface and etat.surface.broyeur
+  if br and z == K.BROYEUR_Z then                -- Crusher d'une colonie, son cable et son panneau
+    if x == K.BROYEUR_X and y == K.Y_MACHINES then return br.broyeur == true end
+    if x == K.BROYEUR_X + 1 then return (y == 0 and br.solaire or y ~= 0 and br.cable) == true end
+  end
   local m = etat.machines
   if not m then return false end
   local us = x == K.X_SOLAIRE and ((z == 0 and m) or (z == K.Z_CHAMBRE and m.u2))
@@ -7018,7 +7028,10 @@ function K.sortieCannes(d)
   if ok and #d.pieds > 0 then ok, err = K.couperCannes(d) end
   local coupe = compterInventaire(estNom(K.CANNE)) - avant
   if not carburantIllimite() then fuel = turtle.getFuelLevel() end
-  while ok and #d.pieds < K.cannePieds() and not d.epuise and K.canneCarburant(120)
+  local surface = K.colonie() and etat.surface or {}
+  if ok and not surface.bassin and (surface.bassinEssai or trouverItem(K.SEAU_EAU)) then ok, err = K.creuserBassin() end
+  if ok and surface.bassin then ok, err = K.cannesBassin(d) end
+  while ok and not surface.bassin and #d.pieds < K.cannePieds() and not d.epuise and K.canneCarburant(120)
       and (carburantIllimite() or d.depense + fuel - turtle.getFuelLevel() < K.CANNE_BUDGET) do
     if not d.eau then
       local trouve, raison = K.chercherEau(d)
@@ -7061,7 +7074,7 @@ function K.cannes(force)
   local function n(nom) return stock[nom] or 0 end      -- inventaire compris
   if debut and not (etat.gardienne or force) then
     local pieds = #K.lireCannes().pieds
-    if pieds == 0 and n(K.CANNE) <= math.max(0, 6 - n(K.PAPIER)) then
+    if pieds == 0 and n(K.CANNE) <= (K.colonie() and 0 or math.max(0, 6 - n(K.PAPIER))) then
       if not etat.surface.cannesEssai then etat.surface.cannesEssai = true; sauver() end
       return "pas de Sugar Cane a planter"
     end
@@ -7129,12 +7142,15 @@ function K.cannes(force)
   end
   -- nouvelle base : 6 cannes restent pour le papier (Floppy Disk, Linking Tool)
   local garde = K.nouveau() and not etat.gardienne and math.max(0, 6 - n(K.PAPIER)) or 0
+  -- colonie partie avec quelques cannes : toutes plantees, le papier attendra la coupe
+  if K.colonie() and n(K.CANNE) <= garde then garde = 0 end
   local aPlanter = math.min(K.cannePieds() - #d.pieds, n(K.CANNE) - garde)
   if K.nouveau() and #d.pieds == 0 then etat.surface.cannesEssai = true; sauver() end
   if aPlanter > 0 and not avoir(K.CANNE, aPlanter) then
     deposer()
     return bilan .. dire("je n'arrive pas a prendre les cannes au depot")
   end
+  if K.colonie() and not etat.surface.bassin then avoir(K.SEAU_EAU, 2); avoir(K.TERRE, 16) end
   dire(nil)
   local avaitPieds = #d.pieds > 0
   local coupe = K.sortieCannes(d)
@@ -7937,6 +7953,7 @@ end
 function K.recolterArbres()
   local s = etat.surface
   if s.arbres then return end
+  if K.colonie() and K.arbresColonie() then return end
   local stock = contenuDepot()
   local function reste(test, voulu)          -- ce qu'il faut sur la tortue
     local n = 0
@@ -8076,7 +8093,9 @@ function K.chercherTerre(voulue)
     if assez() or slotsLibres() < 2 then break end
     if not carburantIllimite()
       and turtle.getFuelLevel() < 2 * (math.abs(etat.x) + math.abs(etat.z)) + 100 + MARGE_CARBURANT then break end
-    if math.max(math.abs(c[1]), math.abs(c[2])) >= 11 and K.allerSurface(c[1], c[2], bloques) then
+    local b = K.LAINE_INTERDIT[2]               -- jamais dans le bois : le sol des arbres
+    local bois = c[1] >= b[1] and c[1] <= b[2] and c[2] >= b[3] and c[2] <= b[4]
+    if not bois and math.max(math.abs(c[1]), math.abs(c[2])) >= 11 and K.allerSurface(c[1], c[2], bloques) then
       local pas = 0
       while pas < 6 and not turtle.detectDown() and K.pasDoux("bas", 0, -1, 0) do pas = pas + 1 end
       K.prendreTerre(assez)
@@ -8291,7 +8310,12 @@ function K.surfaceFaite()
   local pieds = #K.lireCannes().pieds
   local fait = s.arbres and (etat.fours or 0) > 0 and (etat.poubelle or s.sansPoubelle)
     and not etat.cuisson and (pieds > 0 or s.cannesEssai or not K.CANNES)
-  if not fait and (s.tours or 0) < K.SURFACE_TOURS then return false end
+  -- colonie : le temps que les arbres poussent et que le Crusher fasse le premier sable
+  if fait and K.broyeurVoulu() then
+    local st = stockSable()
+    fait = st ~= nil and st.sable + st.verre >= K.sableMin()
+  end
+  if not fait and (s.tours or 0) < (K.colonie() and K.COLONIE_TOURS or K.SURFACE_TOURS) then return false end
   s.fini = true
   K.noterSurface()
   K.jalon("Surface terminee, premiere descente")
@@ -8594,6 +8618,523 @@ function K.poserChargeur()
   finSortie(ok, err)
 end
 
+-- ---------------------------------------------------------------------
+-- Colonie (`pionniere colonie`) : le depart de `pionniere base`, sur n'importe
+-- quel terrain en terre a peu pres plat (plan de Frank, 27 dec.). Le site n'a
+-- besoin ni d'arbres, ni de rive, ni de plage, le kit apporte de quoi les faire :
+--   64 Oak Sapling  : elle plante les 12 emplacements de la bucheronne, attend et
+--                     coupe ses premieres buches (K.arbresColonie)
+--   2 Water Bucket  : bassin de 3 cases, source d'eau infinie, les Sugar Cane
+--                     autour (K.creuserBassin)
+--   1 Crusher, 1 Solar Generator, 1 Basic Universal Cable :
+--                     Cobblestone -> Gravel -> Sand (K.broyeur)
+--   4 Chests        : elle pose elle-meme les coffres de la base (K.poserBase)
+-- Tout est note dans etat.surface (fichier « depart ») :
+--   colonie = true ; plants = { {x, z} } ; buches = coupees ; prochainArbres (s)
+--   bassinEssai, bassin = { x, y, z } (milieu, y = niveau de l'eau)
+--   broyeur = { broyeur, cable, solaire = poses, lot = { nom, n }, prochaine (s) }
+--
+-- Lu dans le jar Mekanism 10.7.20.86 : 1 Cobblestone -> 1 Gravel -> 1 Sand ; le
+-- Crusher a les memes methodes que l'Enrichment Chamber (getInput, getOutput).
+-- Une operation = 200 ticks a 50 J/t, ce que donne un Solar Generator en plein jour.
+-- ---------------------------------------------------------------------
+K.POUSSE = "minecraft:oak_sapling"
+K.GRAVIER = "minecraft:gravel"
+K.BROYEUR = "mekanism:crusher"
+K.BROYEUR_X, K.BROYEUR_Z = -2, 4  -- son Solar Generator est en x + 1, y = 0
+K.BROYEUR_LOT = 32
+K.PLANTS_X = { 8, 12, 16, 20 }    -- les emplacements de bucheronne.lua (X0, Z0, ECART)
+K.PLANTS_Z = { -10, -14, -18 }
+K.PLANTS_VOIE = 6                 -- allee libre entre la base et le bois
+K.PLANTS_COLLINE = 6              -- hauteur degagee au plus autour d'une pousse
+K.PLANTS_ATTENTE = 900            -- s avant la premiere visite, puis entre deux :
+K.PLANTS_VISITE = 600             -- une pousse met environ 16 min
+K.COLONIE_TOURS = 240             -- passages au plus avant la premiere descente
+K.SOLS = { ["minecraft:dirt"] = true, ["minecraft:grass_block"] = true, ["minecraft:podzol"] = true,
+  ["minecraft:coarse_dirt"] = true, ["minecraft:rooted_dirt"] = true, ["minecraft:mycelium"] = true }
+-- milieux possibles du bassin (5 x 3 cases) : a droite devant la base, sous le
+-- Chunk Loader, puis plus loin
+K.BASSINS = { { 10, 4 }, { 14, 4 }, { 18, 4 }, { 10, 7 }, { 14, 7 }, { 18, 7 }, { 10, 11 }, { 15, 11 },
+  { 3, 11 }, { -4, 11 }, { -10, 11 }, { -16, 6 }, { -16, 1 }, { -16, -5 }, { -10, -13 }, { -5, -13 } }
+
+function K.colonie() return K.nouveau() and etat.surface.colonie == true end
+
+-- Un bloc que la nature a mis la et qui gene (ni air, ni plante, ni feuille, ni tronc).
+function K.butte(sens)
+  local vu, b = K.INSPECTER[sens]()
+  return vu and not estLiquide(b.name) and not estPlante(b) and not b.name:find("leaves", 1, true)
+    and not estBuche(b.name)
+end
+
+-- Fait du bloc sous la tortue un sol pour une plante : terre, ou Dirt a la place.
+function K.faireSol()
+  local vu, b = turtle.inspectDown()
+  if vu and K.SOLS[b.name] then return true end
+  if not trouverItem(K.TERRE) then return false, "plus de Dirt pour le sol" end
+  return poserDessous(K.TERRE)
+end
+
+-- ------------------------- coffres de la base --------------------------
+-- La tortue est au centre de la future base, face a son avant, le kit sur elle :
+-- coffre double derriere, coffre a cuire a droite, coffre carburant au-dessus.
+-- Reprise possible a tout moment (etat.poseBase).
+function K.poserBase()
+  local function coffre(sens, poser)
+    local vu, b = K.INSPECTER[sens]()
+    if vu and b.name == K.COFFRE then return true end
+    if vu and not estLiquide(b.name) and not K.CREUSER[sens]() then return false, "impossible de creuser " .. b.name end
+    local slot = trouverItem(K.COFFRE)
+    if not slot then return false, "il me faut 4 Chests sur moi" end
+    turtle.select(slot)
+    local pose, raison = poser()
+    turtle.select(1)
+    if not pose then return false, "Chest refuse : " .. tostring(raison) end
+    return true
+  end
+  etat.sansBase = true              -- rien a proteger encore
+  sauver()
+  local ok, err = true, nil
+  local vu, b
+  if etat.x == 0 then orienter(1); vu, b = turtle.inspect() end
+  if not (vu and b.name == K.COFFRE) then       -- le coffre a cuire vient en dernier : il barre la route
+    ok, err = allerAxe("x", 0)
+    if ok then orienter(2); ok, err = coffre("avant", turtle.place) end
+    if ok then ok, err = allerAxe("x", 1) end
+    if ok then orienter(2); ok, err = coffre("avant", turtle.place) end   -- meme face : coffre double
+    if ok then ok, err = allerAxe("x", 0) end
+    if ok then orienter(1); ok, err = coffre("avant", turtle.place) end
+  end
+  if ok then ok, err = coffre("haut", turtle.placeUp) end
+  if not ok then
+    print("Coffres de la base : " .. tostring(err))
+    print("Corrige, puis tape 'pionniere reprendre'.")
+    return false
+  end
+  for slot = 1, 16 do
+    local d = turtle.getItemDetail(slot)
+    if d then
+      turtle.select(slot)
+      if estCombustible(d.name) then turtle.dropUp() end
+      if turtle.getItemCount(slot) > 0 then orienter(2); turtle.drop() end
+    end
+  end
+  turtle.select(1)
+  etat.sansBase, etat.poseBase = nil, nil
+  sauver()
+  journal("Coffres de la base poses, kit range")
+  K.jalon("Coffres de la base poses")
+  return true
+end
+
+-- ------------------------- premiers arbres -----------------------------
+-- Jusqu'a (x, 1, z + 1), par l'allee x = K.PLANTS_VOIE puis entre deux rangs :
+-- jamais a travers un arbre plante.
+function K.versPlant(x, z)
+  local ok, err = allerAxe("y", K.HAUT)
+  if ok and etat.z ~= z then
+    ok, err = allerAxe("x", K.PLANTS_VOIE)
+    if ok then ok, err = allerAxe("z", z) end
+  end
+  if ok then ok, err = allerAxe("x", x) end
+  return ok, err
+end
+
+-- En (x, 1, z), dans la colonne d'un arbre : le coupe, revient en y = 1. Monte au
+-- moins jusqu'a `mini` (coupe interrompue : le bas du tronc n'est plus la).
+function K.couperColonne(mini)
+  local function tronc(sens)
+    local vu, b = K.INSPECTER[sens]()
+    return vu and estBuche(b.name)
+  end
+  if tronc("bas") then turtle.digDown() end
+  local ok, err = true, nil
+  while ok and (tronc("haut") or etat.y < (mini or 0)) do ok, err = monter() end
+  if ok then ok, err = allerAxe("y", K.HAUT) end
+  return ok, err
+end
+
+-- En (x, 1, z) : sol, puis pousse en y = 0.
+function K.planterIci()
+  local vu, b = turtle.inspectDown()
+  if vu and b.name == K.POUSSE then return true end
+  local ok, err = allerAxe("y", 0)
+  if ok then ok, err = K.faireSol() end
+  local ok2, err2 = allerAxe("y", K.HAUT)
+  if not ok2 then return false, err2 end
+  if not ok then return false, err end
+  local slot = trouverItem(K.POUSSE)
+  if not slot then return false, "plus d'Oak Sapling" end
+  turtle.select(slot)
+  local pose, raison = turtle.placeDown()
+  turtle.select(1)
+  return pose, raison
+end
+
+-- Emplacement (x, z) neuf : 3 x 3 libre autour de la pousse (une butte est creusee
+-- couche par couche), l'arbre naturel qui serait la est coupe.
+function K.preparerPlant(x, z)
+  local ok, err = K.versPlant(x, z + 1)
+  local y = K.HAUT
+  while ok and y <= K.PLANTS_COLLINE do
+    ok, err = allerAxe("y", y)
+    local creuse = false
+    for _, c in ipairs({ { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 }, { -1, -1 }, { -1, 0 }, { -1, 1 }, { 0, 1 }, { 0, 0 } }) do
+      for _, axe in ipairs({ "x", "z" }) do
+        local cible = axe == "x" and x + c[1] or z + c[2]
+        if ok and etat[axe] ~= cible then
+          if axe == "x" then orienter(cible > etat.x and 1 or 3) else orienter(cible > etat.z and 0 or 2) end
+          if K.butte("avant") then creuse = true end
+          ok, err = allerAxe(axe, cible)
+        end
+      end
+      if ok and K.butte("haut") then creuse = true end
+    end
+    if not creuse then break end
+    y = y + 1
+  end
+  if ok then ok, err = allerAxe("y", K.HAUT) end
+  if ok then ok, err = K.couperColonne() end
+  if ok then ok, err = K.planterIci() end
+  return ok, err
+end
+
+-- Premieres buches d'une colonie. Une sortie par appel, espacees : la premiere
+-- plante, les suivantes coupent ce qui a pousse et replantent. Renvoie false s'il
+-- n'y a rien a planter (elle fera alors le tour des arbres du site).
+function K.arbresColonie()
+  local s = etat.surface
+  local estPousse = estNom(K.POUSSE)
+  s.plants = s.plants or {}
+  local neuf = not s.plantes
+  if neuf and #s.plants == 0 and K.stockDe(estPousse) == 0 then return false end
+  if K.secondes() < (s.prochainArbres or 0) then return true end
+  if neuf and not s.terre then
+    K.chercherTerre(K.TERRE_VOULUE)          -- sol des pousses et du bassin, bucheronne, argile
+    s.terre = true
+    K.noterSurface()
+  end
+  if slotsLibres() < 5 then K.direSurface("Arbres", "inventaire trop plein pour sortir"); return true end
+  refaireLePleinBase(0, K.ARBRES_CARBURANT)
+  if not carburantIllimite() and turtle.getFuelLevel() < K.ARBRES_DEPART_MIN then
+    K.direSurface("Arbres", ("carburant trop bas pour sortir (%d / %d)"):format(turtle.getFuelLevel(), K.ARBRES_DEPART_MIN))
+    return true
+  end
+  avoir(K.POUSSE, #K.PLANTS_X * #K.PLANTS_Z)
+  avoir(K.TERRE, 16)
+  K.direSurface("Arbres", nil)
+  etat.modeAvantSable = etat.mode
+  etat.mode = "sable"                          -- reprise apres un arret : finSable
+  sauver()
+  local function rentrer()
+    return slotsLibres() < 2 or not carburantIllimite()
+      and turtle.getFuelLevel() < math.abs(etat.x) + math.abs(etat.z) + 150 + MARGE_CARBURANT
+  end
+  local ok, err = allerAxe("z", 1)
+  if ok then ok, err = allerAxe("y", K.HAUT) end
+  local coupes, buches, complet = 0, 0, true
+  if neuf then
+    local faits = {}
+    for _, p in ipairs(s.plants) do faits[p.x .. "," .. p.z] = true end
+    for j, z in ipairs(K.PLANTS_Z) do
+      for i = 1, #K.PLANTS_X do
+        local x = K.PLANTS_X[j % 2 == 1 and i or #K.PLANTS_X + 1 - i]
+        if ok and rentrer() then complet = false; break end
+        if ok and not faits[x .. "," .. z] and trouverItem(K.POUSSE) then
+          local pose, raison = K.preparerPlant(x, z)
+          if pose then
+            s.plants[#s.plants + 1] = { x = x, z = z }
+            K.noterSurface()
+            K.jalon("Premiere Oak Sapling plantee")
+          else
+            journal(("Oak Sapling pas plantee en x=%d z=%d : %s"):format(x, z, tostring(raison)))
+          end
+          ok, err = K.versPlant(x, z + 1)
+        end
+      end
+      if not complet then break end
+    end
+  else
+    for _, p in ipairs(s.plants) do
+      if not ok or rentrer() or (s.buches or 0) + buches >= K.ARBRES_BUCHES then break end
+      ok, err = K.versPlant(p.x, p.z + 1)
+      if ok then
+        orienter(2)
+        local vu, b = turtle.inspect()
+        if p.coupe or vu and estBuche(b.name) then
+          local avant, mini = compterInventaire(estBuche), p.coupe and 6 or nil
+          p.coupe = true
+          K.noterSurface()
+          ok, err = allerAxe("z", p.z)
+          if ok then ok, err = K.couperColonne(mini) end
+          if ok then
+            local pose, raison = K.planterIci()
+            if not pose then journal("Oak Sapling pas replantee : " .. tostring(raison)) end
+            p.coupe = nil
+            coupes, buches = coupes + 1, buches + compterInventaire(estBuche) - avant
+            K.jalon("Premier arbre coupe")
+          end
+        end
+      end
+    end
+  end
+  local rangee = false
+  for _, z in ipairs(K.PLANTS_Z) do if etat.z == z then rangee = true end end
+  if not rangee then                           -- par l'allee, sans abimer les arbres
+    local ok2 = allerAxe("y", K.HAUT) and allerAxe("x", K.PLANTS_VOIE)
+    if ok2 then allerAxe("z", 1) end
+  end
+  s.buches = (s.buches or 0) + buches
+  if neuf then
+    s.plantes = complet and #s.plants > 0 or nil
+    journal(("Oak Sapling : %d plantee(s) dans le futur bois"):format(#s.plants))
+    s.prochainArbres = K.secondes() + (s.plantes and K.PLANTS_ATTENTE or complet and K.PLANTS_VISITE or 0)
+  else
+    journal(("Arbres plantes : %d coupe(s), %d buches (%d / %d)"):format(coupes, buches, s.buches, K.ARBRES_BUCHES))
+    s.prochainArbres = K.secondes() + K.PLANTS_VISITE
+  end
+  K.noterSurface()
+  finSable(ok, err)
+  -- le stock compte aussi : buches rapportees par une sortie interrompue
+  s.buches = math.max(s.buches, K.stockDe(estBuche))
+  if s.buches >= K.ARBRES_BUCHES then
+    s.arbres = true
+    K.jalon("Premieres buches de la colonie", s.buches .. " buches")
+  end
+  K.noterSurface()
+  return true
+end
+
+-- ------------------------- bassin et Sugar Cane ------------------------
+-- Trois cases d'eau en ligne : une source a chaque bout, celle du milieu se
+-- refait toute seule. Les cannes sont sur les 8 cases qui les touchent.
+function K.presDuBassin(x, z)
+  local b = etat.surface and (etat.surface.bassin or etat.surface.bassinEssai)
+  return b ~= nil and math.abs(x - b.x) <= 3 and math.abs(z - b.z) <= 2
+end
+
+-- Le terrain y est-il plat a un bloc pres ? Renvoie la hauteur du sol, ou nil.
+function K.jugerBassin(x, z)
+  local h
+  for _, c in ipairs({ { 0, 0 }, { -2, -1 }, { 2, -1 }, { 2, 1 }, { -2, 1 } }) do
+    if K.surEnclos(x + c[1], z + c[2]) then return nil end
+    local ok, err = K.canneVers(x + c[1], z + c[2])
+    if not ok then return nil, err end
+    local nom = K.canneSol()
+    if not nom or estLiquide(nom) or estBuche(nom) or nom:find("lava", 1, true) then return nil end
+    h = h or etat.y - 1
+    if math.abs(etat.y - 1 - h) > 1 or h < -5 or h > 2 then return nil end
+  end
+  return h
+end
+
+function K.creuserBassin()
+  local s = etat.surface
+  local e = s.bassinEssai
+  if not e then
+    s.iBassin = s.iBassin or 1
+    while not e do
+      local c = K.BASSINS[s.iBassin]
+      if not c then s.iBassin = nil; return false, "pas de place a plat pour le bassin" end
+      if not K.canneCarburant(200) then return false, "carburant trop bas pour le bassin" end
+      local h, err = K.jugerBassin(c[1], c[2])
+      if err then return false, err end
+      if h then e = { x = c[1], y = h, z = c[2] } else s.iBassin = s.iBassin + 1 end
+    end
+    s.bassinEssai = e
+    K.noterSurface()
+  end
+  local ok, err = K.canneVers(e.x - 2, e.z - 1)
+  if ok then ok, err = allerAxe("y", e.y + 1) end
+  -- 5 x 3 cases a plat, en terre
+  for dz = -1, 1 do
+    for i = -2, 2 do
+      if ok then ok, err = allerAxe("z", e.z + dz) end
+      if ok then ok, err = allerAxe("x", e.x + (dz == 0 and -i or i)) end
+      if ok then
+        local vu, b = turtle.inspectDown()
+        if not (vu and estLiquide(b.name)) then ok, err = K.faireSol() end
+      end
+    end
+  end
+  for _, dx in ipairs({ -1, 1, 0 }) do           -- le milieu en dernier : les deux sources y coulent
+    if ok then ok, err = allerAxe("z", e.z) end
+    if ok then ok, err = allerAxe("x", e.x + dx) end
+    local vu, b = turtle.inspectDown()
+    if ok and not (vu and estLiquide(b.name)) then
+      ok, err = allerAxe("y", e.y)
+      if ok and not turtle.detectDown() then ok, err = poserDessous(K.TERRE) end
+      if ok then ok, err = allerAxe("y", e.y + 1) end
+      if ok and dx ~= 0 then
+        local slot = trouverItem(K.SEAU_EAU)
+        if not slot then ok, err = false, "il me manque un Water Bucket"
+        else
+          turtle.select(slot)
+          local verse, raison = turtle.placeDown()
+          turtle.select(1)
+          if not verse then ok, err = false, "eau refusee : " .. tostring(raison) end
+        end
+      end
+    end
+  end
+  if not ok then return false, err end
+  s.bassin, s.bassinEssai, s.iBassin = e, nil, nil
+  K.noterSurface()
+  journal(("Bassin d'eau infinie en x=%d z=%d"):format(e.x, e.z))
+  K.jalon("Bassin d'eau infinie creuse")
+  return true
+end
+
+-- Plante les cannes qu'elle porte aux places libres du bassin.
+function K.cannesBassin(d)
+  local e = etat.surface.bassin
+  d.eau = { x = e.x, y = e.y, z = e.z }           -- K.creusetEau y remplit son seau
+  K.ecrireCannes(d)
+  for _, c in ipairs({ { -1, -1 }, { 0, -1 }, { 1, -1 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { 2, 0 }, { -2, 0 } }) do
+    if #d.pieds >= K.cannePieds() or not trouverItem(K.CANNE) then break end
+    local x, z, pris = e.x + c[1], e.z + c[2], false
+    for _, p in ipairs(d.pieds) do if p.x == x and p.z == z then pris = true end end
+    if not pris then
+      local ok, err = K.canneVers(x, z)
+      if ok then ok, err = allerAxe("y", e.y + 2) end
+      if not ok then return false, err end
+      turtle.select(trouverItem(K.CANNE))
+      local pose, raison = turtle.placeDown()
+      turtle.select(1)
+      if pose then
+        d.pieds[#d.pieds + 1] = { x = x, y = e.y + 1, z = z }
+        K.ecrireCannes(d)
+        journal(("Sugar Cane plantee en x=%d z=%d"):format(x, z))
+        K.jalon("Premiere Sugar Cane plantee")
+      else
+        journal(("Sugar Cane refusee en x=%d z=%d : %s"):format(x, z, tostring(raison)))
+      end
+    end
+  end
+  return true
+end
+
+-- ------------------------- Crusher : du sable --------------------------
+-- Le Crusher est-il la, avec son courant (pose, ou dans le kit) ? La base ne
+-- cherche alors plus de sable autour d'elle.
+function K.broyeurVoulu()
+  if not K.colonie() then return false end
+  local b = etat.surface.broyeur or {}
+  if b.broyeur and b.cable and b.solaire then return true end
+  local stock = contenuDepot()
+  local function a(champ, nom) return b[champ] or (stock[nom] or 0) > 0 end
+  return a("broyeur", K.BROYEUR) and a("cable", K.CABLE) and a("solaire", K.SOLAR) and true or false
+end
+
+function K.poserBroyeur(b)
+  if not ((b.broyeur or avoir(K.BROYEUR, 1)) and (b.cable or avoir(K.CABLE, 1)) and (b.solaire or avoir(K.SOLAR, 1))) then
+    return false, "je n'arrive pas a prendre le Crusher et son Solar Generator au depot"
+  end
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok then ok, err = allerAxe("z", K.BROYEUR_Z) end
+  if ok and not b.broyeur then
+    ok, err = allerAxe("x", K.BROYEUR_X)
+    if ok then ok, err = allerAxe("y", 0) end
+    if ok then ok, err = poserDessous(K.BROYEUR) end
+    if ok then b.broyeur = true; sauver(); ok, err = allerAxe("y", 1) end
+  end
+  if ok then ok, err = K.poserSolaire(b, K.BROYEUR_Z) end
+  finSortie(ok, err)
+  K.noterSurface()
+  if ok then K.jalon("Crusher et son Solar Generator poses") end
+  deposer()
+  return ok, err
+end
+
+-- Un passage au Crusher : reprend ce qui est fini, relance. Un lot est fait en
+-- deux fois, Cobblestone -> Gravel puis Gravel -> Sand.
+function K.broyeur()
+  if not K.colonie() or not atelierActif() or not K.broyeurVoulu() then return end
+  local s = etat.surface
+  s.broyeur = s.broyeur or {}
+  local b = s.broyeur
+  b.xs = K.BROYEUR_X + 1
+  if K.secondes() < (b.prochaine or 0) then return end
+  local function dire(raison)
+    b.prochaine = K.secondes() + 120
+    K.direSurface("Crusher", raison)
+  end
+  if not (b.broyeur and b.cable and b.solaire) then
+    local ok, err = K.poserBroyeur(b)
+    if not ok then return dire(tostring(err)) end
+  end
+  if slotsLibres() < 3 then return end
+  local n
+  if not b.lot then
+    if (etat.fours or 0) == 0 then return end       -- la premiere cobblestone est pour les fours
+    local st = stockSable()
+    local total = st and st.sable + st.verre
+    if not total or total >= K.sableMin() then return end
+    n = math.min(K.BROYEUR_LOT, K.sableMax() - total)
+    if K.stockDe(estNom(K.COBBLE)) < n + reserveCobble() then K.chercherCobble() end
+    n = math.min(n, K.stockDe(estNom(K.COBBLE)) - reserveCobble())
+    if n < 8 then return dire("j'attends de la Cobblestone") end
+    avoir(K.COBBLE, n)
+  end
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok then ok, err = allerAxe("z", K.BROYEUR_Z) end
+  if ok then ok, err = allerAxe("x", K.BROYEUR_X) end
+  if ok then ok, err = allerAxe("y", 0) end
+  local function appel(...) return pcall(peripheral.call, "bottom", ...) end
+  local function mode(m)
+    local o, e = appel("setMode", "ITEM", "TOP", m)
+    if not o then ok, err = false, "setMode refuse : " .. tostring(e) end
+    return o
+  end
+  local function lancer(nom, q)
+    if not mode("INPUT") then return end
+    local avant = compterInventaire(estNom(nom))
+    while q > 0 do
+      local slot = trouverItem(nom)
+      if not slot then break end
+      turtle.select(slot)
+      local k = math.min(q, turtle.getItemCount(slot))
+      if not turtle.dropDown(k) then break end
+      q = q - k
+    end
+    turtle.select(1)
+    local mis = avant - compterInventaire(estNom(nom))
+    if mis <= 0 then ok, err = false, "le Crusher refuse " .. nom; return end
+    b.lot = { nom = nom, n = mis }
+    b.prochaine = K.secondes() + 10 * mis + 5
+    sauver()
+    journal(("Crusher : %d x %s lances"):format(mis, nom))
+  end
+  if ok then
+    local okp, entree = appel("getInput")
+    local _, sortie = appel("getOutput")
+    if not okp then ok, err = false, "pas de peripherique sous moi : " .. tostring(entree)
+    elseif b.lot and K.compteMek(entree) > 0 then
+      b.prochaine = K.secondes() + math.max(60, 10 * K.compteMek(entree))      -- la nuit, il s'arrete
+    elseif b.lot then
+      if K.compteMek(sortie) > 0 and mode("OUTPUT") then
+        for _ = 1, 4 do if not turtle.suckDown() then break end end
+      end
+      if ok then
+        local gravier = compterInventaire(estNom(K.GRAVIER))
+        local fini = b.lot.nom == K.GRAVIER
+        b.lot = nil
+        if fini then
+          journal(("Crusher : %d Sand"):format(compterInventaire(estSable)))
+          K.jalon("Premier Sand du Crusher")
+        elseif gravier > 0 then lancer(K.GRAVIER, gravier)
+        else journal("Crusher : lot perdu, je recommence") end
+      end
+    elseif n then lancer(K.COBBLE, n) end
+    if ok and K.verifierSolaire(b) then ok, err = K.degagerCiel(b, K.BROYEUR_Z) end
+  end
+  finSortie(ok, err)
+  if ok then K.direSurface("Crusher", nil) else dire(tostring(err)) end
+  K.noterSurface()
+  deposer()
+end
+
 local function passageBase()
   calibrer()
   if K.nouveau() then
@@ -8619,6 +9160,7 @@ local function passageBase()
   if tournee() then deposer() end
   K.fabriquerPoubelle()
   K.poserChargeur()
+  K.broyeur()
   if CENTRAL and not centralFini() then
     local ok, raison, attendre = installerCentral()
     etat.centralAttendre = attendre
@@ -11339,6 +11881,11 @@ function K.bilanKit()
     canne = avecDepot(estNom(K.CANNE)),
     papier = avecDepot(estNom(K.DISQUETTE)) + avecDepot(estNom(K.PAPIER)),
     outil = avecDepot(estNom(K.LINKING_TOOL)),
+    pousse = avecDepot(estNom(K.POUSSE)),
+    eau = avecDepot(estNom(K.SEAU_EAU)),
+    broyeur = avecDepot(estNom(K.BROYEUR)),
+    solaire = avecDepot(estNom(K.SOLAR)),
+    cable = avecDepot(estNom(K.CABLE)),
   }
   local controleur = K.depotControleur()
   orienter(1)
@@ -11355,7 +11902,15 @@ function K.bilanKit()
   end
   exiger("Ender Pearl", lot.perle, 1, 16)
   -- 3 cannes au moins : le papier du Floppy Disk, donc du central
-  exiger("Sugar Cane", lot.canne, lot.papier > 0 and 0 or 3, 12)
+  local colonie = K.colonie()
+  exiger("Sugar Cane", lot.canne, colonie and 1 or lot.papier > 0 and 0 or 3, 12)
+  if colonie then                         -- ce que le site n'a peut-etre pas
+    exiger("Oak Sapling", lot.pousse, 4, 64)
+    exiger("Water Bucket", lot.eau, 2, 2)
+    exiger("Crusher", lot.broyeur, 1, 1)
+    exiger("Solar Generator", lot.solaire, 1, 3)
+    exiger("Basic Universal Cable", lot.cable, 1, 3)
+  end
   exiger("Ender Tendril Seed", lot.tendril, 0, 4)
   if lot.chargeur < 1 and not (etat and etat.chargeur) then
     avert[#avert + 1] = "Chunk Loader (1, sinon tape le /forceload de la base)"
@@ -11534,6 +12089,7 @@ if args[1] == "reprendre" then
   etat = charger()
   if not etat then print("Aucun chantier en cours.") return end
   verifierMouvementInterrompu()
+  if etat.poseBase and not K.poserBase() then return end      -- arretee en posant ses coffres
   calibrer()                     -- seulement si elle est a la base
   if etat.type == "atelier" then
     journal("Reprise de l'atelier")
@@ -11640,7 +12196,7 @@ if args[1] == "central" then
   return
 end
 
-if args[1] == "base" then
+if args[1] == "base" or args[1] == "colonie" then
   if charger() then
     print("Un chantier est deja en cours.")
     print("Tape 'pionniere reprendre' ou 'pionniere annuler'.")
@@ -11652,9 +12208,26 @@ if args[1] == "base" then
   etat = { x = 0, y = 0, z = 0, dir = 0, type = "base", mode = "base", base = true,
     kitAVerifier = K.premierDepart() or nil }
   etat.surface = K.lireSurface() or (K.NOUVEAU_DEPART and etat.kitAVerifier and {}) or nil
+  if args[1] == "colonie" then
+    if not etat.kitAVerifier and not (etat.surface and etat.surface.colonie) then
+      print("Une base est deja commencee ici :")
+      print("'pionniere base', ou 'pionniere annuler' et 'delete depart'.")
+      return
+    end
+    etat.surface = etat.surface or {}
+    etat.surface.colonie = true
+  end
   if etat.surface then etat.cuivreManque = true end       -- le Copper Generator des la premiere descente
   calibrer()
   orienter(1)
+  if args[1] == "colonie" and not inventaire("front") then
+    orienter(0)
+    etat.poseBase = true
+    K.noterSurface()
+    installerStartup()
+    if not K.poserBase() then return end
+    orienter(1)
+  end
   if not inventaire("front") then
     print("Pose un coffre a DROITE de la tortue (le coffre a cuire).")
     return
@@ -11919,6 +12492,7 @@ if not (largeur and longueur and profondeur) or largeur < 1 or longueur < 1 or p
   print("Usage : pionniere <largeur> <longueur> <profondeur>")
   print("        pionniere galeries [tunnel [branche [niveau]]]")
   print("        pionniere base [tant-pis]  (tout, puis minage sans fin)")
+  print("        pionniere colonie [tant-pis]  (pareil, n'importe ou, kit sur moi)")
   print("        pionniere reprendre | annuler | atelier [veille] | sable | central")
   print("        pionniere nomade [arret]   (coffre Ender, plus de retour)")
   print("        pionniere tortue [role]")
