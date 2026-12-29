@@ -1,0 +1,6 @@
+{
+  "type": "computercraft:tool",
+  "adjective": {"text": "Crooking"},
+  "breakable": "minecraft:leaves",
+  "item": "exdeorum:crook"
+}

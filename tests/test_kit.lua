@@ -19,7 +19,7 @@ end
 local KIT = {
   { "minecraft:crafting_table", 1 }, { "minecraft:ender_pearl", 16 },
   { "endertendril:ender_tendril_seed", 4 }, { "advancedperipherals:chunk_controller", 1 },
-  { "minecraft:sugar_cane", 12 }, { "minecraft:sheep_spawn_egg", 1 },
+  { "minecraft:sugar_cane", 12 },
   { "chickenchunks:chunk_loader", 1 },
 }
 
@@ -115,14 +115,14 @@ end
 
 print("3. facultatif manquant : simple avertissement, elle continue")
 do
-  local S = base({ ["advancedperipherals:chunk_controller"] = 0, ["minecraft:sheep_spawn_egg"] = 0,
+  local S = base({ ["advancedperipherals:chunk_controller"] = 0,
     ["endertendril:ender_tendril_seed"] = 0, ["minecraft:sugar_cane"] = 6, ["minecraft:ender_pearl"] = 8 })
   S.limiteActions = S.actions + 300
   sim.lancer(S, "tortues/pionniere.lua", "base")
   local o = sortie(S)
   verifier(o:find("Facultatif") ~= nil, "avertissement facultatif")
-  verifier(o:find("Chunk Controller") ~= nil and o:find("Sheep Spawn Egg") ~= nil and o:find("Ender Tendril Seed 0/4") ~= nil,
-    "Chunk Controller, Sheep Spawn Egg, Ender Tendril Seed signales")
+  verifier(o:find("Chunk Controller") ~= nil and o:find("Ender Tendril Seed 0/4") ~= nil,
+    "Chunk Controller, Ender Tendril Seed signales")
   verifier(o:find("Sugar Cane 6/12") ~= nil and o:find("Ender Pearl 8/16") ~= nil, "Sugar Cane 6/12, Ender Pearl 8/16")
   verifier(o:find("INDISPENSABLE") == nil, "pas d'attente")
   verifier(existe(S, "etat_pionniere"), "le chantier demarre")

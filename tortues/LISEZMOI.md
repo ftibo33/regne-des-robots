@@ -105,7 +105,7 @@ pionniere base
 **Nouveau départ (`K.NOUVEAU_DEPART`, 25 déc.).** `pionniere base` sur une base neuve pose `etat.surface` : c'est lui qui active tout ce qui suit (`K.nouveau()`). Une partie commencée avant ne l'a pas et garde l'ancienne séquence. Une copie est dans le fichier `depart`.
 - **Surface** : `K.recolterArbres` fait le tour du site par anneaux (6, 11, 16, 21 blocs), coupe les arbres, cueille des Oak Sapling et creuse la Dirt au pied des troncs (24 bûches, 12 pousses, 32 Dirt). Le dépôt garde 32 Dirt ; la bûcheronne en reçoit 16 au plus, il en reste pour l'argile du Crucible. S'il en manque alors, `K.chercherTerre` ressort en creuser. Puis sable, cannes, fours, `K.fabriquerPoubelle`.
 - **Descente avant le central** : elle part miner dès que la surface est finie (`etat.surface.fini`) ; `K.fabriquerDisquette` et `K.fabriquerSeau` attendent la redstone et le fer.
-- **Ordre des étapes suivantes** : `K.ETAPES` (machines, Drawers, GPS, Geo Scanner) puis Crucible, enclos, Ender Chests et mineuse. `K.attendreTour(nom)` retient une étape tant que les précédentes ne sont pas finies, pendant `K.PATIENCE` (12) passages au plus. `K.premierBesoin` cuit d'abord ce dont l'étape en cours a besoin.
+- **Ordre des étapes suivantes** : `K.ETAPES` (machines, Drawers, GPS, Geo Scanner) puis Crucible, Ender Chests et mineuse. `K.attendreTour(nom)` retient une étape tant que les précédentes ne sont pas finies, pendant `K.PATIENCE` (12) passages au plus. `K.premierBesoin` cuit d'abord ce dont l'étape en cours a besoin.
 - **Drawers** (`K.passerAuxDrawers`) : le coffre double est vidé dans deux coffres de passage en (0, 0, 1) et (0, 0, 2), puis remplacé par le Storage Controller. Phases notées dans `etat.surface.drawers` (tampon, vider, echange, moitie, relier, remplir, demonter, fini), reprises après un redémarrage.
 - **Dépôt plein avant les Drawers** : `K.deborder` jette le surplus d'un objet qui a déjà 4 piles, au lieu d'attendre sans fin.
 - **Charbon** : sous 300 de carburant (`K.ETAPES_CARBURANT`), elle ne pose ni ne fabrique rien, et garde ses pas pour les fours. Quand la mineuse n'attend plus que son charbon, elle reste à la base (6 h au plus) au lieu de le brûler en trajets.
@@ -517,34 +517,27 @@ premier hub neuf. La pionnière garde 24 et -16.
 
 Quand la bûcheronne et la fermière sont nées et qu'il manque des Ender Chests pour la mineuse, la pionnière les fabrique. Pour les deux coffres : 8 Blaze Rod (24 poudres de blaze), 4 Obsidian, 2 laines, 2 coffres en bois et 2 perles. Si les 2 coffres du kit sont là, rien ne change.
 
-- **D'abord l'enclos** : avec un Sheep Spawn Egg au dépôt, la laine vient du mouton de la base (voir « Enclos du mouton »). Le reste de cette liste sert quand il n'y a pas d'œuf.
-- **Sans œuf, pas d'élevage** : 2 laines suffisent, et une tortue ne peut pas attirer un mouton. Elle va le tondre là où il est, avec des Shears (2 fers) et `turtle.placeDown()`. Le mouton reste vivant et sa laine repousse.
+- **La laine vient de String** (plus de mouton) : la pionnière fabrique un Crook (4 Stick) et le met au dépôt ; 4 String font 1 Wool blanche.
+- **Essayer sans nouvelle partie** : Ctrl+T sur la gardienne, `pionniere laine`, puis `pionniere reprendre`. Elle fabrique 2 Ender Chests de plus ; la mineuse n'est pas touchée.
 - **Même couleur** : la couleur de la laine donne la couleur du coffre. Il faut 2 laines de la même couleur, sinon les deux coffres ne partagent pas leur contenu.
-- **Recherche à l'aveugle** : une tortue ne voit pas les animaux. Elle parcourt la surface en anneaux (22 blocs autour de la base, 64 si elle porte son contrôleur de chunks) et essaie de tondre sous chaque case. Le parcours est retenu dans le fichier `laine` et reprend là où il s'est arrêté. Zone entièrement vue : elle recommence 2 heures plus tard, sur les anneaux sautés la première fois.
 - **Rien n'est abîmé** : elle suit le relief à 2 blocs du sol, ne creuse que feuilles et herbes, et contourne la base et le bois de la bûcheronne (`K.LAINE_INTERDIT`). Au tout dernier recours, si aucun chemin n'existe, elle rentre en ligne droite comme la récolte de sable.
 - **Obsidienne** : pendant sa sortie en surface, la pionnière remplit aussi un seau à la rivière (elle fabrique un 2e Bucket si elle a 5 fers, pour continuer à récolter la lave). Au fond, quand une source de lave est juste sous elle, elle recule d'une case, verse l'eau à la place qu'elle vient de quitter, reprend l'eau, puis creuse l'obsidienne. L'eau reste enfermée dans cette seule case (roche ou cobblestone devant, tortue derrière). Si le jeu s'arrête à ce moment, elle la reprend au redémarrage ; si le seau échoue, elle bouche la case avec une cobblestone. Celle qu'elle croise toute faite est creusée comme un minerai. `K.OBSIDIENNE_FAIRE = false` coupe le versement.
 - **Essayer l'obsidienne** : pose une autre Mining Turtle au-dessus d'une source de lave, la case derrière elle libre, avec un Water Bucket et une Cobblestone, puis tape `pionniere obsidienne`.
-- **Essayer sans nouvelle partie** : Ctrl+T sur la gardienne, `pionniere laine`, puis `pionniere reprendre`. Elle va tondre un mouton et fabrique 2 Ender Chests de plus ; la mineuse n'est pas touchée. `pionniere laine arret` annule.
 - **Couper** : `K.LAINE = false`.
-- **À vérifier en jeu** : « Laine : mouton tondu » puis « Ender Chests fabriques par la base » au journal, et le partage du contenu entre les deux coffres.
 
-## Enclos du mouton (Sheep Spawn Egg)
+## L'arbre à vers (bûcheronne, mod Ex Deorum)
 
-Le Sheep Spawn Egg du kit reste au dépôt jusqu'à ce que la base ait des Shears (ou 2 fers) et 24 cobblestones. La pionnière installe alors le mouton toute seule, au moment où il lui faut la laine des Ender Chests.
+Quand un Crook est au dépôt, la bûcheronne le prend et plante un chêne à part, devant la base, en x = 8, z = 6 (loin du bois : l'infestation gagne les feuilles voisines). Une fois l'arbre poussé, à la tournée suivante :
 
-- **Où** : le premier carré de 3 x 3 blocs d'herbe à plat, entre 8 et 20 blocs de la base, hors de la base, du bois, du départ de la mineuse et des Sugar Cane plantées. Prévoir un tel carré d'herbe sur le site.
-- **Construction** : un mur de cobblestone de 2 blocs de haut autour du carré, sans les coins. Elle pose ensuite l'œuf avec `turtle.placeDown()`, 2 blocs au-dessus de l'herbe.
-- **Tonte** : par-dessus, à 3 blocs du sol, 1 à 3 laines. S'il en manque, elle attend sur place que la laine repousse (6 minutes au plus), sinon elle revient 20 minutes plus tard.
-- **Protection** : l'enclos ne peut pas être creusé par la pionnière ; ses trajets de surface passent par-dessus.
-- **Limite** : le mouton mange l'herbe sous lui même sans joueur, mais loin de tout joueur il ne se promène plus, et l'herbe mangée ne repousse que près d'un joueur ou dans un chunk tenu par un Chunk Controller. L'enclos suffit pour les 2 Ender Chests ; ce n'est pas un débit régulier de laine sans joueur.
-- **Échecs** : aucun terrain plat, ou trois visites sans laine : elle l'écrit au journal et va tondre un mouton sauvage.
-- **Essayer sans nouvelle partie** : mets un Sheep Spawn Egg, 24 Cobblestone et 2 Iron Ingot au dépôt, Ctrl+T sur la gardienne, `pionniere enclos`, puis `pionniere reprendre`. `pionniere enclos arret` annule.
-- **Dans le code** : `K.enclosMouton()` fait l'étape seule (vrai quand 2 laines de la même couleur sont au dépôt, ou sans œuf) ; `K.coffresEnder` s'en sert déjà. Emplacement et avancement dans le fichier `enclos`. `K.ENCLOS = false` coupe tout. Test : tests/test_enclos.lua.
-- **À vérifier en jeu** : « Enclos : mouton pose », puis « Enclos : mouton tondu ».
+1. elle casse les feuilles au Crook jusqu'à trouver un Silkworm (1 % par feuille) ;
+2. elle le pose sur une feuille et attend 4 minutes au-dessus de l'arbre ;
+3. elle casse tout le feuillage au Crook (40 % + 10 % de String par feuille infestée), dépose les String, coupe le tronc et replante.
+
+Le Crook prend la place du modem le temps de la récolte (mod `regne-recettes` 1.3.0). Sans ver trouvé, elle coupe l'arbre et recommence avec le suivant. Elle s'arrête après 8 String mises au dépôt ; `bucheronne vers` en redemande 8. Au journal : « Crook pris au depot », « Vers : un Silkworm pose », « Vers : N String ».
 
 ## Lave et Obsidian à la base : Porcelain Crucible (`K.creuset`)
 
-Mods nécessaires : **Ex Deorum** et **regne-recettes** (`mods/regne-recettes-1.2.0.jar`). Ce petit mod maison ajoute deux recettes (8 Dirt autour d'un Water Bucket donnent 8 Clay Ball et rendent le Bucket ; un Chunk Loader sans Enchanting Table) et permet à une tortue de porter des Shears.
+Mods nécessaires : **Ex Deorum** et **regne-recettes** (`mods/regne-recettes-1.3.0.jar`). Ce petit mod maison ajoute deux recettes (8 Dirt autour d'un Water Bucket donnent 8 Clay Ball et rendent le Bucket ; un Chunk Loader sans Enchanting Table) et permet à une tortue de porter des Shears.
 
 **Fabrication, une seule fois** : 8 Dirt et 1 Water Bucket pour l'argile, environ 150 pousses ou feuilles au Composter pour 7 Bone Meal, puis 7 Porcelain Clay Ball, un Unfired Porcelain Crucible et un four. Elle va remplir le Bucket à la rivière, à 24 blocs au plus. Il faut aussi environ 5 bûches, 3 fers si elle n'a pas de Bucket, et 1 charbon.
 

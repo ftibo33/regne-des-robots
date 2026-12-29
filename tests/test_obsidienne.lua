@@ -42,11 +42,7 @@ local monde = function(x, y, z)
   return { name = "minecraft:stone" }
 end
 
-local function mouton(x, z, laine, nom)
-  return { x = x, y = sol(x, z) + 1, z = z, laine = laine, nom = nom }
-end
-
-local function partie(moutons, extra, chunky)
+local function partie(extra, chunky)
   local S = sim.nouveau({ fuel = 3000, monde = function(x, y, z) return monde(x, y, z) end })
   S.depot = S.coffre(0, 0, -1, 54)
   S.carbu = S.coffre(0, 1, 0)
@@ -62,7 +58,6 @@ local function partie(moutons, extra, chunky)
   end
   local i = 30
   for _, it in ipairs(extra) do S.depot.inv[i] = { name = it[1], count = it[2] }; i = i + 1 end
-  S.moutons = moutons
   S.reglages = { RECOLTE_SABLE = false, PAROIS = false }
   local f = io.open(S.dossier .. "/usine", "w")
   f:write(S.textutils.serialize({ roles = { bucheronne = 1, fermiere = 2 }, nees = 2 })); f:close()
@@ -122,12 +117,12 @@ local function eauAuFond(S)
   end
   return n
 end
-local SANS_OBSI = {}
+local SANS_OBSI = { { "minecraft:white_wool", 2 } }
 for _, it in ipairs(TOUT) do if it[1] ~= "minecraft:obsidian" then SANS_OBSI[#SANS_OBSI + 1] = it end end
 for _, cas in ipairs({ { "roche", 20000 }, { "grotte", 20000 }, { "roche", 4001 } }) do
   LAC = cas[1]
   monde = mondeLac
-  local S = partie({ mouton(-6, 20, 2) }, SANS_OBSI, true)
+  local S = partie(SANS_OBSI, true)
   local nom = cas[1] .. ", arret toutes les " .. cas[2] .. " actions"
   verifier(jouer(S, math.ceil(400000 / cas[2]), cas[2], mineuseNee), nom .. " : la mineuse est nee")
   verifier((S.eauVersee or 0) >= 1, nom .. " : eau versee " .. tostring(S.eauVersee) .. " fois")
@@ -139,7 +134,7 @@ print("2. le redemarrage tombe juste apres l'eau versee, ou le seau ne la repren
 for _, refus in ipairs({ false, true }) do
   LAC = "roche"
   monde = mondeLac
-  local S = partie({ mouton(-6, 20, 2) }, SANS_OBSI, true)
+  local S = partie(SANS_OBSI, true)
   S.refuserSeau = false
   local function arret()          -- arret des que l'eau est au fond
     if (S.eauVersee or 0) >= 1 and eauAuFond(S) > 0 then S.coupe = true; return true end

@@ -198,7 +198,7 @@ do
   verifier(sortie(S):find("Shears au depot pour", 1, true) ~= nil and total(S, SHEARS) == 1, "deposees au passage suivant")
 end
 
-print("9b. partie ou la tonte a use la paire : la gardienne en depose une neuve, garde l'usee")
+print("9b. partie ou la tonte a use la paire : la gardienne en depose une neuve")
 do
   local SHEARS = "minecraft:shears"
   local S = base({ { "minecraft:dirt", 24 }, { "minecraft:oak_sapling", 64 }, { "minecraft:oak_sapling", 64 },
@@ -213,8 +213,11 @@ do
   for s = 1, 16 do if S.t.inv[s] and S.t.inv[s].name == SHEARS then S.t.inv[s].damage = 3 end end
   S.limiteActions = S.actions + 3000
   sim.lancer(S, PROG, "creuset")
-  verifier(compte(S.depot.inv, SHEARS) == 1, "une paire neuve au depot : " .. compte(S.depot.inv, SHEARS))
-  verifier(compte(S.t.inv, SHEARS) == 1, "elle garde la sienne")
+  local neuves = 0
+  for _, it in pairs(S.depot.inv) do
+    if it.name == SHEARS and (it.damage or 0) == 0 then neuves = neuves + 1 end
+  end
+  verifier(neuves >= 1, "une paire au depot pour la bucheronne : " .. neuves)
 end
 
 print("10. l'Obsidian est deja la (lave des galeries) : le Crucible et le moule se montent quand meme")

@@ -63,7 +63,7 @@ end
 
 local KIT = { { "minecraft:crafting_table", 1 }, { "minecraft:ender_pearl", 16 },
   { "endertendril:ender_tendril_seed", 4 }, { "advancedperipherals:chunk_controller", 1 },
-  { "minecraft:sugar_cane", 12 }, { "minecraft:sheep_spawn_egg", 1 } }
+  { "minecraft:sugar_cane", 12 } }
 
 local function au(depot, nom)
   local n = 0

@@ -39,6 +39,7 @@
 --      bucheronne          lance (ou reprend) la ferme ; startup.lua le
 --                          fait a chaque demarrage
 --      bucheronne etat     ce qu'elle sait de ses arbres
+--      bucheronne vers     rapporter 8 String de plus (arbre a vers)
 --      bucheronne journal [n]   les n dernieres lignes du journal (fichier « journal »)
 --      bucheronne jalons   les grandes etapes, avec leur date (fichier « jalons »)
 --      bucheronne cimes    survoler le bois : buches restees en l'air
@@ -111,6 +112,21 @@ end
 local TRONCS = {}           -- colonnes des troncs de nos arbres
 for _, t in ipairs(ARBRES) do TRONCS[t.x .. "," .. t.z] = true end
 
+-- Arbre a vers : un chene a part, devant la base, loin du bois (l'infestation
+-- gagne les feuilles voisines). Il n'est pas dans ARBRES : la tournee ne le
+-- coupe pas.
+local VERS = {
+  arbre = { x = 8, z = 6, cle = "8,6" },
+  CROOK = "exdeorum:crook", VER = "exdeorum:silkworm", FIL = "minecraft:string",
+  VOULUS = 8,               -- String a rapporter (2 Wool), puis elle s'arrete
+  ATTENTE = 240,            -- s pour que le ver gagne tout le feuillage
+  HAUT = 8,                 -- couches de feuilles regardees
+  CARBURANT = 700,          -- pour une recolte
+}
+TRONCS[VERS.arbre.cle] = true
+RANGEES[VERS.arbre.z] = true
+function VERS.garde(nom) return nom == VERS.CROOK or nom == VERS.VER end
+
 -- ---------------------------------------------------------------------
 -- Fichiers
 -- ---------------------------------------------------------------------
@@ -168,6 +184,15 @@ end
 -- Grandes etapes, notees une seule fois dans le fichier « jalons » (radio.lua).
 local function jalon(texte, detail)
   if radio and radio.jalon then radio.jalon(texte, detail) end
+end
+
+-- Les String mises au depot : a VERS.VOULUS, elle ne retourne plus a l'arbre.
+function VERS.compter(n)
+  local v = lireTable("vers")
+  if not v then return end
+  v.livres = (v.livres or 0) + n
+  ecrireTable("vers", v)
+  jalon("Premieres String au depot", n .. " String")
 end
 
 -- ---------------------------------------------------------------------
@@ -1055,7 +1080,7 @@ local function aDeposer()
       if estLaPousse(d.name) then
         pousses = pousses + d.count
         if pousses > POUSSES_GARDEES then return true end
-      elseif not CIS.est(d.name) or CIS.refus then
+      elseif not VERS.garde(d.name) and (not CIS.est(d.name) or CIS.refus) then
         return true
       end
     end
@@ -1098,15 +1123,16 @@ end
 -- que la premiere case : elles y sont d'abord amenees. Un Storage Controller ne
 -- sait pas le faire : il les pousse dans le coffre a cuire (1, 0, 0). Un modem
 -- equipe cache le bloc de son cote : l'echange passe par le cote de la pioche.
-function CIS.prendre()
-  if CIS.refus or CIS.pretes() or CIS.VOULUES <= 0 or CIS.depot >= CIS.VOULUES or libres() < 3 then return end
+-- Sort du depot (devant elle) un outil neuf verifiant `est`. Renvoie true s'il
+-- est dans son inventaire ; `echec` recoit ce qui l'en empeche.
+function CIS.sortir(est, echec)
   local function lire(cote)
     local ok, c = pcall(peripheral.call, cote, "list")
     return ok and type(c) == "table" and c or {}
   end
   local function chercher(cote)
     for s, it in pairs(lire(cote)) do
-      if CIS.est(it.name) then
+      if est(it.name) then
         local ok, d = pcall(peripheral.call, cote, "getItemDetail", s)
         if not (ok and type(d) == "table" and (d.damage or 0) > 0) then return s end
       end
@@ -1115,7 +1141,7 @@ function CIS.prendre()
   local dir0 = etat.dir
   if tostring(peripheral.getType("front")):find("functionalstorage", 1, true) then
     if etat.x ~= 1 or etat.z ~= -1 then
-      if chercher("front") then CIS.echec("je ne suis pas en (1,0,-1), sans coffre a cuire a cote") end
+      if chercher("front") then echec("je ne suis pas en (1,0,-1), sans coffre a cuire a cote") end
       return
     end
     tourner(0)                                       -- face au coffre a cuire
@@ -1129,17 +1155,13 @@ function CIS.prendre()
       if s then
         local ok, n = pcall(peripheral.call, de, "pushItems", vers, s, 1)
         if not ok or n == 0 then
-          CIS.echec("le Controller ne les pousse pas dans le coffre a cuire (" .. tostring(n) .. ")")
+          echec("le Controller ne les pousse pas dans le coffre a cuire (" .. tostring(n) .. ")")
         end
       end
       tourner(0)
     end
   end
   local k = chercher("front")
-  if not k and not CIS.pasVues then
-    CIS.pasVues = true
-    journal("Pas de Shears neuves visibles au depot")
-  end
   if k then
     local contenu, place = lire("front"), true
     if k ~= 1 then
@@ -1157,15 +1179,29 @@ function CIS.prendre()
       turtle.select(vide)
       turtle.suck(1)
       local d = turtle.getItemDetail(vide)
-      if d and not CIS.est(d.name) then turtle.drop() end    -- le coffre a change entre-temps
+      if d and not est(d.name) then turtle.drop() end    -- le coffre a change entre-temps
       turtle.select(1)
     end
-    if not trouver(CIS.est) then CIS.echec("je n'arrive pas a les sortir du coffre") end
+    if not trouver(est) then echec("je n'arrive pas a les sortir du coffre") end
   end
   tourner(dir0)
-  if trouver(CIS.est) then
+  return trouver(est) ~= nil
+end
+
+function CIS.prendre()
+  if CIS.refus or CIS.pretes() or CIS.VOULUES <= 0 or CIS.depot >= CIS.VOULUES or libres() < 3 then return end
+  if CIS.sortir(CIS.est, CIS.echec) then
     journal("Shears prises au depot : je cueille des feuilles en coupant, pour le Composter")
     jalon("Shears prises au depot")
+  end
+end
+
+-- Le Crook, pose au depot par la pionniere quand il faut de la laine.
+function VERS.prendre()
+  if trouver(function(n) return n == VERS.CROOK end) or libres() < 4 then return end
+  if CIS.sortir(function(n) return n == VERS.CROOK end, function(r) journal("Crook pas pris : " .. r) end) then
+    ecrireTable("vers", { livres = 0 })
+    journal("Crook pris au depot : j'irai chercher des String")
   end
 end
 
@@ -1184,6 +1220,8 @@ local function deposer()
         n = d.count - garde
       elseif CIS.est(d.name) and not CIS.refus then
         n = d.count - 1
+      elseif VERS.garde(d.name) then
+        n = d.count - 1
       end
       if n > 0 then
         turtle.select(s)
@@ -1192,6 +1230,7 @@ local function deposer()
           journal("Coffre de depot plein, j'attends...")
           sleep(30)
         end
+        if d.name == VERS.FIL then VERS.compter(n) end
       end
     end
   end
@@ -1211,6 +1250,7 @@ local function deposer()
     journal(("Feuilles : %d deposee(s), %d au depot (j'arrete a %d)"):format(feuilles, CIS.depot, CIS.VOULUES))
   end
   CIS.prendre()
+  VERS.prendre()
   return n
 end
 
@@ -1627,6 +1667,119 @@ local function tournee(permis, buches, urgence)
   return true, coupes, vus, manque
 end
 
+-- L'outil a feuilles (le Crook) prend la place du modem, comme les Shears.
+function VERS.equiper()
+  local pioche = CIS.coteDe(function(nom) return nom:find("pickaxe", 1, true) ~= nil end)
+  local slot = trouver(function(n) return n == VERS.CROOK end)
+  if not (pioche and slot) then return false end
+  local cote = pioche == "left" and "right" or "left"
+  if not CIS.changer(cote, slot) then return false end
+  CIS.cote = cote
+  return true
+end
+
+function VERS.ranger()
+  local cote = CIS.coteDe(function(nom) return nom == VERS.CROOK end)
+  CIS.cote = nil
+  if not cote then return end
+  local slot = trouver(CIS.estModem)
+  if not slot then
+    for s = 1, 16 do if turtle.getItemCount(s) == 0 then slot = s; break end end
+  end
+  if not slot then return end
+  CIS.changer(cote, slot)
+  if radio and radio.ouvrir then pcall(radio.ouvrir) end
+end
+
+-- Passe au-dessus de chaque case du feuillage, couche apres couche en partant
+-- du haut, et appelle `voir` sur chaque feuille dessous (true : elle s'arrete).
+function VERS.balayer(voir)
+  local a = VERS.arbre
+  if not axe("y", VERS.HAUT + 1) then return end
+  for y = VERS.HAUT, 2, -1 do
+    for i = -2, 2 do
+      for j = -2, 2 do
+        versCase(a.x + (i % 2 == 0 and j or -j), a.z + i)
+        if etat.y ~= y + 1 then axe("y", y + 1) end
+        local vu, b = turtle.inspectDown()
+        if vu and estFeuille(b.name) and voir() then return true end
+      end
+    end
+  end
+end
+
+-- Un ver d'abord, pose sur une feuille aussitot trouve ; une fois le feuillage
+-- infeste, tout est casse au Crook pour les String. L'arbre reste debout.
+function VERS.recolter()
+  local function ver() return trouver(function(n) return n == VERS.VER end) end
+  local function fils() return compter(function(n) return n == VERS.FIL end) end
+  local function casser() turtle.digDown(CIS.cote); return false end
+  local pose = false
+  VERS.balayer(function()
+    local s = ver()
+    if s then
+      turtle.select(s)
+      pose = turtle.placeDown()
+      turtle.select(1)
+      if pose then return true end
+    end
+    return casser()
+  end)
+  if not pose then
+    journal("Vers : pas trouve de quoi infester cet arbre, je le coupe")
+    return
+  end
+  journal("Vers : un Silkworm pose, j'attends qu'il gagne le feuillage")
+  axe("y", VERS.HAUT + 1)
+  local avant = fils()
+  local info = { role = "bucheronne", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
+    mode = "attente", message = "l'arbre a vers s'infeste" }
+  if radio and radio.dormir then radio.dormir(VERS.ATTENTE, info) else sleep(VERS.ATTENTE) end
+  VERS.balayer(casser)
+  journal(("Vers : %d String"):format(fils() - avant))
+  return fils() - avant
+end
+
+-- Un passage a l'arbre a vers, avant la tournee : planter, attendre, ou
+-- recolter puis couper et replanter.
+function VERS.visiter()
+  local v = lireTable("vers")
+  if not v or (v.livres or 0) >= VERS.VOULUS then return end
+  if not trouver(function(n) return n == VERS.CROOK end) then return end
+  local a = VERS.arbre
+  if libres() < 4 or not peutPayer(a, VERS.CARBURANT) then return end
+  local ok, err = versArbre(a)
+  if not ok then journal("Vers : " .. tostring(err)); return end
+  local vu, bloc = turtle.inspect()
+  if vu and estPousse(bloc.name) then return end
+  if vu and estBuche(bloc.name) then
+    doux = true
+    if not VERS.equiper() then
+      doux = false
+      journal("Vers : Crook refuse comme outil (mod regne-recettes 1.3.0 absent ?)")
+      return
+    end
+    local n = VERS.recolter()
+    VERS.ranger()
+    versCase(a.x, a.z + 1)
+    doux = false
+    axe("y", 0)
+    tourner(2)
+    if n and n > 0 then
+      deposer()                       -- les String au depot sans attendre
+      v = lireTable("vers") or v
+      if not versArbre(a) then return end
+    end
+    if not couper(a, function() return false end) then return end
+  else
+    degager(a)
+  end
+  if (v.livres or 0) < VERS.VOULUS then
+    local p, pe = planter(a, {})
+    if not p then journal("Vers : pas plante : " .. tostring(pe)) end
+  end
+end
+
 local function garer()
   return allerA(PARKING_X, PARKING_Z)
 end
@@ -1668,6 +1821,8 @@ local function boucle()
       journal(buches and ("Depot : %d buches (plafond %d) : je ne coupe pas"):format(buches, LIMITE_BUCHES)
         or "Depot illisible : je ne coupe pas")
     end
+    -- l'arbre a vers d'abord : ses pousses sont encore sur elle
+    if not urgence and carburant() >= SEC then VERS.visiter() end
     local ok, res, vus, manque
     if carburant() < SEC then ok, res, vus, manque = true, 0, 0, true
     else ok, res, vus, manque = tournee(permis, buches, urgence) end
@@ -1730,6 +1885,13 @@ if args[1] == "jalons" then
   return
 end
 
+-- `bucheronne vers` : rapporter 8 String de plus (Crook deja pris ou au depot).
+if args[1] == "vers" then
+  ecrireTable("vers", { livres = 0 })
+  print("Je retournerai a l'arbre a vers apres la prochaine tournee.")
+  return
+end
+
 if args[1] == "etat" then
   local b = lireBois()
   local t = maintenant()
@@ -1753,6 +1915,7 @@ end
 -- carburant donne par la pionniere
 bruler(CARBURANT_VISE)
 CIS.ranger()                -- arretee en pleine coupe : le modem d'abord
+VERS.ranger()
 print(("Bucheronne #%d (%s), carburant %s"):format(os.getComputerID(),
   os.getComputerLabel() or "sans nom", tostring(turtle.getFuelLevel())))
 if radio and (radio.actif() or radio.equiper()) then
