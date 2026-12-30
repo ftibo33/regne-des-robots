@@ -117,6 +117,7 @@ for _, t in ipairs(ARBRES) do TRONCS[t.x .. "," .. t.z] = true end
 -- coupe pas.
 local VERS = {
   arbre = { x = 8, z = 6, cle = "8,6" },
+  MODEM = "computercraft:wireless_modem_normal",
   CROOK = "exdeorum:crook", VER = "exdeorum:silkworm", FIL = "minecraft:string",
   VOULUS = 8,               -- String a rapporter (2 Wool), puis elle s'arrete
   ATTENTE = 240,            -- s pour que le ver gagne tout le feuillage
@@ -125,7 +126,9 @@ local VERS = {
 }
 TRONCS[VERS.arbre.cle] = true
 RANGEES[VERS.arbre.z] = true
-function VERS.garde(nom) return nom == VERS.CROOK or nom == VERS.VER end
+function VERS.garde(nom)
+  return nom == VERS.CROOK or nom == VERS.VER or nom == VERS.MODEM      -- modem : jamais rendu au depot
+end
 
 -- ---------------------------------------------------------------------
 -- Fichiers
@@ -1240,6 +1243,16 @@ function CIS.prendre()
   end
 end
 
+-- Nee sans modem (ou il est reste dans son inventaire) : le central ne la voit
+-- pas. Elle prend celui du depot s'il y en a un.
+function CIS.reprendreModem()
+  if not radio or radio.actif() then return end
+  local function est(nom) return nom == VERS.MODEM end
+  if not trouver(est) and (libres() < 3
+      or not CIS.sortir(est, function(r) journal("Modem pas pris : " .. r) end)) then return end
+  if radio.equiper() then journal("Modem pris : le central me voit") end
+end
+
 -- Le Crook, pose au depot par la pionniere quand il faut de la laine.
 function VERS.prendre()
   if trouver(function(n) return n == VERS.CROOK end) or libres() < 4 then return end
@@ -1294,6 +1307,7 @@ local function deposer()
     journal(("Feuilles : %d deposee(s), %d au depot (j'arrete a %d)"):format(feuilles, CIS.depot, CIS.VOULUES))
   end
   CIS.reprendrePousses()
+  CIS.reprendreModem()
   CIS.prendre()
   VERS.prendre()
   return n
@@ -1973,10 +1987,11 @@ end
 bruler(CARBURANT_VISE)
 CIS.ranger()                -- arretee en pleine coupe : le modem d'abord
 VERS.ranger()
-print(("Bucheronne #%d (%s), carburant %s"):format(os.getComputerID(),
-  os.getComputerLabel() or "sans nom", tostring(turtle.getFuelLevel())))
+print(("Bucheronne (%s), carburant %s"):format(os.getComputerLabel() or "sans nom", tostring(turtle.getFuelLevel())))
 if radio and (radio.actif() or radio.equiper()) then
   print("Modem sans fil : j'envoie mon etat au central.")
+else
+  journal("Pas de modem : le central ne me voit pas. J'en prendrai un au depot s'il y en a")
 end
 
 etat = lireTable(FICHIER_ETAT)

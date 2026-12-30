@@ -132,6 +132,54 @@ do
   verifier(not r[20], "retenu apres un redemarrage du central")
 end
 
+print("1c. noms : role et numero de la base, jamais le numero d'ordinateur")
+do
+  local S = sim.nouveau({})
+  local envoyes, ecran, bas, etiquette = {}, {}, "", "central"
+  local function lancerCentral(evs, frappes)
+    for c in (frappes or ""):gmatch(".") do evs[#evs + 1] = c == "!" and { "key", 28 } or { "char", c } end
+    local i = 0
+    local env = setmetatable({
+      fs = S.fs, textutils = S.textutils, print = function(l) ecran[#ecran + 1] = l end,
+      keys = { enter = 28, numPadEnter = 156, backspace = 14 },
+      term = { clear = function() ecran, bas = {}, "" end, setCursorPos = function() end,
+        getSize = function() return 51, 19 end, write = function(l) bas = bas .. l .. "\n" end },
+      peripheral = { find = function() end, getName = function() return "top" end },
+      rednet = { open = function() end, unhost = function() end, host = function() end,
+        send = function(id, m) envoyes[#envoyes + 1] = { id = id, m = m } end },
+      os = { epoch = function() return 1e6 + i * 1000 end, getComputerID = function() return 7 end, startTimer = function() return 1 end,
+        setComputerLabel = function(l) etiquette = l end,
+        pullEvent = function() i = i + 1; if i > #evs then error("FIN", 0) end; return table.unpack(evs[i]) end },
+    }, { __index = _G })
+    local ok, err = pcall(assert(load(lireFichier("tortues/central.lua"), "@central.lua", "t", env)))
+    verifier(not ok and err == "FIN", "le central tourne (" .. tostring(err) .. ")")
+  end
+  local function etat(id, m) m.type = "etat"; return { "rednet_message", id, m, "regne" } end
+  lancerCentral({
+    etat(12, { role = "bucheronne", label = "bucheronne-12" }),
+    etat(10, { role = "pionniere", label = "pionniere2", base = 7, numero = 2, filles = { 12, 13 },
+      noms = { pionniere2 = 10, bucheronne2 = 12, fermiere2 = 13 } }),
+    etat(1, { role = "pionniere", label = "pionniere1", base = 9, numero = 1, filles = {}, noms = { pionniere1 = 1 } }),
+    etat(12, { role = "bucheronne", label = "bucheronne-12" }),
+    etat(13, { role = "fermiere", label = "fermiere2" }),
+    etat(30, { role = "eclaireuse", label = "eclaireuse" }),
+  })
+  local texte = table.concat(ecran, "\n")
+  verifier(texte:find("central2", 1, true) and texte:find("bucheronne2", 1, true) and texte:find("fermiere2", 1, true)
+    and texte:find("pionniere2", 1, true) and texte:find("eclaireuse", 1, true), "les noms sont a l'ecran\n" .. texte)
+  verifier(not texte:find("#", 1, true) and not texte:find("-12", 1, true) and not texte:find("pionniere1", 1, true), "ni numero, ni autre base")
+  verifier(etiquette == "central2", "le central prend son nom")
+  verifier(#envoyes == 1 and envoyes[1].id == 12 and envoyes[1].m.ordre == "nom" and envoyes[1].m.nom == "bucheronne2",
+    "seule la tortue mal nommee recoit son nom")
+  envoyes, etiquette = {}, "central"
+  lancerCentral({}, "maj bucheronne2!")
+  verifier(etiquette == "central2" and bas:find("MAJ demandee : bucheronne2\n", 1, true), "retenu au redemarrage, maj par le nom : " .. bas)
+  lancerCentral({}, "maj bucheronne1!")
+  verifier(bas:find("Pas de bucheronne1 ici", 1, true), "le nom d'une autre base est refuse")
+  lancerCentral({ etat(12, { role = "bucheronne", label = "bucheronne-12" }), etat(13, { role = "fermiere", label = "fermiere2" }) })
+  verifier(#envoyes == 1 and envoyes[1].id == 12 and envoyes[1].m.ordre == "maj", "l'ordre maj passe avant le nom, pour elle seule")
+end
+
 print("1b. central : une tortue muette avec un ordre en attente reste marquee MUETTE")
 do
   local S = sim.nouveau({})
@@ -177,7 +225,8 @@ do
     env.print = function() end
     env.os = setmetatable({ clock = function() S.horloge = (S.horloge or 0) + 0.2; return S.horloge end,
       getComputerID = function() return 5 end,
-      getComputerLabel = function() return "bucheronne-5" end,
+      getComputerLabel = function() return S.nomPris or "bucheronne-5" end,
+      setComputerLabel = function(l) S.nomPris = l end,
       run = function(_, f, ...)
         S.majAppels = (S.majAppels or 0) + 1; S.majArgs = { ... }
         local h = io.open(S.dossier .. "/maj_resultat", "w"); h:write(S.majResultat); h:close()
@@ -204,6 +253,15 @@ do
     S.ordreMsg = ordre()
     R.etat({ role = "bucheronne" }, true)
     return S, R
+  end
+
+  do
+    local S = sim.nouveau({})
+    local R = monRadio(S)
+    S.ordresRecus, S.ordreMsg = { true }, { type = "ordre", pour = 5, ordre = "nom", nom = "bucheronne2" }
+    R.etat({ role = "bucheronne" }, true)
+    verifier(S.nomPris == "bucheronne2" and lireFichier(S.dossier .. "/nom") == "bucheronne2" and not R.majPrete(),
+      "ordre « nom » : la tortue change de nom, sans redemarrer")
   end
 
   local S, R = essai("ok 2 abc1234", nil, nil)

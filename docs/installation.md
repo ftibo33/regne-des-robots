@@ -14,7 +14,7 @@ Les noms d'objets sont donnés en anglais, comme dans le jeu.
 6. Pose la tortue et ses trois coffres : le **coffre double** de dépôt, le coffre à cuire et le coffre carburant (section 5).
 7. Mets **256 Coal** (4 piles) dans le coffre carburant, au-dessus de la tortue.
 8. Mets **tout le reste du kit dans le coffre double** (section 6) : 7 sortes d'objets, rien dans la tortue.
-9. Nomme la tortue (`label set pionniere`) et installe les programmes avec `wget` (section 7).
+9. Nomme la tortue (`label set pionniere1`) et installe les programmes avec `wget` (section 7).
 10. Tape **`pionniere base`** (section 8) et laisse faire : c'est la seule commande de production.
 
 ---
@@ -219,7 +219,7 @@ La première tortue fabriquée cultive 12 chênes **derrière la base** et rappo
 1. Pose la tortue à sa place, ouvre-la (clic droit).
 2. Donne-lui un nom, pour qu'elle garde ses fichiers et son carburant si on la casse :
    ```
-   label set pionniere
+   label set pionniere1
    ```
 
 Pas besoin de lui donner du charbon ni de taper `refuel all` : avant de partir de la base, elle fait le plein elle-même dans le coffre du haut, même avec un réservoir vide.
@@ -306,7 +306,7 @@ Pour un site choisi et aplani par l'éclaireuse, ou n'importe quel terrain en te
 
 1. Prends une Mining Turtle neuve avec un **Chunk Controller** équipé à côté de la pioche (comme l'éclaireuse).
 2. Pose-la à la position donnée par `eclaireuse bilan` (X, Y et Z comptés depuis le départ de l'éclaireuse), tournée vers la **face** indiquée. La base s'étend derrière elle.
-3. `label set colonie` (un autre nom que la première pionnière, pour les distinguer dans les journaux et au central), puis le `wget` de la section 7, sans rien y changer : le rôle reste `pionniere`.
+3. `label set pionniere2` (2 = première colonie, 3 = la suivante : c'est ce numéro que porteront son central et toutes ses tortues), puis le `wget` de la section 7, sans rien y changer : le rôle reste `pionniere`.
 4. Mets le kit **dans la tortue** : il remplit exactement ses 16 cases.
 
 | Objet | Quantité | Sert à |

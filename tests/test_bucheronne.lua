@@ -595,6 +595,21 @@ for _, controleur in ipairs({ false, true }) do
   intacte(S, quoi)
 end
 
+print("21g2. nee sans modem : elle prend celui du depot et le garde")
+do
+  local S = base({ pousses = 16 })
+  local M = "computercraft:wireless_modem_normal"
+  if S.t.gauche == M then S.t.gauche = nil end
+  if S.t.droite == M then S.t.droite = nil end
+  os.execute(("cp tortues/radio.lua %s/"):format(S.dossier))
+  S.depot.inv[5] = { name = M, count = 1 }
+  S.fin = 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(S.t.gauche == M or S.t.droite == M, "modem equipe")
+  verifier(table.concat(S.sortie, "\n"):find("Modem pris", 1, true) ~= nil and compte(S.depot.inv, nom(M)) == 0, "pris au depot")
+end
+
 print("21h. Crook en poche et a court de pousses : les feuilles sont cassees au Crook")
 do
   local resultats = {}
