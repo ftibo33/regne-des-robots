@@ -1,0 +1,7 @@
+{
+  "neoforge:conditions": [{"type": "neoforge:mod_loaded", "modid": "forestry"}],
+  "type": "computercraft:tool",
+  "adjective": {"text": "Scooping"},
+  "breakable": "forestry:scoop",
+  "item": "forestry:scoop"
+}

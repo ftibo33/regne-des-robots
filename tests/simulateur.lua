@@ -44,10 +44,19 @@ local DROP = {
 local PILE = { ["functionalstorage:linking_tool"] = 1, ["minecraft:bucket"] = 16, ["minecraft:lava_bucket"] = 1, ["minecraft:water_bucket"] = 1,
   ["computercraft:disk"] = 1, ["computercraft:turtle_normal"] = 1 }
 local function pile(nom)
+  if nom:find("^forestry:princess_bee") or nom == "forestry:scoop" then return 1 end
   if nom:find("trash_can") or nom:find("pickaxe") or nom == "minecraft:shears" then return 1 end
   return PILE[nom] or 64
 end
 M.CUISSON = CUISSON
+-- Abeilles : « forestry:drone_bee#Forest » porte son espece apres le # ; le
+-- programme voit le nom sans le #, et l'espece dans displayName (detail).
+local TITRE = { drone = "Drone", princess = "Princess", queen = "Queen" }
+local function vuDe(it, detail)
+  local base, espece = it.name:match("^(.-)#([^|]+)")
+  return { name = base or it.name, count = it.count, damage = detail and it.damage or nil,
+    displayName = detail and espece and (espece .. " " .. TITRE[base:match("(%l+)_bee")]) or nil }
+end
 
 local function cle(x, y, z) return x .. "," .. y .. "," .. z end
 local DX = { [0] = 0, 1, 0, -1 }
@@ -287,6 +296,15 @@ function M.nouveau(opts)
       end
       return n - reste
     end
+    if b.name == "forestry:apiary" then     -- princesse en 1, drones en 2, rien ailleurs
+      local s = nom:find("princess_bee") and 1 or nom:find("drone_bee") and 2
+      local it = s and b.inv[s]
+      if not s or (it and it.name ~= nom) then return 0 end
+      local k = math.min(n, pile(nom) - (it and it.count or 0))
+      if k <= 0 then return 0 end
+      b.inv[s] = { name = nom, count = k + (it and it.count or 0) }
+      return k
+    end
     if b.inv then
       local reste = n
       for s = 1, b.taille do
@@ -322,7 +340,7 @@ function M.nouveau(opts)
     end
     if b.inv then
       local nom, pris = nil, 0
-      for s = 1, b.taille do
+      for s = b.name == "forestry:apiary" and 3 or 1, b.taille do
         local it = b.inv[s]
         if it and (nom == nil or it.name == nom) then
           nom = it.name
@@ -388,6 +406,7 @@ function M.nouveau(opts)
       local outil
       for _, o in ipairs({ cote ~= "right" and T.gauche or false, cote ~= "left" and T.droite or false }) do
         if o == "minecraft:diamond_pickaxe"
+            or (o == "forestry:scoop" and b.name:find("^forestry:.*_hive$"))
             or ((o == "minecraft:shears" or o == "exdeorum:crook") and b.name:find("_leaves$")) then
           outil = outil or o
         end
@@ -415,6 +434,11 @@ function M.nouveau(opts)
         gravite(x, y, z)
         return true
       end
+      if b.name:find("^forestry:.*_hive$") then     -- la pioche detruit la ruche pour rien
+        S.ruchesPerdues = (S.ruchesPerdues or 0) + (outil == "forestry:scoop" and 0 or 1)
+        for _, it in ipairs(outil == "forestry:scoop" and S.ruche(b.name) or {}) do ajouter(it[1], it[2]) end
+        return true
+      end
       local nom = DROP[b.name] or b.name
       local vide = b.inv and next(b.inv) == nil
       if b.cases then       -- moitie d'un coffre double : l'autre devient un coffre simple
@@ -439,12 +463,32 @@ function M.nouveau(opts)
       end
       return true
     end
-    turtle["place" .. suf] = function()
+    turtle["place" .. suf] = function(texte)
       tic()
       local x, y, z = devant(sens)
       local it = T.inv[T.sel]
       if not it then return false, "No items to place" end
       local b = S.bloc(x, y, z)
+      -- Item Frame (entite, S.cadres) : pose contre le bloc suivant, puis rempli
+      S.cadres = S.cadres or {}
+      local cadre = S.cadres[cle(x, y, z)]
+      if cadre then
+        if cadre.objet then return false, "Cannot place item here" end
+        cadre.objet = it.name
+        retirer(T.sel, 1)
+        return true
+      end
+      if it.name == "minecraft:item_frame" then
+        if b or not S.bloc(2 * x - T.x, 2 * y - T.y, 2 * z - T.z) then return false, "Cannot place item here" end
+        S.cadres[cle(x, y, z)] = {}
+        retirer(T.sel, 1)
+        return true
+      end
+      if it.name:find("_bee#") then return false, "Cannot place item here" end
+      if it.name == "minecraft:dandelion" or it.name == "minecraft:poppy" then
+        local sol = S.bloc(x, y - 1, z)
+        if not sol or sol.name ~= "minecraft:grass_block" then return false, "Cannot place block here" end
+      end
       -- Composter : 30 % de chance par pousse (toujours au premier), plein a 7,
       -- Bone Meal forme 1 s plus tard (niveau 8)
       if b and b.name == "minecraft:composter" then
@@ -562,7 +606,8 @@ function M.nouveau(opts)
         ajouter("minecraft:bucket", 1)
         return true
       end
-      local nb = { name = it.name }
+      local nb = { name = it.name, texte = texte }
+      if it.name == "forestry:apiary" then nb.inv = {}; nb.taille = 9; S.apiary = nb end
       if it.name == "mekanism:metallurgic_infuser" then nb.mek = { mode = "NONE", quantite = 0 } end
       if it.name == "mekanism:enrichment_chamber" then nb.mek = { mode = "NONE", quantite = 0, chambre = true } end
       if it.name == "mekanism:crusher" then nb.mek = { mode = "NONE", quantite = 0, broyeur = { x, y, z } } end
@@ -605,7 +650,14 @@ function M.nouveau(opts)
       retirer(T.sel, 1)
       return true
     end
-    turtle["attack" .. suf] = function() tic(0.05); return false end
+    turtle["attack" .. suf] = function()
+      tic(0.05)
+      local cadre = S.cadres and S.cadres[cle(devant(sens))]
+      if not cadre then return false, "Nothing to attack here" end
+      if cadre.objet then ajouter(cadre.objet, 1); cadre.objet = nil
+      else S.cadres[cle(devant(sens))] = nil; ajouter("minecraft:item_frame", 1) end
+      return true
+    end
     turtle["drop" .. suf] = function(n)
       tic(0.05)
       if n ~= nil and (n < 0 or n > 64) then error("Item count " .. n .. " out of range", 2) end
@@ -696,7 +748,7 @@ function M.nouveau(opts)
   end
   turtle.getItemDetail = function(s, detail)
     s = s or T.sel; local it = T.inv[s]
-    return it and { name = it.name, count = it.count, damage = detail and it.damage or nil } or nil
+    return it and vuDe(it, detail) or nil
   end
   turtle.compareTo = function(s)
     local a, b = T.inv[T.sel], T.inv[s]
@@ -739,7 +791,8 @@ function M.nouveau(opts)
             and it.name ~= "computercraft:wireless_modem_advanced"
             and it.name ~= "advancedperipherals:chunk_controller"
             and it.name ~= "advancedperipherals:geo_scanner"
-            and not ((it.name == "minecraft:shears" or it.name == "exdeorum:crook") and not S.sansMod) then
+            and not ((it.name == "minecraft:shears" or it.name == "exdeorum:crook"
+              or it.name == "forestry:scoop") and not S.sansMod) then
           return false, "Not a valid upgrade"
         end
         T[cote] = it.name; retirer(T.sel, 1)
@@ -1213,13 +1266,15 @@ function M.nouveau(opts)
         end,
         list = function()
           local r = {}
-          for s = 1, taille do if b.inv[s] then r[s] = { name = b.inv[s].name, count = b.inv[s].count } end end
+          for s = 1, taille do if b.inv[s] then r[s] = vuDe(b.inv[s]) end end
           return r
         end,
         getItemDetail = function(s)
           local it = b.inv[s]
           if not it then return nil end
-          return { name = it.name, count = it.count, maxCount = pile(it.name) }
+          local d = vuDe(it, true)
+          d.maxCount = pile(it.name)
+          return d
         end,
         size = function() return taille end }
     end
