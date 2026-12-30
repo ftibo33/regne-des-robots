@@ -99,6 +99,21 @@ do
   print(("     2e Obsidian en %.0f s"):format(S.temps - t0))
 end
 
+print("1b. pas une Cobblestone au depot (gardienne) : elle en mine pour le moule, puis pour la lave")
+for _, graine in ipairs({ 0, 3, 8 }) do
+  local kit = {}
+  for _, it in ipairs(KIT) do if it[1] ~= "minecraft:cobblestone" then kit[#kit + 1] = it end end
+  local S = base(kit)
+  -- atelier et Crucible deja faits, moule en attente : la partie de Frank
+  S.poser(-3, -1, 1, { name = "minecraft:torch" })
+  S.poser(-3, 0, 1, { name = CRU, solides = 0, lave = 0 })
+  local f = io.open(S.dossier .. "/creuset", "w")
+  f:write(S.textutils.serialize({ creuset = true, raison = "il me faut 8 Cobblestone pour le moule a Obsidian" })); f:close()
+  local ok = lancer(S, graine > 0 and graine or nil)
+  verifier(ok and total(S, OBS) >= 1, "Obsidian faite, graine " .. graine)
+  installe(S)
+end
+
 print("2. redemarrages en plein travail")
 for graine = 1, 25 do
   local S = base(KIT)

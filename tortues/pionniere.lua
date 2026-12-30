@@ -5471,8 +5471,10 @@ function K.machines1(force)
   if not force then
     if not etat.base or not centralFini() then return end
     local u = lireUsine()
-    for _, r in ipairs(K.ROLES_BASE) do
-      if not (u.roles and u.roles[r]) then return end   -- les tortues d'abord
+    -- les tortues d'abord ; nouvelle base ou colonie : la mineuse vient apres les
+    -- machines (K.ETAPES), l'attendre bloquerait les deux
+    for _, r in ipairs(K.nouveau() and K.ROLES_AVANT_CUIVRE or K.ROLES_BASE) do
+      if not (u.roles and u.roles[r]) then return end
     end
     -- Plus d'attente du GPS (decision de Frank, 23 dec.) : il ne consomme que de
     -- l'or ; les machines, du fer, de l'osmium, du cuivre et de la redstone.
@@ -7677,11 +7679,19 @@ function K.creusetPoser()
   return ok, err
 end
 
+-- n Cobblestone sur elle, minees devant la base s'il le faut : une gardienne ne
+-- mine plus, et la mineuse n'en envoie jamais.
+function K.creusetCobble(n)
+  if avoir(K.COBBLE, n) then return true end
+  K.chercherCobble()
+  return avoir(K.COBBLE, n)
+end
+
 -- Creuse les deux cases du moule, bouche les trous des murs et du sol avec de la
 -- cobblestone, et verse l'eau.
 function K.creusetMoule()
   local c = K.lireCreuset()
-  if not avoir(K.COBBLE, 8) then return false, "il me faut 8 Cobblestone pour le moule a Obsidian" end
+  if not K.creusetCobble(8) then return false, "il me faut 8 Cobblestone pour le moule a Obsidian" end
   local ok, err = K.creusetEau()
   if not ok then return false, err end
   avoir(K.COBBLE, 8)                     -- deposees si elle est allee a la riviere
@@ -7758,7 +7768,7 @@ function K.creusetServir(manque)
     local F = K.FER
     if not K.faire({ [1] = F, [3] = F, [6] = F }, 1, "Bucket") then return false, "il me faut un Bucket (3 lingots de fer)" end
   end
-  avoir(K.COBBLE, 16)
+  if not avoir(K.COBBLE, 16) then K.creusetCobble(4) end
   if slotsLibres() < 2 then return false, "inventaire trop plein pour servir le Crucible" end
   sortieAtelier()
   local faits, mis = 0, 0
