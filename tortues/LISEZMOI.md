@@ -530,6 +530,8 @@ Quand la bûcheronne et la fermière sont nées et qu'il manque des Ender Chests
 - **Essayer l'obsidienne** : pose une autre Mining Turtle au-dessus d'une source de lave, la case derrière elle libre, avec un Water Bucket et une Cobblestone, puis tape `pionniere obsidienne`.
 - **Couper** : `K.LAINE = false`.
 
+**Pousses à court** (bûcheronne). Sous 4 pousses sur elle, elle en reprend au dépôt (jusqu'à 16). Si elle a le Crook, elle casse avec lui les feuilles à portée du tronc (sans carburant) et balaie la cime dès qu'elle a moins de 4 pousses : Ex Deorum tire alors le butin de la feuille deux fois. Tant que le dépôt a moins de 64 pousses, elle ramasse aussi au sol, même avec des Shears si elle a déjà assez de feuilles.
+
 ## L'arbre à vers (bûcheronne, mod Ex Deorum)
 
 Quand un Crook est au dépôt, la bûcheronne le prend et plante un chêne à part, devant la base, en x = 8, z = 6 (loin du bois : l'infestation gagne les feuilles voisines). Une fois l'arbre poussé, à la tournée suivante :

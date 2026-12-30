@@ -867,7 +867,10 @@ local function couper(a, peutBalayer, urgence, aussiRatisser)
   if not ok then return false, err end
   doux = true
   local feuillesAvant = compter(estFeuille)
-  if CIS.utile() then CIS.equiper() end
+  -- a court de pousses : les feuilles a portee du tronc sont cassees au Crook
+  -- (Ex Deorum : un deuxieme tirage de leur butin, sans carburant)
+  if CIS.utile() then CIS.equiper()
+  elseif not urgence and not CIS.assez() then VERS.equiper() end
   local graines = {}
   local function regarderCotes() regarderCotes_(graines) end
   -- tronc : en montant, elle regarde les 4 cotes
@@ -914,9 +917,12 @@ local function couper(a, peutBalayer, urgence, aussiRatisser)
   CIS.ranger()                    -- balayer cherche des pousses, pas des feuilles
   -- retour dans la colonne du tronc, puis en bas
   allerCase(a.x, etat.y, a.z)
-  local balayer_ = compter(estLaPousse) < POUSSES_MIN
+  -- avec un Crook le balayage rend environ deux fois plus : il se fait plus tot
+  local seuil = VERS.aCrook() and POUSSES_CIBLE or POUSSES_MIN
+  local balayer_ = compter(estLaPousse) < seuil
   if balayer_ and not peutBalayer() then balayer_ = false end
   if balayer_ then
+    VERS.equiper()
     -- cime : 2 couches de rayon 1 au-dessus, 2 de rayon 2 dessous
     for _, c in ipairs({ { 1, 1 }, { 0, 1 }, { -1, 2 }, { -2, 2 } }) do
       local y = haut + c[1]
@@ -926,6 +932,7 @@ local function couper(a, peutBalayer, urgence, aussiRatisser)
       end
     end
   end
+  VERS.ranger()
   doux = false
   ok, err = axe("y", 0)
   if ok then ok, err = axe("x", a.x) end
@@ -1150,7 +1157,8 @@ end
 -- equipe cache le bloc de son cote : l'echange passe par le cote de la pioche.
 -- Sort du depot (devant elle) un outil neuf verifiant `est`. Renvoie true s'il
 -- est dans son inventaire ; `echec` recoit ce qui l'en empeche.
-function CIS.sortir(est, echec)
+function CIS.sortir(est, echec, n)
+  n = n or 1
   local function lire(cote)
     local ok, c = pcall(peripheral.call, cote, "list")
     return ok and type(c) == "table" and c or {}
@@ -1178,9 +1186,9 @@ function CIS.sortir(est, echec)
       end
       local s = chercher(de)
       if s then
-        local ok, n = pcall(peripheral.call, de, "pushItems", vers, s, 1)
-        if not ok or n == 0 then
-          echec("le Controller ne les pousse pas dans le coffre a cuire (" .. tostring(n) .. ")")
+        local ok, pousse = pcall(peripheral.call, de, "pushItems", vers, s, n)
+        if not ok or pousse == 0 then
+          echec("le Controller ne les pousse pas dans le coffre a cuire (" .. tostring(pousse) .. ")")
         end
       end
       tourner(0)
@@ -1196,13 +1204,13 @@ function CIS.sortir(est, echec)
         for s = 2, (ok and taille or 27) do if not contenu[s] then libre = s; break end end
         if libre then pcall(peripheral.call, "front", "pushItems", "front", 1, 64, libre) else place = false end
       end
-      if place then pcall(peripheral.call, "front", "pushItems", "front", k, 1, 1) end
+      if place then pcall(peripheral.call, "front", "pushItems", "front", k, n, 1) end
     end
     if place then
       local vide
       for s = 1, 16 do if turtle.getItemCount(s) == 0 then vide = s; break end end
       turtle.select(vide)
-      turtle.suck(1)
+      turtle.suck(n)
       local d = turtle.getItemDetail(vide)
       if d and not est(d.name) then turtle.drop() end    -- le coffre a change entre-temps
       turtle.select(1)
@@ -1211,6 +1219,17 @@ function CIS.sortir(est, echec)
   end
   tourner(dir0)
   return trouver(est) ~= nil
+end
+
+-- A court de pousses, elle en reprend au depot (vu en jeu le 29 dec. : sans
+-- elles, plus rien a planter alors que le depot peut en avoir).
+function CIS.reprendrePousses()
+  local avant = compter(estLaPousse)
+  if avant >= POUSSES_CIBLE or libres() < 3 then return end
+  CIS.sortir(estLaPousse, function(r) journal("Pousses au depot mais pas prises : " .. r) end,
+    POUSSES_GARDEES - avant)
+  local pris = compter(estLaPousse) - avant
+  if pris > 0 then journal(("%d pousse(s) reprise(s) au depot"):format(pris)) end
 end
 
 function CIS.prendre()
@@ -1274,6 +1293,7 @@ local function deposer()
   if feuilles > 0 then
     journal(("Feuilles : %d deposee(s), %d au depot (j'arrete a %d)"):format(feuilles, CIS.depot, CIS.VOULUES))
   end
+  CIS.reprendrePousses()
   CIS.prendre()
   VERS.prendre()
   return n
@@ -1528,9 +1548,13 @@ end
 -- Shears, les feuilles suffisent : pas de carburant depense pour ces pousses.
 local function assezDePousses()
   local cible = POUSSES_CIBLE
-  if poussesDepot and poussesDepot < POUSSES_DEPOT and not CIS.pretes() then cible = POUSSES_GARDEES + POUSSES_DEPOT - poussesDepot end
+  -- (avec des Shears mais assez de feuilles au depot, elle ne cueille plus)
+  local cueille = CIS.pretes() and (CIS.depot or 0) < CIS.VOULUES
+  if poussesDepot and poussesDepot < POUSSES_DEPOT and not cueille then cible = POUSSES_GARDEES + POUSSES_DEPOT - poussesDepot end
   return compter(estLaPousse) >= cible
 end
+
+CIS.assez = assezDePousses      -- pour couper(), defini plus haut
 
 -- permis : elle peut couper (le depot n'est pas plein de buches).
 -- buches : buches au depot (pour s'arreter au plafond en cours de tournee).
@@ -1625,6 +1649,7 @@ local function tournee(permis, buches, urgence)
         if permis and coupes < COUPES_PAR_TOUR and (buches or 0) + recolte < LIMITE_BUCHES then
           local avant, f0, br0 = compter(estBuche), carburant(), brulees
           local c, balaye, fini = couper(a, function() return not urgence and peutPayer(a, cout.balai) end, urgence, veutRat)
+          VERS.ranger()
           if not c then return false, balaye end
           coupes = coupes + 1
           local gain = compter(estBuche) - avant + (brulees - br0)
@@ -1646,7 +1671,7 @@ local function tournee(permis, buches, urgence)
           -- remis a plus tard (apres la chute des feuilles) pendant qu'elle coupe
           -- les arbres suivants, au lieu d'attendre sur place (sinon la tournee
           -- s'allonge et les arbres murs attendent)
-          if not urgence and not assezDePousses() then
+          if not urgence and not balaye and not assezDePousses() then
             table.insert(aRamasser, { a = a, t = tCoupe })
           end
         end
@@ -1693,7 +1718,14 @@ local function tournee(permis, buches, urgence)
 end
 
 -- L'outil a feuilles (le Crook) prend la place du modem, comme les Shears.
+function VERS.aCrook()
+  local function crook(nom) return nom == VERS.CROOK end
+  return trouver(crook) ~= nil or CIS.coteDe(crook) ~= nil
+end
+
 function VERS.equiper()
+  local deja = CIS.coteDe(function(nom) return nom == VERS.CROOK end)
+  if deja then CIS.cote = deja; return true end
   local pioche = CIS.coteDe(function(nom) return nom:find("pickaxe", 1, true) ~= nil end)
   local slot = trouver(function(n) return n == VERS.CROOK end)
   if not (pioche and slot) then return false end

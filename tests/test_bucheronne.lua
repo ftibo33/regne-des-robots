@@ -574,6 +574,54 @@ for _, cas in ipairs({ { nom = "sans Shears", sans = true }, { nom = "coffre" },
 end
 verifier(depenses["coffre"] <= depenses["sans Shears"], ("deplacements : %d avec, %d sans"):format(depenses["coffre"], depenses["sans Shears"]))
 
+print("21g. plus aucune pousse sur elle : elle en reprend au depot (coffre ou Controller)")
+for _, controleur in ipairs({ false, true }) do
+  local quoi = controleur and "Controller : " or "coffre : "
+  local S = base({ pousses = 0 })
+  S.depot.inv[1] = { name = "minecraft:coal", count = 5 }
+  S.depot.inv[7] = { name = POUSSE, count = 40 }
+  if controleur then
+    S.bloc(0, 0, -1).name = "functionalstorage:storage_controller"
+    S.tampon.inv[1] = { name = "minecraft:sand", count = 3 }
+  end
+  S.fin = 3600
+  local ok, err = lancer(S)
+  local tout = table.concat(S.sortie, "\n")
+  verifier(ok, quoi .. "tourne sans erreur " .. tostring(err))
+  verifier(tout:find("16 pousse%(s%) reprise%(s%) au depot") ~= nil, quoi .. "16 pousses reprises")
+  verifier(arbresDebout(S) >= 10, quoi .. "elle plante (" .. arbresDebout(S) .. ")")
+  if controleur then verifier(compte(S.tampon.inv, nom("minecraft:sand")) == 3 and compte(S.tampon.inv, nom(POUSSE)) == 0,
+    quoi .. "coffre a cuire comme avant") end
+  intacte(S, quoi)
+end
+
+print("21h. Crook en poche et a court de pousses : les feuilles sont cassees au Crook")
+do
+  local resultats = {}
+  for _, crook in ipairs({ false, true }) do
+    local S = base({ pousses = 6 })
+    S.t.gauche, S.t.droite = "computercraft:wireless_modem_normal", "minecraft:diamond_pickaxe"
+    S.depot.inv[1] = { name = "minecraft:coal", count = 5 }
+    if crook then S.ajouter("exdeorum:crook", 1) end
+    local f = assert(io.open(S.dossier .. "/vers", "w")); f:write("{ livres = 8 }"); f:close()
+    S.fin = 4 * 3600
+    local ok, err = lancer(S)
+    local quoi = crook and "avec Crook : " or "sans : "
+    verifier(ok, quoi .. "tourne sans erreur " .. tostring(err))
+    resultats[crook] = { pousses = compte(S.depot.inv, nom(POUSSE)) + compte(S.t.inv, nom(POUSSE)), crook = S.cassees or 0 }
+    if crook then
+      local total = compte(S.t.inv, nom("exdeorum:crook")) + (S.t.gauche == "exdeorum:crook" and 1 or 0)
+      verifier(total == 1, quoi .. "le Crook n'est pas perdu")
+      verifier(S.t.gauche == "computercraft:wireless_modem_normal" or S.t.droite == "computercraft:wireless_modem_normal",
+        quoi .. "modem remis")
+    end
+    intacte(S, quoi)
+  end
+  verifier(resultats[true].crook > 20, "feuilles cassees au Crook (" .. resultats[true].crook .. ")")
+  verifier(resultats[true].pousses > resultats[false].pousses,
+    ("plus de pousses : %d contre %d"):format(resultats[true].pousses, resultats[false].pousses))
+end
+
 print("21f. Crook au depot : un chene a part, un Silkworm, 8 String, puis elle s'arrete")
 do
   local CROOK, FIL = "exdeorum:crook", "minecraft:string"
