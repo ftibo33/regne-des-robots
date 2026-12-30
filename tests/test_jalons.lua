@@ -79,6 +79,30 @@ do
   verifier(menu("1\\n9\\nq\\n"):find("Pas de tortue", 1, true), "numero inconnu : pas de plantage")
   s = menu("5\\nq\\n")
   verifier(s:find("pionniere +Etape A") and s:find("pionniere2 +Etape B"), "jalons : chaque tortue a son nom")
+  s = menu("5 -r etape b\\nq\\n")
+  verifier(s:find("Etape B") and not s:find("Etape A"), "recherche dans les jalons")
+
+  -- « 1 -30 » et « 1 -r mot », avec le journal d'avant la rotation
+  local l = {}
+  for i = 1, 40 do l[i] = "ligne " .. i .. (i % 10 == 0 and " Drawers poses" or "") end
+  ecrire(C .. "3/journal.old", table.concat(l, "\n", 1, 38) .. "\n")
+  ecrire(C .. "3/journal", table.concat(l, "\n", 39) .. "\n")
+  os.execute(("touch -d '2026-12-28 10:00' '%s3/journal'"):format(C))
+  local function lignes(touches)
+    local r = {}
+    for n in menu(touches):gmatch("ligne (%d+)") do r[#r + 1] = n end
+    return table.concat(r, ",")
+  end
+  verifier(lignes("1\\n2 -4\\nq\\n") == "37,38,39,40", "2 -4 : 4 dernieres lignes, journal.old compris")
+  verifier(lignes("1\\n2 -r drawer\\nq\\n") == "10,20,30,40", "2 -r drawer : recherche, majuscules ou non")
+  verifier(lignes("1\\n2 -r drawers poses -2\\nq\\n") == "30,40" and lignes("1\\n2 -2 -r drawers poses\\nq\\n") == "30,40", "les deux ensemble")
+  verifier(lignes("1 -r drawer\\n2\\nq\\n") == "10,20,30,40", "demande des le premier menu")
+  verifier(lignes("1\\n2\\nq\\n") == "39,40", "sans rien : le journal comme avant")
+  verifier(menu("1\\n-1\\nq\\n"):find("ligne de la colonie\n%-%-%- fin : pionniere2"), "-1 seul : la premiere, son nom a la fin")
+  verifier(menu("1\\n2 -r [zz\\nq\\n"):find("Rien avec « [zz »", 1, true), "rien trouve")
+  verifier(menu("1\\n2 drawer\\nq\\n"):find("Exemple : 1 -r drawer -30\n\n", 1, true), "mal ecrit : l'aide")
+  os.execute(("rm -r '%s12'"):format(C))
+  verifier(lignes("1 -3\\nq\\n") == "38,39,40", "une seule tortue : 1 -3 au menu")
   verifier(menu("2\\nq\\n"):find("Pas de journal", 1, true), "role absent")
   os.execute(("rm -rf '%s'"):format(M))
 end
