@@ -470,6 +470,14 @@ attente, reprise : reprenable apres un redemarrage), `etat.hub` / `hx` / `hz`
 sable, usine, et `K.jumeauService` toutes les `K.PAS_JUMEAU` s (jumeau en
 (0, 0, -5), charbon en tete). Tests : `lua tests/test_releve.lua`.
 
+Rythme des passages à la base (30 déc., `K.delaiPassage`) : 15 minutes
+(`K.PAS_REPOS`) quand il n'y a rien à attendre. Après un passage qui a fabriqué
+ou fini quelque chose, elle revient 30 s plus tard (`K.avance`) ; un lot en
+cours (Infuser, Enrichment Chamber, Crusher, Crucible) la fait revenir quand il
+doit être prêt, sans visite avant ; des fours qui cuisent, après 80 s puis en
+doublant. Un lot en retard (la nuit, sans soleil) : 1, 2, 4, 8 puis 15 minutes.
+Test : `lua tests/test_attentes.lua`.
+
 Voeu de niveau : `K.jumeauService` met une cobblestone (`K.MARQUEUR_HAUT`) dans
 le jumeau quand `K.reseauVoulu` dit « haut ». La mineuse la lit a chaque
 echange (`K.lireVoeu`, `etat.voeuHaut`) et, a la fin d'un tronc
