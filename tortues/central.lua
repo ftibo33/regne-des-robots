@@ -31,12 +31,20 @@
 --    { type = "registre" }  -> { type = "registre", tortues = {...} }
 --    { type = "majResultat", ok =, changes =, texte = }  (rapport d'un ordre « maj »)
 --  En reponse a un « etat » : { type = "ordre", pour = <id>, ordre = "maj", branche = }
---  Le central s'annonce avec rednet.host("regne", "central") : une tortue
---  le trouve avec rednet.lookup("regne", "central").
+--  Le central s'annonce avec rednet.host("regne", "central-<id>") : le numero
+--  est necessaire, rednet refuse deux fois le meme nom (« Hostname in use ») et
+--  un modem Ender entend le central d'une autre base.
+--
+--  Plusieurs bases : la pionniere joint a son etat « base » (numero du central
+--  qu'elle a pose) et « filles » (numeros des tortues qu'elle a fabriquees).
+--  Celles d'une autre base sont notees dans le fichier « ailleurs », sorties du
+--  registre et ignorees : « maj tout » ne touche que cette base. Une tortue dont
+--  personne ne parle (eclaireuse, ancien programme) est gardee.
 -- =====================================================================
 
 local PROTOCOLE = "regne"
-local NOM_HOTE = "central"
+local NOM_HOTE = "central-" .. os.getComputerID()
+local FICHIER_AILLEURS = "ailleurs"
 local FICHIER_REGISTRE = "registre"
 local SILENCE_MAX = 900         -- secondes sans nouvelles = tortue muette (la pionniere
                                 -- Chunky ne parle que toutes les 5 min)
@@ -46,6 +54,7 @@ local DELAI_RENVOI = 120        -- secondes avant de renvoyer un ordre non confi
 local DELAI_ECHEC = 600         -- secondes avant de renvoyer un ordre qui a echoue
 
 local registre = {}
+local ailleurs = {}             -- [id] = numero du central de l'autre base
 local ordres = {}               -- [id] = { ordre, branche, prochain, erreur }
 local saisie = ""               -- ligne de commande en cours de frappe
 local retour = ""               -- reponse a la derniere commande
@@ -70,13 +79,15 @@ local function ecrireRegistre()
   fs.move(FICHIER_REGISTRE .. ".tmp", FICHIER_REGISTRE)
 end
 
-local function lireOrdres()
-  if not fs.exists(FICHIER_ORDRES) then return {} end
-  local f = fs.open(FICHIER_ORDRES, "r")
+local function lireTable(nom)
+  if not fs.exists(nom) then return {} end
+  local f = fs.open(nom, "r")
   local t = textutils.unserialize(f.readAll())
   f.close()
   return type(t) == "table" and t or {}
 end
+
+local function lireOrdres() return lireTable(FICHIER_ORDRES) end
 
 local function ecrireOrdres()
   local f = fs.open(FICHIER_ORDRES .. ".tmp", "w")
@@ -97,7 +108,7 @@ local function chercherModem()
   local nom = peripheral.getName(m)
   if modem ~= nom then
     rednet.open(nom)
-    rednet.host(PROTOCOLE, NOM_HOTE)
+    pcall(rednet.host, PROTOCOLE, NOM_HOTE)      -- une annonce refusee n'arrete pas le central
     modem = nom
   end
   return true
@@ -203,8 +214,31 @@ local function commande(ligne)
   retour = (cmd == "maj" and "MAJ demandee : " or "Annule : ") .. table.concat(liste, ",")
 end
 
+-- Une pionniere dit a quelle base elle est, avec ses filles.
+local function trier(id, msg)
+  if type(msg.base) ~= "number" then return end
+  local autre = msg.base ~= os.getComputerID() and msg.base or nil
+  local change = false
+  local function noter(n)
+    if type(n) ~= "number" or ailleurs[n] == autre and not (autre and registre[n]) then return end
+    ailleurs[n] = autre
+    if autre then registre[n], ordres[n] = nil, nil end
+    change = true
+  end
+  noter(id)
+  for _, n in ipairs(type(msg.filles) == "table" and msg.filles or {}) do noter(n) end
+  if not change then return end
+  local f = fs.open(FICHIER_AILLEURS, "w")
+  f.write(textutils.serialize(ailleurs))
+  f.close()
+  ecrireRegistre()
+  ecrireOrdres()
+end
+
 local function traiter(id, msg)
   if type(msg) ~= "table" then return end
+  if msg.type == "etat" then trier(id, msg) end
+  if ailleurs[id] and (msg.type == "etat" or msg.type == "majResultat") then return end
   if msg.type == "etat" then
     local t = registre[id] or {}
     for _, k in ipairs({ "role", "label", "x", "y", "z", "dir", "carburant", "mode", "message" }) do
@@ -247,6 +281,7 @@ end
 
 registre = lireRegistre()
 ordres = lireOrdres()
+ailleurs = lireTable(FICHIER_AILLEURS)
 chercherModem()
 afficher()
 local minuterie = os.startTimer(RAFRAICHIR)
