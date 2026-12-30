@@ -5573,7 +5573,9 @@ function K.faire(grille, nb, quoi)
   for nom, n in pairs(need) do
     if not avoir(nom, n) then return false, "introuvable au depot : " .. nom end
   end
-  return fabriquer(grille, nb, quoi)
+  local ok, err = fabriquer(grille, nb, quoi)
+  if ok then K.avance = true end        -- K.delaiPassage : on revient vite
+  return ok, err
 end
 
 function K.four(nb)
@@ -6105,6 +6107,7 @@ function K.creusetLave(nb)
     turtle.select(1)
     if not plein then break end          -- moins d'un seau de lave dedans
     pris = pris + 1
+    K.avance = true
   end
   for _ = 1, 16 do
     local slot = ok and trouverItem(K.COBBLE)
@@ -6782,6 +6785,7 @@ function K.infuseurService()
   end
   local en = etat.infuseur
   local plan
+  if en and etat.gardienne and K.lotEnCours(en) then return end     -- pas pret : aucun trajet a vide
   if not en then
     local nomR, n = K.choisirRecette(stock)
     if not nomR then return dire("rien a fabriquer pour l'instant") end
@@ -6845,6 +6849,7 @@ function K.infuseurService()
       local libre = K.compteMek(entree2) == 0 and K.compteMek(sortie2) == 0
       if ok and en and libre then
         etat.infuseur = nil          -- le lot est fini et repris
+        K.avance = true
         sauver()
         journal("Infuser : lot de " .. en.recette .. " termine")
       end
@@ -6872,6 +6877,7 @@ function K.infuseurService()
           turtle.select(slot)
           turtle.dropDown(plan.n)
           turtle.select(1)
+          plan.pret = K.secondes() + (K.auCharbon(m) and 25 or 10) * plan.n + 5
           etat.infuseur = plan
           sauver()
           journal(("Infuser : %d x %s lance (%s)"):format(plan.n, plan.recette, r.sortie))
@@ -6882,6 +6888,7 @@ function K.infuseurService()
     end
   end
   if ok then ok, err = allerAxe("y", 1) end
+  if etat.infuseur and etat.infuseur == en then K.lotEnRetard(en) end
   if not finSortie(ok, err) then return false end
   if not ok then dire(tostring(err)) end
   deposer()
@@ -6908,6 +6915,7 @@ function K.chambreService()
   end
   local en = etat.enrichissement
   local plan
+  if en and etat.gardienne and K.lotEnCours(en) then return end
   if not en then
     orienter(2)
     local ok, contenu = pcall(peripheral.call, "front", "list")
@@ -6961,6 +6969,7 @@ function K.chambreService()
       local libre = K.compteMek(entree2) == 0 and K.compteMek(sortie2) == 0
       if ok and en and libre then
         etat.enrichissement = nil
+        K.avance = true
         sauver()
         journal("Enrichment Chamber : lot de " .. en.brut .. " termine")
         K.jalon("Premier lot de l'Enrichment Chamber")
@@ -6973,6 +6982,7 @@ function K.chambreService()
           turtle.select(trouverItem(plan.brut))
           turtle.dropDown(plan.n)
           turtle.select(1)
+          plan.pret = K.secondes() + 10 * math.floor(plan.n / 3) + 5
           etat.enrichissement = plan
           sauver()
           journal(("Enrichment Chamber : %d x %s lances (%d poudres attendues)"):format(
@@ -6984,6 +6994,7 @@ function K.chambreService()
   end
   if ok then ok, err = allerAxe("y", 1) end
   if ok then ok, err = allerAxe("z", 0) end
+  if etat.enrichissement and etat.enrichissement == en then K.lotEnRetard(en) end
   if not finSortie(ok, err) then return false end
   if not ok then dire(tostring(err)) end
   deposer()
@@ -7939,6 +7950,7 @@ function K.creusetServir(manque)
   K.ecrireCreuset()
   finSortie(ok, err)
   if faits > 0 then
+    K.avance = true
     journal(("Obsidian : %d coulee(s) avec la lave du Crucible"):format(faits))
     if K.jalon then K.jalon("Premiere Obsidian coulee a la base") end
   end
@@ -9387,7 +9399,8 @@ function K.broyeur()
     local _, sortie = appel("getOutput")
     if not okp then ok, err = false, "pas de peripherique sous moi : " .. tostring(entree)
     elseif b.lot and K.compteMek(entree) > 0 then
-      b.prochaine = K.secondes() + math.max(60, 10 * K.compteMek(entree))      -- la nuit, il s'arrete
+      b.retards = (b.retards or 0) + 1                      -- la nuit, il s'arrete
+      b.prochaine = K.secondes() + math.max(K.delaiRetard(b.retards), 10 * K.compteMek(entree))
     elseif b.lot then
       if K.compteMek(sortie) > 0 and mode("OUTPUT") then
         for _ = 1, 4 do if not turtle.suckDown() then break end end
@@ -9395,7 +9408,8 @@ function K.broyeur()
       if ok then
         local gravier = compterInventaire(estNom(K.GRAVIER))
         local fini = b.lot.nom == K.GRAVIER
-        b.lot = nil
+        b.lot, b.retards = nil, nil
+        K.avance = true
         if fini then
           journal(("Crusher : %d Sand"):format(compterInventaire(estSable)))
           K.jalon("Premier Sand du Crusher")
@@ -11283,6 +11297,53 @@ K.Z_JUMEAU = -5
 K.CHARBON_JUMEAU = 128     -- charbon laisse au jumeau pour la mineuse
 K.PAS_JUMEAU = 300         -- s entre deux services du jumeau
 
+-- Passages a la base de la gardienne : au repos toutes les K.PAS_REPOS s, mais
+-- des qu'un chantier avance elle revient quand la suite devrait etre prete.
+K.PAS_REPOS = 900          -- s quand il n'y a rien a attendre
+K.PAS_SUITE = 30           -- s apres un passage qui a fabrique ou fini quelque chose
+K.PAS_FOURS = 80           -- s tant que les fours cuisent (8 objets), puis double
+
+-- Un lot attendu qui n'est pas pret : 60 s, puis 2, 4, 8 et 15 min (la nuit,
+-- le solaire s'arrete : inutile d'aller voir sans cesse).
+function K.delaiRetard(n) return math.min(K.PAS_REPOS, 60 * 2 ^ math.min(n - 1, 4)) end
+
+-- Le lot d'une machine n'est pas encore du : pas de visite.
+function K.lotEnCours(lot) return lot.pret ~= nil and K.secondes() < lot.pret end
+
+-- Visite faite, lot toujours la.
+function K.lotEnRetard(lot)
+  if K.lotEnCours(lot) then return end
+  lot.retards = (lot.retards or 0) + 1
+  lot.pret = K.secondes() + K.delaiRetard(lot.retards)
+  sauver()
+end
+
+-- Dans combien de secondes repasser a la base.
+function K.delaiPassage()
+  local t, delai = K.secondes(), K.PAS_REPOS
+  local function du(quand)
+    if quand then delai = math.min(delai, math.max(K.PAS_SUITE, quand - t)) end
+  end
+  if etat.infuseur then du(etat.infuseur.pret) end
+  if etat.enrichissement then du(etat.enrichissement.pret) end
+  local b = etat.surface and etat.surface.broyeur
+  if b and b.lot then du(b.prochaine) end
+  if K.CREUSET then
+    local c = K.lireCreuset()
+    if (c.prochaine or 0) > t then du(c.prochaine) end
+  end
+  if K.avance then
+    du(t)
+    etat.foursAttente = nil
+  elseif etat.cuisson and not etat.sansCombustible then
+    etat.foursAttente = (etat.foursAttente or 0) + 1
+    du(t + K.PAS_FOURS * 2 ^ math.min(etat.foursAttente - 1, 4))
+  else
+    etat.foursAttente = nil
+  end
+  return delai
+end
+
 function K.releveFaite()
   if etat.nomade or not etat.base then return false end
   local u = lireUsine()
@@ -11559,24 +11620,26 @@ function K.garder()
   etat.role = "ateliere"
   sauver()
   journal("Gardienne de la base : la mineuse nomade prend le relais")
-  local tours = 0
+  local passage, jumeau = 0, 0      -- heure du prochain de chaque
   while true do
-    if tours % 3 == 0 then passageBase() end
-    local ok, raison = K.jumeauService()
-    if not ok and raison ~= etat.raisonJumeau then
-      etat.raisonJumeau = raison
-      sauver()
-      journal("Coffre jumeau : " .. tostring(raison))
-    elseif ok then
-      etat.raisonJumeau = nil
+    if K.secondes() >= passage then
+      K.avance = false
+      passageBase()
+      passage = K.secondes() + K.delaiPassage()
     end
-    tours = tours + 1
-    local reste = K.PAS_JUMEAU
-    while reste > 0 do
-      sleep(math.min(60, reste))
-      reste = reste - 60
-      signaler()
+    if K.secondes() >= jumeau then
+      local ok, raison = K.jumeauService()
+      if not ok and raison ~= etat.raisonJumeau then
+        etat.raisonJumeau = raison
+        sauver()
+        journal("Coffre jumeau : " .. tostring(raison))
+      elseif ok then
+        etat.raisonJumeau = nil
+      end
+      jumeau = K.secondes() + K.PAS_JUMEAU
     end
+    sleep(math.max(1, math.min(60, passage - K.secondes(), jumeau - K.secondes())))
+    signaler()
   end
 end
 
