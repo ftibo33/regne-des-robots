@@ -803,6 +803,12 @@ function M.nouveau(opts)
       grille = { [1] = "minecraft:blaze_rod", [2] = "minecraft:light_blue_wool", [3] = "minecraft:blaze_rod",
                  [5] = "minecraft:obsidian", [6] = "minecraft:chest", [7] = "minecraft:obsidian",
                  [9] = "minecraft:blaze_rod", [10] = "minecraft:ender_pearl", [11] = "minecraft:blaze_rod" } },
+    -- teintures et Wool teinte (sans forme en jeu)
+    { produit = "minecraft:blue_dye", n = 1, grille = { [1] = "minecraft:lapis_lazuli" } },
+    { produit = "minecraft:white_dye", n = 1, grille = { [1] = "minecraft:bone_meal" } },
+    { produit = "minecraft:light_blue_dye", n = 2, grille = { [1] = "minecraft:blue_dye", [2] = "minecraft:white_dye" } },
+    { produit = "minecraft:blue_wool", n = 1, grille = { [1] = "minecraft:white_wool", [2] = "minecraft:blue_dye" } },
+    { produit = "minecraft:light_blue_wool", n = 1, grille = { [1] = "minecraft:white_wool", [2] = "minecraft:light_blue_dye" } },
     { produit = "minecraft:glass_pane", n = 16,
       grille = { [1] = V, [2] = V, [3] = V, [5] = V, [6] = V, [7] = V } },
     { produit = "computercraft:computer_normal", n = 1,
@@ -890,12 +896,6 @@ function M.nouveau(opts)
       grille = { [1] = "minecraft:stick", [2] = "minecraft:stick", [6] = "minecraft:stick", [10] = "minecraft:stick" } },
     { produit = "minecraft:white_wool", n = 1, grille = { [1] = "minecraft:string", [2] = "minecraft:string",
       [5] = "minecraft:string", [6] = "minecraft:string" } },
-    -- teintures et Wool teinte (sans forme en jeu)
-    { produit = "minecraft:blue_dye", n = 1, grille = { [1] = "minecraft:lapis_lazuli" } },
-    { produit = "minecraft:white_dye", n = 1, grille = { [1] = "minecraft:bone_meal" } },
-    { produit = "minecraft:light_blue_dye", n = 2, grille = { [1] = "minecraft:blue_dye", [2] = "minecraft:white_dye" } },
-    { produit = "minecraft:blue_wool", n = 1, grille = { [1] = "minecraft:white_wool", [2] = "minecraft:blue_dye" } },
-    { produit = "minecraft:light_blue_wool", n = 1, grille = { [1] = "minecraft:white_wool", [2] = "minecraft:light_blue_dye" } },
     -- papier et Linking Tool (Functional Storage 1.5.7)
     { produit = "minecraft:paper", n = 3, grille = { [1] = "minecraft:sugar_cane",
       [2] = "minecraft:sugar_cane", [3] = "minecraft:sugar_cane" } },
