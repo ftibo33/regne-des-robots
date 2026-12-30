@@ -949,6 +949,10 @@ function M.nouveau(opts)
       grille = { [1] = "minecraft:stick", [2] = "minecraft:stick", [6] = "minecraft:stick", [10] = "minecraft:stick" } },
     { produit = "minecraft:white_wool", n = 1, grille = { [1] = "minecraft:string", [2] = "minecraft:string",
       [5] = "minecraft:string", [6] = "minecraft:string" } },
+    { produit = "mekanism:crusher", n = 1, reste = "minecraft:bucket", nReste = 2,
+      grille = { [1] = "minecraft:redstone", [2] = "mekanism:basic_control_circuit", [3] = "minecraft:redstone",
+                 [5] = "minecraft:lava_bucket", [6] = "mekanism:steel_casing", [7] = "minecraft:lava_bucket",
+                 [9] = "minecraft:redstone", [10] = "mekanism:basic_control_circuit", [11] = "minecraft:redstone" } },
     -- papier et Linking Tool (Functional Storage 1.5.7)
     { produit = "minecraft:paper", n = 3, grille = { [1] = "minecraft:sugar_cane",
       [2] = "minecraft:sugar_cane", [3] = "minecraft:sugar_cane" } },
@@ -1097,7 +1101,7 @@ function M.nouveau(opts)
         local cle = rec.mineuse and "mining_turtle" or rec.produit
         S.fabrique[cle] = (S.fabrique[cle] or 0) + m
         ajouter(rec.produit, m * rec.n)
-        if rec.reste then ajouter(rec.reste, m) end      -- le Bucket vide du Water Bucket
+        if rec.reste then ajouter(rec.reste, m * (rec.nReste or 1)) end      -- le Bucket vide du Water Bucket
         return true
       end
     end

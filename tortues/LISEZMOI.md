@@ -630,11 +630,18 @@ fait, elle fabrique ce qui manque avec ce qui dépasse les réserves :
   23 stone, la réserve de redstone + 3, et 25 bûches (35 tant que le massif de Drawers
   n'est pas plein). Recette (Functional Storage 1.5.7) : **2** Drawers 1x1, 2 blocs de
   quartz, 1 comparateur, 4 stone.
-- **2 Solar Generators et 8 Basic Universal Cable** (`K.colonieSolaire`, un par machine),
-  une fois l'Enrichment Chamber de la base au solaire et le GPS fini (son or passe
-  d'abord). L'Infuser fait les alliages et l'acier, un Solar Generator à la fois. Coût
-  des deux : 14 cuivre, 22 osmium, 6 or, 35 redstone, 4 fer, 12 verre au plus, 4 charbon ;
-  la réserve de 32 fers reste intacte. `K.COLONIE_SOLAIRES = 0` coupe seulement cette partie.
+- **3 Solar Generators et 8 Basic Universal Cable** (`K.colonieSolaire`, un pour le
+  Crusher, l'Infuser et la chambre), une fois l'Enrichment Chamber de la base au solaire
+  et le GPS fini (son or passe d'abord). L'Infuser fait les alliages et l'acier, un Solar
+  Generator à la fois. Coût des trois : 21 cuivre, 33 osmium, 9 or, environ 50 redstone,
+  5 fer, 18 verre au plus ; la réserve de 32 fers reste intacte.
+  `K.COLONIE_SOLAIRES = 0` coupe cette partie et le Crusher.
+- **Crusher** (`K.colonieBroyeur`), après les Solar Generators : 4 redstone, 2 Basic
+  Control Circuit, 1 Steel Casing (4 Steel Ingot, 4 verre, 1 osmium) et 2 Lava Buckets
+  (recette lue dans le code de Mekanism 1.21). L'Infuser fait les circuits et l'acier.
+  La lave vient du Porcelain Crucible (`K.creusetLave`), 4 Cobblestone par seau ; les
+  2 seaux vides sont rendus. Tant qu'elle les remplit, la pionnière ne brûle pas ses
+  Lava Buckets comme carburant (`etat.colonieLave`). `K.COLONIE_BROYEUR = false` le coupe.
 
 S'il ne manque que le bois et que le coffre du haut a au moins 64 charbons
 (`K.CHARBON_BAS`), les bûches nécessaires restent au dépôt au lieu d'être cuites
