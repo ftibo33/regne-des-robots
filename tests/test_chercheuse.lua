@@ -224,5 +224,24 @@ do
   finie(S, "")
 end
 
+print("8. arretee par le defaut de la PR 127 (table en double dans l'etat), puis corrigee et reprise")
+do
+  math.randomseed(11)
+  local S = nouvelle(0.15)
+  local f = io.open("tortues/chercheuse.lua", "r"); local bon = f:read("a"); f:close()
+  local mauvais, n = bon:gsub("genes = genes, origine", "genes = f.genes, origine", 1)
+  assert(n == 1)
+  local prog = S.dossier .. "/ancienne.lua"
+  f = io.open(prog, "w"); f:write(mauvais); f:close()
+  local ok, err = sim.lancer(S, prog)
+  verifier(not ok and tostring(err):find("repeated entries", 1, true), "l'ancien programme s'arrete comme en jeu")
+  local e, mariages = table_(S, "etat_chercheuse"), S.mariages
+  local avant = e and e.generation
+  verifier(avant and avant == mariages and #e.vitrine >= 1, "etat intact sur le disque, generation " .. tostring(avant))
+  lancer(S, "reprendre")
+  verifier(S.mariages > mariages and table_(S, "etat_chercheuse").generation == S.mariages, "elle continue le compte, rien de perdu")
+  finie(S, "apres reprise : ")
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)

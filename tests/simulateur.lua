@@ -1345,19 +1345,22 @@ function M.nouveau(opts)
   end
   S.fs = fs
 
-  local function ser(v, ind)
-    ind = ind or ""
+  -- comme CC:Tweaked : une meme table rencontree deux fois est refusee
+  local function ser(v, ind, vues)
+    ind, vues = ind or "", vues or {}
     if type(v) == "table" then
+      if vues[v] then error("Cannot serialize table with repeated entries", 0) end
+      vues[v] = true
       local p = {}
       for k, x in pairs(v) do
         local kk = type(k) == "string" and ("[%q]"):format(k) or ("[" .. tostring(k) .. "]")
-        p[#p + 1] = ind .. "  " .. kk .. " = " .. ser(x, ind .. "  ")
+        p[#p + 1] = ind .. "  " .. kk .. " = " .. ser(x, ind .. "  ", vues)
       end
       return "{\n" .. table.concat(p, ",\n") .. "\n" .. ind .. "}"
     elseif type(v) == "string" then return ("%q"):format(v)
     else return tostring(v) end
   end
-  S.textutils = { serialize = ser,
+  S.textutils = { serialize = function(v) return ser(v) end,
     unserialize = function(s) local f = load("return " .. s); return f and f() end }
   return S
 end
