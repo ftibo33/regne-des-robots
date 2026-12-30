@@ -499,6 +499,35 @@ for _, auDepot in ipairs({ 0, 64 }) do
 end
 verifier(passages[0] > 2 * passages[64], ("ramassages : %d (depot vide), %d (64 au depot)"):format(passages[0], passages[64]))
 
+print("21b2. bois en terrasses, plus haut que la base : les pousses sont ramassees sur le relief")
+do
+  local HAUT = function(x, z) return x >= 5 and z <= -8 and (x >= 15 and 2 or 1) or 0 end
+  local S = base({ pousses = 6, monde = function(x, y, z)
+    local h = HAUT(x, z)
+    if y == h - 1 then return { name = "minecraft:grass_block" } end
+    if y < h - 1 and y >= -3 then return { name = "minecraft:dirt" } end
+    if y < -3 then return { name = "minecraft:stone" } end
+  end })
+  S.carbu.inv[1].count = 512
+  S.sol = {}
+  local n = 0
+  for _, x in ipairs({ 8, 12, 16, 20 }) do for _, z in ipairs({ -10, -14, -18 }) do
+    -- (x + 2, z - 1) : terrasse intacte ; (x, z + 1) : couloir, creuse a y = 0
+    S.sol[cle(x + 2, HAUT(x, z), z - 1)] = { { name = POUSSE, count = 2 } }
+    S.sol[cle(x, 0, z + 1)] = { { name = POUSSE, count = 1 } }
+    n = n + 3
+  end end
+  S.fin = 6 * 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  intacte(S, "")
+  local restes = 0
+  for _, l in pairs(S.sol) do for _, it in ipairs(l) do if it.name == POUSSE then restes = restes + it.count end end end
+  verifier(restes <= n / 4, ("pousses laissees au sol : %d / %d"):format(restes, n))
+  verifier(arbresDebout(S) >= 10, "le bois reste plante : " .. arbresDebout(S))
+  verifier(S.t.fuel > 0, "carburant restant " .. S.t.fuel)
+end
+
 print("21c. Shears au depot : elle cueille des feuilles en coupant, sans carburant en plus, et s'arrete a 64")
 local SHEARS, MODEM = "minecraft:shears", "computercraft:wireless_modem_normal"
 local function feuillage(S)
@@ -544,6 +573,69 @@ for _, cas in ipairs({ { nom = "sans Shears", sans = true }, { nom = "coffre" },
   intacte(S, "")
 end
 verifier(depenses["coffre"] <= depenses["sans Shears"], ("deplacements : %d avec, %d sans"):format(depenses["coffre"], depenses["sans Shears"]))
+
+print("21g. plus aucune pousse sur elle : elle en reprend au depot (coffre ou Controller)")
+for _, controleur in ipairs({ false, true }) do
+  local quoi = controleur and "Controller : " or "coffre : "
+  local S = base({ pousses = 0 })
+  S.depot.inv[1] = { name = "minecraft:coal", count = 5 }
+  S.depot.inv[7] = { name = POUSSE, count = 40 }
+  if controleur then
+    S.bloc(0, 0, -1).name = "functionalstorage:storage_controller"
+    S.tampon.inv[1] = { name = "minecraft:sand", count = 3 }
+  end
+  S.fin = 3600
+  local ok, err = lancer(S)
+  local tout = table.concat(S.sortie, "\n")
+  verifier(ok, quoi .. "tourne sans erreur " .. tostring(err))
+  verifier(tout:find("16 pousse%(s%) reprise%(s%) au depot") ~= nil, quoi .. "16 pousses reprises")
+  verifier(arbresDebout(S) >= 10, quoi .. "elle plante (" .. arbresDebout(S) .. ")")
+  if controleur then verifier(compte(S.tampon.inv, nom("minecraft:sand")) == 3 and compte(S.tampon.inv, nom(POUSSE)) == 0,
+    quoi .. "coffre a cuire comme avant") end
+  intacte(S, quoi)
+end
+
+print("21g2. nee sans modem : elle prend celui du depot et le garde")
+do
+  local S = base({ pousses = 16 })
+  local M = "computercraft:wireless_modem_normal"
+  if S.t.gauche == M then S.t.gauche = nil end
+  if S.t.droite == M then S.t.droite = nil end
+  os.execute(("cp tortues/radio.lua %s/"):format(S.dossier))
+  S.depot.inv[5] = { name = M, count = 1 }
+  S.fin = 3600
+  local ok, err = lancer(S)
+  verifier(ok, "tourne sans erreur " .. tostring(err))
+  verifier(S.t.gauche == M or S.t.droite == M, "modem equipe")
+  verifier(table.concat(S.sortie, "\n"):find("Modem pris", 1, true) ~= nil and compte(S.depot.inv, nom(M)) == 0, "pris au depot")
+end
+
+print("21h. Crook en poche et a court de pousses : les feuilles sont cassees au Crook")
+do
+  local resultats = {}
+  for _, crook in ipairs({ false, true }) do
+    local S = base({ pousses = 6 })
+    S.t.gauche, S.t.droite = "computercraft:wireless_modem_normal", "minecraft:diamond_pickaxe"
+    S.depot.inv[1] = { name = "minecraft:coal", count = 5 }
+    if crook then S.ajouter("exdeorum:crook", 1) end
+    local f = assert(io.open(S.dossier .. "/vers", "w")); f:write("{ livres = 8 }"); f:close()
+    S.fin = 4 * 3600
+    local ok, err = lancer(S)
+    local quoi = crook and "avec Crook : " or "sans : "
+    verifier(ok, quoi .. "tourne sans erreur " .. tostring(err))
+    resultats[crook] = { pousses = compte(S.depot.inv, nom(POUSSE)) + compte(S.t.inv, nom(POUSSE)), crook = S.cassees or 0 }
+    if crook then
+      local total = compte(S.t.inv, nom("exdeorum:crook")) + (S.t.gauche == "exdeorum:crook" and 1 or 0)
+      verifier(total == 1, quoi .. "le Crook n'est pas perdu")
+      verifier(S.t.gauche == "computercraft:wireless_modem_normal" or S.t.droite == "computercraft:wireless_modem_normal",
+        quoi .. "modem remis")
+    end
+    intacte(S, quoi)
+  end
+  verifier(resultats[true].crook > 20, "feuilles cassees au Crook (" .. resultats[true].crook .. ")")
+  verifier(resultats[true].pousses > resultats[false].pousses,
+    ("plus de pousses : %d contre %d"):format(resultats[true].pousses, resultats[false].pousses))
+end
 
 print("21f. Crook au depot : un chene a part, un Silkworm, 8 String, puis elle s'arrete")
 do

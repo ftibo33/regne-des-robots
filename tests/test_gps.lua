@@ -121,6 +121,50 @@ do
   verifier(not lireFichier(S.dossier .. "/base_gps"), "pas d'etat GPS")
 end
 
+print("4. colonie : pas de seconde constellation ; elle dit au central sa base et ses filles")
+do
+  local S = base({ or_ = 40, yeux = 5 })
+  local prog = S.dossier .. "/essai.lua"
+  local code = lireFichier(PROG):gsub('if args%[1%] == "gps" then', [[if args[1] == "essai" then
+    for _, colonie in ipairs({ false, true }) do
+      etat = { x = 0, y = 0, z = 0, dir = 0, type = "base", mode = "base", base = true, surface = { colonie = colonie } }
+      print(("colonie=%%s voulu=%%s regle=%%s or=%%d"):format(tostring(colonie), tostring(K.gpsVoulu()), tostring(K.gpsRegle()), K.orVoulu()))
+    end
+    local b, f, n = K.famille()
+    print(K.nom("central") .. " " .. tostring(n and n.bucheronne2) .. " " .. os.getComputerLabel())
+    os.setComputerLabel("pionniere3"); print("ensuite " .. K.nom("mineuse"))
+    etat.surface.colonie = false; print("principale " .. K.nom("mineuse"))
+    table.sort(f)
+    print("base " .. tostring(b) .. " filles " .. table.concat(f, ","))
+    return
+  end
+  if args[1] == "gps" then]], 1)
+  local f = io.open(prog, "w"); f:write(code); f:close()
+  f = io.open(S.dossier .. "/base_central", "w"); f:write("{ ordi = true, id = 11 }"); f:close()
+  f = io.open(S.dossier .. "/usine", "w"); f:write("{ roles = { bucheronne = 12, fermiere = 13, mineuse = true } }"); f:close()
+  local ok, err = sim.lancer(S, prog, "essai")
+  local tout = table.concat(S.sortie, "\n")
+  verifier(ok, "sans erreur " .. tostring(err))
+  verifier(tout:find("colonie=false voulu=true regle=false or=%d%d"), "base ordinaire : GPS voulu\n" .. tout)
+  verifier(tout:find("colonie=true voulu=false regle=true or=0", 1, true), "colonie : ni GPS ni or a chercher pour lui")
+  verifier(tout:find("base 11 filles 12,13", 1, true), "base et filles")
+  verifier(tout:find("central2 12 pionniere2", 1, true) and tout:find("ensuite mineuse3", 1, true)
+    and tout:find("principale mineuse1", 1, true), "noms : numero de la base, 1 pour la principale")
+end
+
+print("4b. numero du central note -1 par une ancienne version : relu au passage suivant")
+do
+  local S = base({ or_ = 40, yeux = 5 })
+  sim.lancer(S, PROG, "central")
+  local c = lireFichier(S.dossier .. "/base_central")
+  local bon = tonumber(c:match('%["id"%] = (%-?%d+)'))
+  local f = io.open(S.dossier .. "/base_central", "w"); f:write((c:gsub('(%["id"%] = )%-?%d+', "%1-1"))); f:close()
+  sim.lancer(S, PROG, "gps")
+  local lu = tonumber((lireFichier(S.dossier .. "/base_central") or ""):match('%["id"%] = (%-?%d+)'))
+  verifier(bon and bon >= 0 and lu == bon, ("numero relu : %s (attendu %s)"):format(tostring(lu), tostring(bon)))
+  verifier(S.t.x == 0 and S.t.y == 0 and S.t.z == 0 and not S.casse, "de retour a la base, rien de casse")
+end
+
 print("5. modem Ender equipe par erreur, etabli equipe, deux modems dans l'inventaire")
 do
   local S = base({ or_ = 40, yeux = 5 })

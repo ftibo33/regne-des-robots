@@ -795,6 +795,20 @@ function M.nouveau(opts)
       grille = { [1] = "minecraft:blaze_rod", [2] = "minecraft:white_wool", [3] = "minecraft:blaze_rod",
                  [5] = "minecraft:obsidian", [6] = "minecraft:chest", [7] = "minecraft:obsidian",
                  [9] = "minecraft:blaze_rod", [10] = "minecraft:ender_pearl", [11] = "minecraft:blaze_rod" } },
+    { produit = "enderstorage:ender_chest", n = 1,
+      grille = { [1] = "minecraft:blaze_rod", [2] = "minecraft:blue_wool", [3] = "minecraft:blaze_rod",
+                 [5] = "minecraft:obsidian", [6] = "minecraft:chest", [7] = "minecraft:obsidian",
+                 [9] = "minecraft:blaze_rod", [10] = "minecraft:ender_pearl", [11] = "minecraft:blaze_rod" } },
+    { produit = "enderstorage:ender_chest", n = 1,
+      grille = { [1] = "minecraft:blaze_rod", [2] = "minecraft:light_blue_wool", [3] = "minecraft:blaze_rod",
+                 [5] = "minecraft:obsidian", [6] = "minecraft:chest", [7] = "minecraft:obsidian",
+                 [9] = "minecraft:blaze_rod", [10] = "minecraft:ender_pearl", [11] = "minecraft:blaze_rod" } },
+    -- teintures et Wool teinte (sans forme en jeu)
+    { produit = "minecraft:blue_dye", n = 1, grille = { [1] = "minecraft:lapis_lazuli" } },
+    { produit = "minecraft:white_dye", n = 1, grille = { [1] = "minecraft:bone_meal" } },
+    { produit = "minecraft:light_blue_dye", n = 2, grille = { [1] = "minecraft:blue_dye", [2] = "minecraft:white_dye" } },
+    { produit = "minecraft:blue_wool", n = 1, grille = { [1] = "minecraft:white_wool", [2] = "minecraft:blue_dye" } },
+    { produit = "minecraft:light_blue_wool", n = 1, grille = { [1] = "minecraft:white_wool", [2] = "minecraft:light_blue_dye" } },
     { produit = "minecraft:glass_pane", n = 16,
       grille = { [1] = V, [2] = V, [3] = V, [5] = V, [6] = V, [7] = V } },
     { produit = "computercraft:computer_normal", n = 1,
@@ -1340,7 +1354,8 @@ function M.lancer(S, fichier, ...)
         f:close()
       end,
       reboot = function() S.reboots = (S.reboots or 0) + 1; error("REDEMARRAGE_SIMULE", 0) end,
-      getComputerLabel = function() return S.etiquette end }, { __index = os }),
+      getComputerLabel = function() return S.etiquette end,
+      setComputerLabel = function(l) S.etiquette = l end }, { __index = os }),
   }, { __index = _G })
   -- S.reglages = { NOM = valeur } remplace « local NOM = ... » dans le
   -- programme (pour accelerer certains tests)

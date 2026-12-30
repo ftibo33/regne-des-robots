@@ -118,6 +118,36 @@ for _, pas in ipairs({ 20000, 1777 }) do
   verifier(not S.casse, "rien de protege casse")
 end
 
+-- le numero de la base se lit dans le nom, comme dans une colonie
+do
+  local prog, k = lireFichier("tortues/pionniere.lua"):gsub("  if not K%.colonie%(%) then return 1 end\n", "", 1)
+  assert(k == 1)
+  local f = io.open(PROG, "w"); f:write(prog); f:close()
+end
+print("1b. colonie : la laine est teinte, bleue a la base 2, bleu clair a la base 3 ; jamais un coffre blanc")
+for base, extra in pairs({ [2] = { "minecraft:lapis_lazuli", 2 }, [3] = { "minecraft:lapis_lazuli", 1, "minecraft:bone_meal", 1 } }) do
+  local quoi = "base " .. base .. " : "
+  local L = { table.unpack(TOUT) }
+  local S = partie(L, true)
+  S.etiquette = "pionniere" .. base
+  S.depot.inv[50] = { name = FIL, count = 8 }
+  local function journal() return (lireFichier(S.dossier .. "/journal.old") or "") .. (lireFichier(S.dossier .. "/journal") or "") end
+  verifier(jouer(S, 60, 4000, function() return journal():find("Lapis Lazuli 0 /", 1, true) end), quoi .. "elle attend le Lapis Lazuli")
+  verifier(not mineuseNee(S) and nb(S.depot.inv, COFFRE) == 0, quoi .. "pas de coffre blanc en attendant")
+  for i = 1, #extra, 2 do S.depot.inv[50 + i] = { name = extra[i], count = extra[i + 1] } end
+  verifier(jouer(S, 80, 4000, mineuseNee), quoi .. "la mineuse est nee")
+  local c = base == 2 and "minecraft:blue_wool" or "minecraft:light_blue_wool"
+  verifier((S.fabrique or {})[c] == 2 and etat(S).couleurCoffres .. "_wool" == c:sub(11), quoi .. "2 " .. c)
+end
+do
+  local S = partie({ { COFFRE, 2 }, TOUT[4], TOUT[5] }, true)
+  S.etiquette = "pionniere2"
+  jouer(S, 15, 5000, mineuseNee)
+  verifier(not mineuseNee(S) and (lireFichier(S.dossier .. "/journal") or ""):find("couleur inconnue", 1, true),
+    "colonie, 2 coffres venus d'ailleurs : pas utilises, elle le dit")
+end
+os.execute("cp tortues/pionniere.lua " .. PROG)
+
 print("2. les 2 Ender Chests du kit sont la : ni Crook ni sortie")
 do
   local S = partie({ { COFFRE, 2 }, TOUT[4], TOUT[5] }, true)

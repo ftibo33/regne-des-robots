@@ -85,7 +85,7 @@ pionniere base
 
 **Journal sur disque.** Chaque message de la pionnière est aussi écrit dans le fichier `journal` (heure réelle, jour du jeu, position). `pionniere journal [n]` affiche les n dernières lignes (20 par défaut) ; `edit journal` et `edit journal.old` donnent tout. Le fichier est borné : au-delà de 24 000 octets il devient `journal.old` (l'ancien est écrasé). Un message identique répété n'est écrit qu'à sa 1re, 2e, 10e, 100e... fois, avec « (repete N fois) ». Le journal n'est ni effacé par `annuler` ni touché par `maj`.
 
-**Jalons.** Les grandes étapes (début de la base, atelier, central, naissance de chaque tortue, GPS, machines Mekanism, premier Steel Dust, Linking Tool, Ender Chests, Sugar Cane, première récolte de perles, premier arbre coupé, kit de colonie complet...) sont aussi notées dans un fichier à part, `jalons`, une ligne datée la première fois seulement : `2026-12-25 09:10 j12 GPS en place (4 hotes)`. Il n'a pas de rotation, donc rien ne s'y perd, et il reste petit puisque chaque étape n'y entre qu'une fois. Chaque tortue écrit le sien sur son propre disque (jamais sur la disquette du central). `pionniere jalons`, `bucheronne jalons` et `fermiere jalons` l'affichent ; `outils/journaux.sh` (choix 5) réunit ceux de toutes les tortues, dans l'ordre, depuis le terminal du PC et sans arrêter personne, avec le nom et le numéro de chacune (`colonie #12` ; nom recopié par `radio.lua` dans le fichier `nom`). Quand un rôle a plusieurs tortues, les choix 1 à 4 et 6 demandent laquelle. Ajouter une étape : `K.jalon("Texte fixe", "détail variable")` (`jalon(...)` chez les deux autres), sans parenthèse dans le texte fixe. Une partie commencée avant cette version n'a pas ses étapes passées : une étape qui se reproduit y est notée à sa prochaine occurrence. Test : `lua tests/test_jalons.lua`.
+**Jalons.** Les grandes étapes (début de la base, atelier, central, naissance de chaque tortue, GPS, machines Mekanism, premier Steel Dust, Linking Tool, Ender Chests, Sugar Cane, première récolte de perles, premier arbre coupé, kit de colonie complet...) sont aussi notées dans un fichier à part, `jalons`, une ligne datée la première fois seulement : `2026-12-25 09:10 j12 GPS en place (4 hotes)`. Il n'a pas de rotation, donc rien ne s'y perd, et il reste petit puisque chaque étape n'y entre qu'une fois. Chaque tortue écrit le sien sur son propre disque (jamais sur la disquette du central). `pionniere jalons`, `bucheronne jalons` et `fermiere jalons` l'affichent ; `outils/journaux.sh` (choix 5) réunit ceux de toutes les tortues, dans l'ordre, depuis le terminal du PC et sans arrêter personne, avec le nom de chacune (`bucheronne2` ; nom recopié par `radio.lua` dans le fichier `nom`). Quand un rôle a plusieurs tortues, les choix 1 à 4 et 6 demandent laquelle. À chaque question, on peut ajouter après le numéro `-30` (les 30 dernières lignes) ou `-r drawer` (recherche, majuscules ou non), ou les deux (`1 -r drawer -30`) ; `journal.old` est alors lu aussi. Ajouter une étape : `K.jalon("Texte fixe", "détail variable")` (`jalon(...)` chez les deux autres), sans parenthèse dans le texte fixe. Une partie commencée avant cette version n'a pas ses étapes passées : une étape qui se reproduit y est notée à sa prochaine occurrence. Test : `lua tests/test_jalons.lua`.
 
 **Choix du réseau.** Tant qu'il reste une tortue de base à fabriquer et que le fer manque, elle reste au fond jusqu'à avoir 3 diamants (ou une pioche en diamant au dépôt), puis monte aussitôt au réseau haut, sans attendre `K.ETAPES_MIN`.
 
@@ -236,7 +236,7 @@ L'ordinateur central se pose **au sol, juste derrière le coffre de dépôt**, e
 2. Base comme d'habitude, avec l'atelier, et **2 cases libres derrière le coffre de dépôt**.
 3. Mets dans la tortue ou le coffre de dépôt : 4 redstone, 1 disquette, au moins 6 verres (ou du sable). Pas besoin de cobblestone : sans elle, elle va en miner devant la base.
 4. Tape `pionniere central`. Elle cuit la stone (quelques minutes), fabrique, part par la gauche, pose le lecteur puis l'ordinateur derrière le dépôt et revient.
-5. À vérifier : l'ordinateur allumé affiche « Ordinateur central », il s'appelle `central` (`label get`), `ls` montre `central.lua`, `maj.lua`, `startup.lua`, `role` ; la disquette est dans le lecteur ; aucun coffre cassé ; la tortue revenue face à la carrière.
+5. À vérifier : l'ordinateur allumé affiche « Ordinateur central », il s'appelle `central`, puis `central1` une fois que la pionnière lui a parlé (`label get`), `ls` montre `central.lua`, `maj.lua`, `startup.lua`, `role` ; la disquette est dans le lecteur ; aucun coffre cassé ; la tortue revenue face à la carrière.
 6. Redémarre l'ordinateur (Ctrl+R) : il doit relancer `central` tout seul.
 7. Redémarre la tortue (Ctrl+R) pendant qu'elle est derrière la base : elle doit rentrer et finir.
 
@@ -278,7 +278,7 @@ Un coffre, une pioche en diamant, un ordinateur, des planches ou des bâtons dé
 1. elle fabrique les pièces une à une, puis la Mining Turtle ;
 2. elle part par le couloir des fours, passe au-dessus du lecteur et **réécrit la disquette** : en plus du central, elle y met `fermiere.lua` (elle le porte, `maj` le lui installe) et le rôle à donner (`role_tortue`) ;
 3. elle avance au-dessus du berceau, pose la tortue en dessous, lui donne 16 charbons et sa **dotation** (pour une fermière : toutes les graines d'Ender Tendril du dépôt), puis l'allume ;
-4. au démarrage, la tortue neuve lit la disquette : elle retient son rôle (`fermiere`), copie `fermiere.lua` et `maj.lua`, écrit son `startup.lua`, se nomme `fermiere-<numéro>`, brûle son charbon, puis lance `fermiere` ;
+4. au démarrage, la tortue neuve lit la disquette : elle retient son rôle (`fermiere`), copie `fermiere.lua` et `maj.lua`, écrit son `startup.lua`, se nomme `fermiere1` (son rôle et le numéro de la base), brûle son charbon, puis lance `fermiere` ;
 5. la pionnière revient à la base et note la tortue dans son fichier `usine`.
 
 Si le berceau est déjà occupé (la tortue précédente n'est pas partie), elle range la Mining Turtle au dépôt et le dit ; elle la reprendra au lancement suivant sans en refabriquer une.
@@ -294,7 +294,7 @@ La même disquette sert à tout le monde : l'ordinateur central démarre toujour
 3. Tape `pionniere tortue`. Elle cuit la stone si besoin, fabrique, part par la gauche, passe derrière le lecteur et revient.
 4. À vérifier :
    - une Mining Turtle (avec sa pioche) au sol derrière le lecteur, allumée ;
-   - en l'ouvrant : « Nouvelle tortue : fermiere-<numéro> », puis le message de la fermière ; `label get` donne `fermiere-<numéro>` ; `ls` montre `fermiere.lua`, `maj.lua`, `startup.lua`, `role` ; elle a du carburant (`refuel 0`, ou la ligne « Carburant ») ;
+   - en l'ouvrant : « Nouvelle tortue : fermiere1 », puis le message de la fermière ; `label get` donne `fermiere1` ; `ls` montre `fermiere.lua`, `maj.lua`, `startup.lua`, `role` ; elle a du carburant (`refuel 0`, ou la ligne « Carburant ») ;
    - l'ordinateur central toujours en central après un Ctrl+R ;
    - aucun coffre cassé, la pionnière revenue face à la carrière.
 5. Ctrl+R sur la tortue neuve : elle relance `fermiere` sans se réinstaller.
@@ -308,6 +308,10 @@ Chaque tortue qui porte un **modem sans fil** envoie son état au central : au d
 **La fermière** équipe un modem sans fil s'il y en a un dans son inventaire, et s'annonce au démarrage.
 
 **L'écran du central** montre le nombre de tortues, les muettes (rien reçu depuis 5 minutes), et pour chacune : nom, activité, position, carburant, puis depuis quand on a de ses nouvelles et son dernier message.
+
+**Plusieurs bases.** Les modems Ender portent partout : chaque central entend les tortues de toutes les bases. La pionnière joint à son état le numéro de son central (`base`, fichier `base_central`) et ceux des tortues qu'elle a fabriquées (`filles`, fichier `usine`). Un central ne garde que les siennes ; les autres vont dans son fichier `ailleurs`, et `maj tout` ne les touche pas. Une tortue que personne ne réclame (éclaireuse) reste visible sur tous les centraux. Chaque central s'annonce sous le nom `central-<numéro>` : rednet refuse deux fois le même nom (« Hostname in use »).
+
+**Noms.** Une tortue s'appelle par son rôle et le numéro de sa base : `pionniere1`, `bucheronne1`, `central1` à la base principale, `pionniere2`, `bucheronne2`, `central2` à la première colonie, et ainsi de suite. Une colonie lit son numéro dans le nom de sa pionnière (`label set pionniere3`, ou `pionniere colonie 3`), sinon c'est la 2. Le numéro d'ordinateur donné par le jeu, qui change à chaque partie, sert seulement en interne. La pionnière envoie la liste des noms avec son état ; le central l'affiche, prend le sien et envoie à chaque tortue déjà née un ordre `nom` (il faut que son `radio.lua` soit à jour : `maj tout`). Une bûcheronne née sans modem, donc invisible au central, en prend un au dépôt dès qu'il y en a un.
 
 ### Tester le registre en jeu
 
@@ -323,7 +327,7 @@ Chaque tortue qui porte un **modem sans fil** envoie son état au central : au d
 
 Plus besoin d'aller voir une tortue pour lui faire un `maj` (par exemple la mineuse nomade, loin sous l'océan). Sur le **clavier de l'ordinateur central**, la ligne de commande est en bas de l'écran :
 
-- `maj mineuse` : met à jour la tortue dont le nom ou le rôle contient « mineuse ». On peut aussi viser un numéro (`maj 12`) ou toutes les tortues du registre (`maj tout`).
+- `maj mineuse` : met à jour la tortue dont le nom ou le rôle contient « mineuse ». On peut aussi viser un nom exact (`maj bucheronne1`) ou toutes les tortues du registre (`maj tout`).
 - `maj mineuse ma-branche` : prend les fichiers d'une branche (pour tester une PR).
 - `annuler mineuse` (ou `annuler tout`) : retire l'ordre en attente.
 
@@ -395,6 +399,7 @@ But : ne jamais manquer de charbon. Une tortue dédiée cultive des chênes ; la
 
 **Pousses, déchets, restes de cime** (PR « récolter plus de bois ») :
 - Les feuilles d'un arbre coupé se décomposent en 1 à 2 minutes et lâchent des pousses, des bâtons et des pommes, qui restent 5 minutes par terre. Si le stock de pousses est sous 4, le passage est mis en file : elle continue de couper les arbres suivants, puis, 150 s après la coupe (et avant 280 s, les objets disparaissent à 5 min), elle **survole à y = 1 la cime (5 x 5 sans les coins)** et ramasse ce qui est au sol (`suckDown`), environ 25 de carburant pour 2 pousses, contre 90 pour balayer les feuilles. Le balayage n'a lieu que si le stock de pousses est à 0 (`POUSSES_MIN = 1`).
+- **Terrain plus haut que la base** : elle plante et circule toujours à la hauteur de la base (y = 0), donc dans des couloirs creusés si le bois est plus haut. Le ramassage suit le relief (`suivreSol`) : elle monte sur les terrasses, jusqu'à y = 5 (`H_TALUS`), et ramasse devant elle et dessous.
 - **Restes de cime** : le détecteur de feuilles persistantes (environ 50 de carburant) ne tourne plus après chaque arbre : seulement quand un suivi de branches a été interrompu (budget ou carburant), à la tournée suivante. Priorité de Frank : la production avant l'entretien du boisé.
 - **Bois hérité** (`CIMES`, colonie) : la pionnière ne coupe que les troncs, donc des bûches restent en l'air. Si, à sa première tournée, la bûcheronne trouve une pousse ou 3 troncs déjà en place, elle survole une fois tout le bois après ses tournées (y 3 à 15, allées d'est en ouest, jamais dans l'axe des troncs) et suit chaque bûche vue. Environ 400 de carburant par tournée, environ 2 200 en tout au simulateur (28 Coal). Reprise à l'allée suivante après un arrêt. `bucheronne cimes` relance ce survol à la main. Journal : « Buches en l'air : N recuperee(s) » ; jalon « Bois nettoye ».
 - **Arbres naturels** croisés en route : les bûches rencontrées sont notées et suivies si un de ses emplacements est proche.
@@ -409,7 +414,7 @@ But : ne jamais manquer de charbon. Une tortue dédiée cultive des chênes ; la
 ### Tester la bûcheronne en jeu
 
 1. Fusionne la PR. Dans la pionnière : `maj`. Mets 8 à 16 pousses de chêne au coffre de dépôt, puis `pionniere tortue bucheronne`.
-2. La tortue neuve s'installe seule (« Nouvelle tortue : bucheronne-<numéro> ») et plante ses premières pousses.
+2. La tortue neuve s'installe seule (« Nouvelle tortue : bucheronne1 ») et plante ses premières pousses.
 3. Accélère avec `/time set` ou attends ; `bucheronne etat` montre l'âge de chaque pousse. Un arbre adulte est coupé à la tournée suivante (Ctrl+T puis `bucheronne` pour en forcer une).
 4. Les bûches arrivent au dépôt ; `pionniere atelier veille` les cuit : le coffre du haut se remplit de charbon de bois.
 
@@ -441,6 +446,8 @@ Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A
 - **Atelier** : le cuivre est jeté (inutile aux tortues) par la pionnière comme par la fermière. Pour le garder un jour : retire-le de `JETER` (pionnière) et de `INUTILES` (fermière). La tortue fait le plein jusqu'à 2000 (`CIBLE_CARBURANT`) dans le coffre du haut, mais laisse toujours 32 charbons aux fours (`RESERVE_FOURS`) quand son trajet n'en demande pas plus. Les fours en cours de cuisson continuent sans elle et elle récupère les produits au passage suivant.
 
 ## Constellation GPS (`pionniere gps`)
+
+Une seule constellation pour toutes les bases (`K.gpsVoulu`) : une colonie n'en pose pas, sinon `gps.locate` mélangerait deux jeux d'hôtes aux repères différents.
 
 Voir « Constellation GPS » dans `docs/installation.md` : 4 ordinateurs hôtes avec modems Ender, fabriqués et posés par la pionnière à un passage à la base (un hôte par passage), dans le repère de la base. Code : section « Constellation GPS » de `pionniere.lua` (`K.gps`, `K.poserHoteGps`, positions dans `K.GPS_HOTES`), `radio.localiser()` dans `radio.lua` pour se localiser, programme de l'hôte écrit par le `startup.lua` de la disquette (fichier `gps_hote`). État dans le fichier `base_gps`. Tests : `lua5.4 tests/test_gps.lua`.
 
@@ -520,10 +527,13 @@ Quand la bûcheronne et la fermière sont nées et qu'il manque des Ender Chests
 - **La laine vient de String** (plus de mouton) : la pionnière fabrique un Crook (4 Stick) et le met au dépôt ; 4 String font 1 Wool blanche.
 - **Essayer sans nouvelle partie** : Ctrl+T sur la gardienne, `pionniere laine`, puis `pionniere reprendre`. Elle fabrique 2 Ender Chests de plus ; la mineuse n'est pas touchée.
 - **Même couleur** : la couleur de la laine donne la couleur du coffre. Il faut 2 laines de la même couleur, sinon les deux coffres ne partagent pas leur contenu.
+- **Une couleur par base** : deux bases aux coffres de même couleur mélangeraient leurs contenus, à n'importe quelle distance. La base principale garde sa laine sans la teindre (blanche ; les coffres de `mineuse1`, faits avec la laine d’un mouton, sont gris foncé), la base 2 teint sa laine en bleu (2 Lapis Lazuli), la base 3 en bleu clair (1 Lapis Lazuli et 1 Bone Meal). Pas encore de couleur prévue au-delà (`K.LAINES`). Dans une colonie, des Ender Chests posés au dépôt par quelqu'un d'autre ne sont pas utilisés : le jeu ne dit pas leur couleur.
 - **Rien n'est abîmé** : elle suit le relief à 2 blocs du sol, ne creuse que feuilles et herbes, et contourne la base et le bois de la bûcheronne (`K.LAINE_INTERDIT`). Au tout dernier recours, si aucun chemin n'existe, elle rentre en ligne droite comme la récolte de sable.
 - **Obsidienne** : pendant sa sortie en surface, la pionnière remplit aussi un seau à la rivière (elle fabrique un 2e Bucket si elle a 5 fers, pour continuer à récolter la lave). Au fond, quand une source de lave est juste sous elle, elle recule d'une case, verse l'eau à la place qu'elle vient de quitter, reprend l'eau, puis creuse l'obsidienne. L'eau reste enfermée dans cette seule case (roche ou cobblestone devant, tortue derrière). Si le jeu s'arrête à ce moment, elle la reprend au redémarrage ; si le seau échoue, elle bouche la case avec une cobblestone. Celle qu'elle croise toute faite est creusée comme un minerai. `K.OBSIDIENNE_FAIRE = false` coupe le versement.
 - **Essayer l'obsidienne** : pose une autre Mining Turtle au-dessus d'une source de lave, la case derrière elle libre, avec un Water Bucket et une Cobblestone, puis tape `pionniere obsidienne`.
 - **Couper** : `K.LAINE = false`.
+
+**Pousses à court** (bûcheronne). Sous 4 pousses sur elle, elle en reprend au dépôt (jusqu'à 16). Si elle a le Crook, elle casse avec lui les feuilles à portée du tronc (sans carburant) et balaie la cime dès qu'elle a moins de 4 pousses : Ex Deorum tire alors le butin de la feuille deux fois. Tant que le dépôt a moins de 64 pousses, elle ramasse aussi au sol, même avec des Shears si elle a déjà assez de feuilles.
 
 ## L'arbre à vers (bûcheronne, mod Ex Deorum)
 

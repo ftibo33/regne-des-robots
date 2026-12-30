@@ -296,7 +296,7 @@ do
   verifier(lireFichier(r.D .. "/maj.lua") ~= nil, "maj.lua copie")
   verifier((lireFichier(r.D .. "/role") or ""):find("fermiere") ~= nil, "role fermiere memorise")
   verifier((lireFichier(r.D .. "/startup.lua") or ""):find("fermiere.lua") ~= nil, "startup.lua lance la fermiere")
-  verifier(r.etiquette == "fermiere-12", "nommee fermiere-12 : " .. tostring(r.etiquette))
+  verifier(r.etiquette == "fermiere1", "nommee fermiere1 : " .. tostring(r.etiquette))
   verifier(r.brule == 1, "charbon brule")
   verifier(r.lances[1] == "/startup.lua", "demarre son programme")
   verifier(lireFichier(r.D .. "/central.lua") == nil, "pas de central.lua sur la tortue")

@@ -304,6 +304,55 @@ local function remettreModem()
 end
 
 -- Etat envoye au central (au plus toutes les 30 s, sauf force).
+-- Deux bases sur la meme radio (les modems Ender portent partout) : la pionniere
+-- dit au central quelle est sa base (numero de l'ordinateur qu'elle a pose) et
+-- quelles tortues elle a fabriquees. Chaque central ne garde que les siennes.
+--
+-- Noms : le role suivi du numero de la base (pionniere1, bucheronne1, central1 ;
+-- pionniere2... a la premiere colonie). Le numero d'ordinateur du jeu reste
+-- interne : il change a chaque partie. La base principale est la 1 ; une colonie
+-- lit le sien dans son propre nom (`pionniere colonie 3`), sinon c'est la 2
+-- (le 1 est a la base principale).
+function K.numeroBase()
+  if not K.colonie() then return 1 end
+  local n = tonumber(((os.getComputerLabel and os.getComputerLabel()) or ""):match("^%a+(%d+)$"))
+  return n and n >= 2 and n or 2
+end
+function K.nom(role) return role .. K.numeroBase() end
+function K.seNommer()
+  local nom = K.nom("pionniere")
+  if not os.setComputerLabel or os.getComputerLabel() == nom then return end
+  os.setComputerLabel(nom)
+  if radio.noterNom then radio.noterNom() end
+end
+
+function K.famille()
+  local f = K.familleLue
+  if not f or os.clock() - f.t > 60 or os.clock() < f.t then
+    f = { t = os.clock() }
+    local function lire(nom)
+      if not fs.exists(nom) then return {} end
+      local h = fs.open(nom, "r")
+      local t = textutils.unserialize(h.readAll())
+      h.close()
+      return type(t) == "table" and t or {}
+    end
+    local id = lire(K.FICHIER_CENTRAL).id
+    if type(id) == "number" and id >= 0 then
+      K.seNommer()
+      f.base, f.filles, f.noms = id, {}, { [K.nom("pionniere")] = os.getComputerID() }
+      for r, n in pairs(lire(K.FICHIER_USINE).roles or {}) do
+        if type(n) == "number" and n >= 0 then
+          f.filles[#f.filles + 1] = n
+          f.noms[K.nom(r)] = n
+        end
+      end
+    end
+    K.familleLue = f
+  end
+  return f.base, f.filles, f.noms
+end
+
 local function signaler(message, force)
   if not etat then return end
   local mode = etat.mode or etat.type
@@ -319,8 +368,10 @@ local function signaler(message, force)
     if etat.echange then mode = mode .. " coffre:" .. tostring(etat.echange) end
     if etat.transit then mode = mode .. " transit" end
   end
+  local base, filles, noms = K.famille()
   radio.etat({ role = etat.role or "pionniere", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
-    mode = mode, message = message }, force)
+    mode = mode, message = message, base = base, filles = filles,
+    noms = noms, numero = base and K.numeroBase() or nil }, force)
 end
 
 -- Journal sur disque (fichier « journal », a lire avec `pionniere journal`).
@@ -2076,7 +2127,7 @@ if turtle then
         ecrire("/startup.lua", 'shell.run("/' .. role .. '.lua")\n')
       end
       if not os.getComputerLabel() then
-        os.setComputerLabel(role .. "-" .. os.getComputerID())
+        os.setComputerLabel((lire(fs.combine(d, "nom_tortue")) or ""):match("%S+") or role)
       end
       for s = 1, 16 do
         local it = turtle.getItemDetail(s)
@@ -2670,6 +2721,7 @@ local function ecrireDisquette(role)
   end
   if not role and fs.exists(chemin .. "/role_tortue") then
     fs.delete(chemin .. "/role_tortue")
+    if fs.exists(chemin .. "/nom_tortue") then fs.delete(chemin .. "/nom_tortue") end
   end
   if not copier("central.lua") then return false, "ecriture de central.lua impossible" end
   copier("maj.lua")
@@ -2681,6 +2733,7 @@ local function ecrireDisquette(role)
     if not ecrire("role_tortue", role .. "\n") then
       return false, "ecriture du role sur la disquette impossible"
     end
+    ecrire("nom_tortue", K.nom(role) .. "\n")      -- facultatif : le central la nommera sinon
   end
   if not ecrire("startup.lua", K.STARTUP_DISQUETTE) then
     return false, "ecriture du startup de la disquette impossible"
@@ -3008,8 +3061,8 @@ local function installerCentral()
     c.id = K.numeroDessous()
     c.ordi = true
     ecrireCentral(c)
-    journal(("Ordinateur central pose et allume (#%s)"):format(tostring(c.id)))
-    K.jalon("Ordinateur central pose", "#" .. tostring(c.id))
+    journal(("Ordinateur central pose et allume (%s)"):format(K.nom("central")))
+    K.jalon("Ordinateur central pose", K.nom("central"))
   end
   if not finSortie(ok, err) then return false, "retour de l'ordinateur central impossible", false end
   if not ok then return false, err, false end
@@ -3899,8 +3952,8 @@ local function fabriquerTortue(role)
     u.roles[role] = id or true       -- `pionniere base` saute les roles faits
     ecrireUsine(u)
     if role == "fermiere" and etat then etat.fermeSurface = true; sauver() end
-    journal(("Tortue %s #%s posee dans le berceau et allumee"):format(role, tostring(id)))
-    K.jalon("Naissance : " .. role, "#" .. tostring(id))
+    journal(("Tortue %s posee dans le berceau et allumee"):format(K.nom(role)))
+    K.jalon("Naissance : " .. role, K.nom(role))
   end
   local _, retourOk = finSortie(ok, err)
   if not retourOk then
@@ -3933,7 +3986,7 @@ function K.usineBase()
     etat.raisonUsine = nil
     sauver()
     deposer()
-    signaler(("tortue %s posee"):format(role), true)
+    signaler(("tortue %s posee"):format(K.nom(role)), true)
   elseif raison ~= etat.raisonUsine then
     etat.raisonUsine = raison
     sauver()
@@ -3995,7 +4048,19 @@ end
 -- Sorte de laine dont il y a au moins n dans ce stock ({ nom = nombre }),
 -- la blanche d'abord. `blanche` : elle seule convient (le coffre deja la vient
 -- du kit, il est blanc).
+-- Une colonie a sa propre couleur : deux bases aux coffres de meme couleur
+-- partageraient leur contenu (minerais, charbon et demandes des mineuses).
+-- La base principale garde le blanc. Teintures faites sur place seulement :
+-- Lapis Lazuli (mine, garde au depot), Bone Meal (Composter).
+K.LAINES = { "white", "blue", "light_blue" }     -- par numero de base (K.numeroBase)
+function K.couleurLaine() return K.LAINES[K.numeroBase()] end
+
 function K.laineSuffisante(stock, n, blanche)
+  local couleur = K.couleurLaine()
+  if couleur ~= "white" then
+    local nom = "minecraft:" .. tostring(couleur) .. "_wool"
+    return (stock[nom] or 0) >= n and nom or nil
+  end
   if (stock["minecraft:white_wool"] or 0) >= n then return "minecraft:white_wool" end
   if blanche then return nil end
   for nom, k in pairs(stock) do
@@ -4298,6 +4363,31 @@ function K.filer(n, stock)
   return true
 end
 
+-- Teint n Wool blanches du depot a la couleur de la base (1 teinture chacune).
+function K.teindre(n)
+  local stock, couleur = contenuDepot(), K.couleurLaine()
+  local L, OS = "minecraft:lapis_lazuli", K.OS
+  local teinture = "minecraft:" .. couleur .. "_dye"
+  local function manque(nom, k) return (stock[nom] or 0) < k end
+  local ok, err = true, nil
+  if manque(teinture, n) then
+    if couleur == "blue" then
+      if manque(L, n) then return false, ("laine prete ; Lapis Lazuli %d / %d"):format(stock[L] or 0, n) end
+      ok, err = K.faire({ [1] = L }, n, "Blue Dye")
+    else                                           -- light_blue : 1 bleue + 1 blanche en donnent 2
+      local bleu, blanc = "minecraft:blue_dye", "minecraft:white_dye"
+      if manque(bleu, 1) and manque(L, 1) then return false, "laine prete ; Lapis Lazuli 0 / 1" end
+      if manque(blanc, 1) and manque(OS, 1) then return false, "laine prete ; Bone Meal 0 / 1" end
+      if manque(bleu, 1) then ok, err = K.faire({ [1] = L }, 1, "Blue Dye") end
+      if ok and manque(blanc, 1) then ok, err = K.faire({ [1] = OS }, 1, "White Dye") end
+      if ok then ok, err = K.faire({ [1] = bleu, [2] = blanc }, 1, "Light Blue Dye") end
+    end
+  end
+  if ok then ok, err = K.faire({ [1] = "minecraft:white_wool", [2] = teinture }, n, "Wool teinte") end
+  deposer()
+  return ok, err
+end
+
 -- Obsidienne : la tortue verse son seau d'eau sur la lave du fond
 --
 -- En galerie, une source de lave juste sous la tortue (case T) suffit. Elle
@@ -4391,6 +4481,17 @@ function K.coffresEnder(essai)
     for nom, k in pairs(stock) do if K.estCoffreEnder(nom) then coffres = coffres + k end end
   end
   local n = 2 - coffres
+  -- colonie : le jeu ne dit pas la couleur d'un coffre. Pas fait ici depuis que
+  -- chaque base a la sienne : il est sans doute blanc, comme ceux de la base principale.
+  if coffres > 0 and K.numeroBase() > 1 and etat.couleurCoffres ~= K.couleurLaine() then
+    local raison = ("%d coffre(s) au depot d'une couleur inconnue, peut-etre celle d'une autre base : enleve-les"):format(coffres)
+    if raison ~= etat.raisonCoffres then
+      etat.raisonCoffres = raison
+      sauver()
+      journal("Ender Chests : " .. raison)
+    end
+    return false
+  end
   if n <= 0 then
     etat.raisonCoffres, etat.obsidienneVoulue = nil, nil
     return true
@@ -4407,6 +4508,8 @@ function K.coffresEnder(essai)
   etat.obsidienneVoulue = obsidienne > 0 and obsidienne or nil
   GARDER[K.SEAU_EAU] = obsidienne > 0 and 1 or nil
   if not atelierActif() then return attendre("il faut l'atelier") end
+  local couleur = K.couleurLaine()
+  if not couleur then return attendre("pas de couleur prevue pour la base " .. K.numeroBase() .. " (K.LAINES)") end
   local blanche = coffres > 0
   local laine = K.laineSuffisante(stock, n, blanche)
   -- le seau d'eau pour l'obsidienne (K.obsidienne) ; un 2e seau, si le fer le
@@ -4425,7 +4528,11 @@ function K.coffresEnder(essai)
     end
   end
   if not laine then
-    local ok, raison = K.filer(n - (stock["minecraft:white_wool"] or 0), stock)
+    local ok, raison = true, nil
+    local reste, blanches = n, stock["minecraft:white_wool"] or 0
+    if couleur ~= "white" then reste = n - (stock["minecraft:" .. couleur .. "_wool"] or 0) end
+    if blanches < reste then ok, raison = K.filer(reste - blanches, stock) end
+    if ok and couleur ~= "white" then ok, raison = K.teindre(reste) end
     stock = contenuDepot()
     laine = K.laineSuffisante(stock, n, blanche)
     if not laine then return attendre(ok and "laine introuvable au depot" or raison) end
@@ -4439,7 +4546,7 @@ function K.coffresEnder(essai)
   -- Blaze Rods : sans prendre la poudre des yeux des hotes GPS
   local rods = 4 * n - (stock[K.BLAZE_ROD] or 0)
   if rods > 0 then
-    local poudre = 3 * rods + (K.GPS and not K.gpsFini() and 4 or 0)
+    local poudre = 3 * rods + (K.gpsRegle() and 0 or 4)
     if (stock[K.POUDRE] or 0) < poudre then
       return attendre(("laine prete ; poudre de blaze %d / %d"):format(stock[K.POUDRE] or 0, poudre))
     end
@@ -4466,6 +4573,8 @@ function K.coffresEnder(essai)
     if not ok then return attendre(err) end
   end
   local B, O = K.BLAZE_ROD, K.OBSIDIENNE
+  etat.couleurCoffres = couleur
+  sauver()
   local ok, err = K.faire({ [1] = B, [2] = laine, [3] = B, [5] = O, [6] = K.COFFRE, [7] = O,
     [9] = B, [10] = perle, [11] = B }, n, "Ender Chest")
   if not ok then return attendre(err) end
@@ -4503,6 +4612,10 @@ end
 -- passage suivant, et tout le reste continue comme avant.
 -- ---------------------------------------------------------------------
 K.GPS = true                  -- false : pas de constellation GPS
+-- Une seule constellation pour toutes les bases : les modems Ender portent partout,
+-- et gps.locate melangerait deux jeux d'hotes aux reperes differents. Une colonie
+-- n'en pose donc pas.
+function K.gpsVoulu() return K.GPS and not K.colonie() end
 K.GPS_HOTES = { { -5, 4, -6 }, { 5, 4, -6 }, { 0, 4, 5 }, { 0, 10, -1 } }
 K.FICHIER_GPS = "base_gps"
 K.GPS_CARBURANT = 300         -- carburant minimal pour partir poser un hote
@@ -4527,6 +4640,27 @@ local function ecrireGps(g)
 end
 
 function K.gpsFini() return lireGps().fini == true end
+-- Numero du central note « -1 » (lu trop tot par une ancienne version) : elle repasse
+-- une fois au-dessus pour le lire, sinon K.famille ne peut rien annoncer.
+function K.relireCentral()
+  local c = lireCentral()
+  if not c.ordi or K.centralRelu or type(c.id) == "number" and c.id >= 0 then return end
+  if not carburantIllimite() and turtle.getFuelLevel() < 100 then return end
+  K.centralRelu = true
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok then ok, err = allerAxe("z", K.Z_ORDI) end
+  if ok then ok, err = allerAxe("x", 0) end
+  if ok then
+    c.id = K.numeroDessous()
+    ecrireCentral(c)
+    K.familleLue = nil
+    journal("Ordinateur central : numero " .. (c.id and c.id >= 0 and "relu" or "illisible"))
+  end
+  finSortie(ok, err)
+end
+
+function K.gpsRegle() return not K.gpsVoulu() or K.gpsFini() end
 
 -- Ecrit (ou, avec texte = nil, efface) un fichier sur la disquette du
 -- lecteur, en dessous de la tortue.
@@ -4738,7 +4872,7 @@ end
 -- Un passage a la base : un hote a la fois, au plus tous les 4.
 function K.gps()
   etat.gpsAttendre = nil
-  if not K.GPS or not etat.base and etat.type ~= "gps" then return end
+  if not K.gpsVoulu() or not etat.base and etat.type ~= "gps" then return end
   local c = lireCentral()
   if not (c.ordi and c.lecteur and c.disquette and c.modem) then return end
   if CENTRAL_ENDER and not c.ender then return end   -- l'or va d'abord au central
@@ -4779,6 +4913,7 @@ end
 -- A la base (0, 0, 0) : la tortue doit se lire en (0, 0, 0). Au plus
 -- quelques essais, jamais bloquant ; sans modem sur elle, rien a faire.
 function K.gpsVerifier()
+  if K.colonie() then return end                       -- les hotes sont ceux d'une autre base
   local g = lireGps()
   if g.fini and not g.verifie and not g.reessai then g.reessai = true; g.essais = 0; ecrireGps(g) end
   if not g.fini or g.verifie or (g.essais or 0) >= 5 then return end   -- pas d'hotes : rien a lire
@@ -5908,7 +6043,7 @@ K.COLONIE_SOLAIRES = 3          -- 0 : pas de Solar Generator dans le kit de col
 function K.colonieSolaireVoulu()
   local m = etat.machines
   return K.COLONIE and K.SOLAIRE and K.COLONIE_SOLAIRES > 0 and etat.gardienne and etat.scannerFait
-    and K.machinesFaites() and m.u2 and m.u2.solaire and not K.solaireVoulu() and K.gpsFini()
+    and K.machinesFaites() and m.u2 and m.u2.solaire and not K.solaireVoulu() and K.gpsRegle()
     and true or false
 end
 
@@ -8345,7 +8480,7 @@ end
 K.ETAPES = {
   { "machines", function() return not K.MACHINES or (K.machinesFaites() and K.chambreFaite() and not K.solaireVoulu()) end },
   { "Drawers", function() return not K.STOCK or etat.surface.drawers == "fini" end },
-  { "GPS", function() return not K.GPS or K.gpsFini() end },
+  { "GPS", function() return K.gpsRegle() end },
   { "Geo Scanner", function() return not K.GEO_FABRIQUER or etat.scannerFait == true end },
 }
 
@@ -9326,6 +9461,7 @@ local function passageBase()
   if not K.attendreTour("GPS") then K.modemEnder() end
   K.scannerGeo()
   K.kitColonie()
+  K.relireCentral()
   if not K.attendreTour("GPS") then K.gps() end
   K.gpsVerifier()
   K.cannes()
@@ -10466,7 +10602,7 @@ end
 -- Lingots d'or qu'il faut encore pour finir le GPS : 8 par modem Ender
 -- (hotes pas encore poses, plus celui du central s'il manque). 0 : rien.
 function K.orVoulu()
-  if not K.GPS then return 0 end
+  if not K.gpsVoulu() then return 0 end
   local g = lireGps()
   if g.fini then return 0 end
   local restants = 0
@@ -11743,7 +11879,7 @@ local function bouclerCentral()
     passageBase()
     if centralFini() then
       local c = lireCentral()
-      print(("Ordinateur central pose et allume (#%s), derriere"):format(tostring(c.id)))
+      print(("Ordinateur central pose et allume (%s), derriere"):format(K.nom("central")))
       print("le coffre de depot. Son lecteur est juste derriere lui.")
       if c.modem then print("Modem sans fil pose sur son cote gauche.") end
       break
@@ -11820,8 +11956,8 @@ local function bouclerTortue()
     local ok, raison, attendre = fabriquerTortue(etat.role or K.ROLE_TORTUE)
     if ok then
       deposer()
-      print(("Tortue %s #%s posee derriere le lecteur (0, 0, -4) et allumee.")
-        :format(etat.role or K.ROLE_TORTUE, tostring(raison)))
+      print(("Tortue %s posee derriere le lecteur (0, 0, -4) et allumee.")
+        :format(K.nom(etat.role or K.ROLE_TORTUE)))
       print("La disquette lui installe son programme au demarrage.")
       break
     end
@@ -11908,7 +12044,7 @@ function K.bouclerBase()
     K.noterSurface()
   end
   if centralFini() then
-    journal(("Ordinateur central pose et allume (#%s)"):format(tostring(lireCentral().id)))
+    journal(("Ordinateur central pose et allume (%s)"):format(K.nom("central")))
   else
     journal("Surface finie : je descends chercher la redstone, les diamants, le fer et le cuivre")
   end
@@ -12347,7 +12483,12 @@ if args[1] == "base" or args[1] == "colonie" then
     end
     etat.surface = etat.surface or {}
     etat.surface.colonie = true
+    -- `pionniere colonie 3` : le numero de cette base, garde dans son nom
+    if (args[2] or ""):match("^%d+$") and os.setComputerLabel then
+      os.setComputerLabel("pionniere" .. args[2])
+    end
   end
+  K.seNommer()
   if etat.surface then etat.cuivreManque = true end       -- le Copper Generator des la premiere descente
   calibrer()
   orienter(1)

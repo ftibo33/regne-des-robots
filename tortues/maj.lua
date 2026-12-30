@@ -176,6 +176,10 @@ if listerRoles then
   return
 end
 
+-- « maj bucheronne2 » tape sur la tortue : le numero de la base ne compte pas
+local sansNumero = role:match("^(%a+)%d+$")
+if sansNumero and not manifeste.roles[role] then role = sansNumero end
+
 if not manifeste.roles[role] then
   print("Role inconnu : " .. role)
   print("Tape 'maj roles' pour la liste.")

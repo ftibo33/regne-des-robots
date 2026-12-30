@@ -911,8 +911,7 @@ end
 
 -- carburant donne par la pionniere
 bruler(CARBURANT_VISE)
-print(("Fermiere #%d (%s), carburant %s"):format(os.getComputerID(),
-  os.getComputerLabel() or "sans nom", tostring(turtle.getFuelLevel())))
+print(("Fermiere (%s), carburant %s"):format(os.getComputerLabel() or "sans nom", tostring(turtle.getFuelLevel())))
 if radio and (radio.actif() or radio.equiper()) then
   print("Modem sans fil : j'envoie mon etat au central.")
 end
