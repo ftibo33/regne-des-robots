@@ -22,6 +22,7 @@
 --  apres une sauvegarde d'etat de la pionniere, entre deux pas de sommeil de
 --  la bucheronne ou de la fermiere. Au redemarrage, startup.lua reprend le
 --  chantier la ou il en etait.
+--  Ordre « nom » : la tortue prend le nom donne (bucheronne2 : role et base).
 -- =====================================================================
 
 local R = {}
@@ -292,6 +293,12 @@ end
 -- et le transmet au central. Des fichiers ont change : redemarrage au
 -- prochain point sur. Rien n'a change : rien ne bouge.
 function R.executer(o, info)
+  if type(o) == "table" and o.ordre == "nom" then       -- le central donne a chacune son nom
+    if type(o.nom) ~= "string" or not o.nom:match("^%a+%d+$") or not os.setComputerLabel then return false end
+    os.setComputerLabel(o.nom)
+    R.noterNom()
+    return true
+  end
   if type(o) ~= "table" or o.ordre ~= "maj" then return false end
   local function rapport(ok, changes, texte)
     envoyerMsg({ type = "majResultat", ok = ok, changes = changes, texte = texte,

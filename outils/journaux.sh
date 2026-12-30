@@ -17,13 +17,17 @@ fi
 ORDIS="$MONDE/computercraft/computer"
 [[ -d $ORDIS ]] || { echo "Monde introuvable. Essaie : $0 /chemin/vers/saves/TonMonde"; exit 1; }
 
-# « colonie #12 » : le nom de la tortue (fichier « nom », sinon son role) et son numero d'ordinateur
+# « bucheronne2 » : le nom de la tortue (fichier « nom », sinon son role), sans l'ancien
+# suffixe « -12 » (numero d'ordinateur, qui change a chaque partie)
 nom_de() {
   local nom=""
   [[ -f $1/nom ]] && nom=$(tr -d '\r\n\t' < "$1/nom")
   [[ -n $nom ]] || nom=$(tr -d '[:space:]"' < "$1/role")
-  printf '%s #%s' "$nom" "$(basename "$1")"
+  printf '%s' "$nom" | sed -E 's/-[0-9]+$//'
 }
+
+# Les lignes d'avant ces noms citent des numeros d'ordinateur : « (#12) », « bucheronne #12 posee »
+sans_numero() { sed -E 's/ \(#-?[0-9]+\)//g; s/ #-?[0-9]+ posee/ posee/'; }
 
 # Dossiers des tortues qui ont ce role et un journal, la derniere active d'abord
 tortues_de() {
@@ -51,7 +55,7 @@ montrer_journal() {
     if ! [[ $n =~ ^[1-9][0-9]{0,3}$ ]] || (( n > ${#liste[@]} )); then echo "Pas de tortue à ce numéro."; return; fi
   fi
   printf '\n--- %s ---\n' "$(nom_de "${liste[n-1]}")"
-  cat "${liste[n-1]}/journal"
+  sans_numero < "${liste[n-1]}/journal"
 }
 
 # Grandes etapes de toutes les tortues du monde, de la plus ancienne a la plus recente
@@ -64,7 +68,7 @@ jalons() {
     while read -r jour heure jeu etape; do
       printf '%s %s  %-5s %-16s %s\n' "$jour" "$heure" "$jeu" "$nom" "$etape"
     done < "${d}jalons"
-  done | sort -s -k1,2
+  done | sort -s -k1,2 | sans_numero
 }
 
 ROLES=(pionniere bucheronne fermiere mineuse)

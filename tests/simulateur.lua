@@ -1336,7 +1336,8 @@ function M.lancer(S, fichier, ...)
         f:close()
       end,
       reboot = function() S.reboots = (S.reboots or 0) + 1; error("REDEMARRAGE_SIMULE", 0) end,
-      getComputerLabel = function() return S.etiquette end }, { __index = os }),
+      getComputerLabel = function() return S.etiquette end,
+      setComputerLabel = function(l) S.etiquette = l end }, { __index = os }),
   }, { __index = _G })
   -- S.reglages = { NOM = valeur } remplace « local NOM = ... » dans le
   -- programme (pour accelerer certains tests)

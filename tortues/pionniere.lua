@@ -307,6 +307,25 @@ end
 -- Deux bases sur la meme radio (les modems Ender portent partout) : la pionniere
 -- dit au central quelle est sa base (numero de l'ordinateur qu'elle a pose) et
 -- quelles tortues elle a fabriquees. Chaque central ne garde que les siennes.
+--
+-- Noms : le role suivi du numero de la base (pionniere1, bucheronne1, central1 ;
+-- pionniere2... a la premiere colonie). Le numero d'ordinateur du jeu reste
+-- interne : il change a chaque partie. La base principale est la 1 ; une colonie
+-- lit le sien dans son propre nom (`pionniere colonie 3`), sinon c'est la 2
+-- (le 1 est a la base principale).
+function K.numeroBase()
+  if not K.colonie() then return 1 end
+  local n = tonumber(((os.getComputerLabel and os.getComputerLabel()) or ""):match("^%a+(%d+)$"))
+  return n and n >= 2 and n or 2
+end
+function K.nom(role) return role .. K.numeroBase() end
+function K.seNommer()
+  local nom = K.nom("pionniere")
+  if not os.setComputerLabel or os.getComputerLabel() == nom then return end
+  os.setComputerLabel(nom)
+  if radio.noterNom then radio.noterNom() end
+end
+
 function K.famille()
   local f = K.familleLue
   if not f or os.clock() - f.t > 60 or os.clock() < f.t then
@@ -320,14 +339,18 @@ function K.famille()
     end
     local id = lire(K.FICHIER_CENTRAL).id
     if type(id) == "number" and id >= 0 then
-      f.base, f.filles = id, {}
-      for _, n in pairs(lire(K.FICHIER_USINE).roles or {}) do
-        if type(n) == "number" and n >= 0 then f.filles[#f.filles + 1] = n end
+      K.seNommer()
+      f.base, f.filles, f.noms = id, {}, { [K.nom("pionniere")] = os.getComputerID() }
+      for r, n in pairs(lire(K.FICHIER_USINE).roles or {}) do
+        if type(n) == "number" and n >= 0 then
+          f.filles[#f.filles + 1] = n
+          f.noms[K.nom(r)] = n
+        end
       end
     end
     K.familleLue = f
   end
-  return f.base, f.filles
+  return f.base, f.filles, f.noms
 end
 
 local function signaler(message, force)
@@ -345,9 +368,10 @@ local function signaler(message, force)
     if etat.echange then mode = mode .. " coffre:" .. tostring(etat.echange) end
     if etat.transit then mode = mode .. " transit" end
   end
-  local base, filles = K.famille()
+  local base, filles, noms = K.famille()
   radio.etat({ role = etat.role or "pionniere", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
-    mode = mode, message = message, base = base, filles = filles }, force)
+    mode = mode, message = message, base = base, filles = filles,
+    noms = noms, numero = base and K.numeroBase() or nil }, force)
 end
 
 -- Journal sur disque (fichier « journal », a lire avec `pionniere journal`).
@@ -2086,7 +2110,7 @@ if turtle then
         ecrire("/startup.lua", 'shell.run("/' .. role .. '.lua")\n')
       end
       if not os.getComputerLabel() then
-        os.setComputerLabel(role .. "-" .. os.getComputerID())
+        os.setComputerLabel((lire(fs.combine(d, "nom_tortue")) or ""):match("%S+") or role)
       end
       for s = 1, 16 do
         local it = turtle.getItemDetail(s)
@@ -2680,6 +2704,7 @@ local function ecrireDisquette(role)
   end
   if not role and fs.exists(chemin .. "/role_tortue") then
     fs.delete(chemin .. "/role_tortue")
+    if fs.exists(chemin .. "/nom_tortue") then fs.delete(chemin .. "/nom_tortue") end
   end
   if not copier("central.lua") then return false, "ecriture de central.lua impossible" end
   copier("maj.lua")
@@ -2691,6 +2716,7 @@ local function ecrireDisquette(role)
     if not ecrire("role_tortue", role .. "\n") then
       return false, "ecriture du role sur la disquette impossible"
     end
+    ecrire("nom_tortue", K.nom(role) .. "\n")      -- facultatif : le central la nommera sinon
   end
   if not ecrire("startup.lua", K.STARTUP_DISQUETTE) then
     return false, "ecriture du startup de la disquette impossible"
@@ -3018,8 +3044,8 @@ local function installerCentral()
     c.id = K.numeroDessous()
     c.ordi = true
     ecrireCentral(c)
-    journal(("Ordinateur central pose et allume (#%s)"):format(tostring(c.id)))
-    K.jalon("Ordinateur central pose", "#" .. tostring(c.id))
+    journal(("Ordinateur central pose et allume (%s)"):format(K.nom("central")))
+    K.jalon("Ordinateur central pose", K.nom("central"))
   end
   if not finSortie(ok, err) then return false, "retour de l'ordinateur central impossible", false end
   if not ok then return false, err, false end
@@ -3908,8 +3934,8 @@ local function fabriquerTortue(role)
     u.roles[role] = id or true       -- `pionniere base` saute les roles faits
     ecrireUsine(u)
     if role == "fermiere" and etat then etat.fermeSurface = true; sauver() end
-    journal(("Tortue %s #%s posee dans le berceau et allumee"):format(role, tostring(id)))
-    K.jalon("Naissance : " .. role, "#" .. tostring(id))
+    journal(("Tortue %s posee dans le berceau et allumee"):format(K.nom(role)))
+    K.jalon("Naissance : " .. role, K.nom(role))
   end
   local _, retourOk = finSortie(ok, err)
   if not retourOk then
@@ -3942,7 +3968,7 @@ function K.usineBase()
     etat.raisonUsine = nil
     sauver()
     deposer()
-    signaler(("tortue %s posee"):format(role), true)
+    signaler(("tortue %s posee"):format(K.nom(role)), true)
   elseif raison ~= etat.raisonUsine then
     etat.raisonUsine = raison
     sauver()
@@ -4555,7 +4581,7 @@ function K.relireCentral()
     c.id = K.numeroDessous()
     ecrireCentral(c)
     K.familleLue = nil
-    journal("Ordinateur central : numero relu (#" .. tostring(c.id) .. ")")
+    journal("Ordinateur central : numero " .. (c.id and c.id >= 0 and "relu" or "illisible"))
   end
   finSortie(ok, err)
 end
@@ -11667,7 +11693,7 @@ local function bouclerCentral()
     passageBase()
     if centralFini() then
       local c = lireCentral()
-      print(("Ordinateur central pose et allume (#%s), derriere"):format(tostring(c.id)))
+      print(("Ordinateur central pose et allume (%s), derriere"):format(K.nom("central")))
       print("le coffre de depot. Son lecteur est juste derriere lui.")
       if c.modem then print("Modem sans fil pose sur son cote gauche.") end
       break
@@ -11744,8 +11770,8 @@ local function bouclerTortue()
     local ok, raison, attendre = fabriquerTortue(etat.role or K.ROLE_TORTUE)
     if ok then
       deposer()
-      print(("Tortue %s #%s posee derriere le lecteur (0, 0, -4) et allumee.")
-        :format(etat.role or K.ROLE_TORTUE, tostring(raison)))
+      print(("Tortue %s posee derriere le lecteur (0, 0, -4) et allumee.")
+        :format(K.nom(etat.role or K.ROLE_TORTUE)))
       print("La disquette lui installe son programme au demarrage.")
       break
     end
@@ -11832,7 +11858,7 @@ function K.bouclerBase()
     K.noterSurface()
   end
   if centralFini() then
-    journal(("Ordinateur central pose et allume (#%s)"):format(tostring(lireCentral().id)))
+    journal(("Ordinateur central pose et allume (%s)"):format(K.nom("central")))
   else
     journal("Surface finie : je descends chercher la redstone, les diamants, le fer et le cuivre")
   end
@@ -12271,7 +12297,12 @@ if args[1] == "base" or args[1] == "colonie" then
     end
     etat.surface = etat.surface or {}
     etat.surface.colonie = true
+    -- `pionniere colonie 3` : le numero de cette base, garde dans son nom
+    if (args[2] or ""):match("^%d+$") and os.setComputerLabel then
+      os.setComputerLabel("pionniere" .. args[2])
+    end
   end
+  K.seNommer()
   if etat.surface then etat.cuivreManque = true end       -- le Copper Generator des la premiere descente
   calibrer()
   orienter(1)

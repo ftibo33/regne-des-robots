@@ -65,20 +65,20 @@ do
   ecrire(C .. "3/jalons", "2026-12-28 10:00 j1 Etape A\n"); ecrire(C .. "12/jalons", "2026-12-28 11:00 j2 Etape B\n")
   os.execute(("touch -d '2026-12-28 10:00' '%s3/journal'"):format(C))
   -- le nom vient de radio.lua
-  S.etiquette = "colonie"; jouer("")
+  S.etiquette = "pionniere2"; jouer("")
   ecrire(C .. "12/nom", lire(S.dossier .. "/nom"))
   local function menu(touches)
     local p = io.popen(("printf '%s' | bash outils/journaux.sh '%s' 2>&1"):format(touches, M))
     local s = p:read("a"); p:close(); return s
   end
   local s = menu("1\\n\\nq\\n")
-  verifier(s:find("1. colonie #12", 1, true) and s:find("2. pionniere #3", 1, true), "les deux sont proposees, la derniere active d'abord")
+  verifier(s:find("1. pionniere2 ", 1, true) and s:find("2. pionniere ", 1, true) and not s:find("#", 1, true), "les deux sont proposees, la derniere active d'abord")
   verifier(s:find("ligne de la colonie", 1, true) and not s:find("ligne de la base", 1, true), "Entree : la derniere active")
   s = menu("1\\n2\\nq\\n")
   verifier(s:find("ligne de la base", 1, true) and not s:find("ligne de la colonie", 1, true), "choix 2 : l'autre")
   verifier(menu("1\\n9\\nq\\n"):find("Pas de tortue", 1, true), "numero inconnu : pas de plantage")
   s = menu("5\\nq\\n")
-  verifier(s:find("pionniere #3 +Etape A") and s:find("colonie #12 +Etape B"), "jalons : chaque tortue a son nom")
+  verifier(s:find("pionniere +Etape A") and s:find("pionniere2 +Etape B"), "jalons : chaque tortue a son nom")
   verifier(menu("2\\nq\\n"):find("Pas de journal", 1, true), "role absent")
   os.execute(("rm -rf '%s'"):format(M))
 end
@@ -106,7 +106,7 @@ do
   local p = io.popen(("printf '5\\nq\\n' | bash outils/journaux.sh '%s'"):format(monde))
   local s = p:read("a")
   p:close()
-  local a, b, c = s:find("Naissance : fermiere (#2)", 1, true), s:find("Salle de la ferme", 1, true), s:find("GPS en place", 1, true)
+  local a, b, c = s:find("Naissance : fermiere\n", 1, true), s:find("Salle de la ferme", 1, true), s:find("GPS en place", 1, true)
   verifier(a and b and c and a < b and b < c, "tri par date, d'une annee a l'autre\n" .. s)
 end
 

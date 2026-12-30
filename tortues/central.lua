@@ -16,8 +16,8 @@
 --      clavier de l'ordinateur, la ligne de commande est en bas de l'ecran :
 --        maj <tortue|tout> [branche]   met a jour les programmes de la tortue
 --        annuler <tortue|tout>         retire l'ordre en attente
---      <tortue> = numero de l'ordinateur, ou un bout du nom ou du role
---      (« mineuse », « 12 »). L'ordre est garde dans le fichier « ordres » et
+--      <tortue> = son nom (« bucheronne1 »), ou un bout du nom ou du role
+--      (« mineuse »). L'ordre est garde dans le fichier « ordres » et
 --      remis a la tortue quand elle donne de ses nouvelles (une tortue ne
 --      repond pas a tout instant : la Chunky Turtle n'ecoute que quelques
 --      secondes toutes les 5 min). Elle telecharge, rend compte, puis
@@ -40,11 +40,18 @@
 --  Celles d'une autre base sont notees dans le fichier « ailleurs », sorties du
 --  registre et ignorees : « maj tout » ne touche que cette base. Une tortue dont
 --  personne ne parle (eclaireuse, ancien programme) est gardee.
+--
+--  Noms : le role et le numero de la base (bucheronne2). La pionniere les donne
+--  (« noms » et « numero » de son etat) ; le central les garde dans le fichier
+--  « noms », les affiche, prend le sien (central2) et les fait prendre aux
+--  tortues qui en portent un autre : { type = "ordre", ordre = "nom", nom = }.
+--  Le numero d'ordinateur du jeu n'est jamais affiche.
 -- =====================================================================
 
 local PROTOCOLE = "regne"
 local NOM_HOTE = "central-" .. os.getComputerID()
 local FICHIER_AILLEURS = "ailleurs"
+local FICHIER_NOMS = "noms"
 local FICHIER_REGISTRE = "registre"
 local SILENCE_MAX = 900         -- secondes sans nouvelles = tortue muette (la pionniere
                                 -- Chunky ne parle que toutes les 5 min)
@@ -55,6 +62,7 @@ local DELAI_ECHEC = 600         -- secondes avant de renvoyer un ordre qui a ech
 
 local registre = {}
 local ailleurs = {}             -- [id] = numero du central de l'autre base
+local noms = { ids = {} }       -- numero de la base, et ids[id] = nom de la tortue
 local ordres = {}               -- [id] = { ordre, branche, prochain, erreur }
 local saisie = ""               -- ligne de commande en cours de frappe
 local retour = ""               -- reponse a la derniere commande
@@ -121,11 +129,33 @@ local function duree(ms)
   return ("%d h %02d"):format(math.floor(s / 3600), math.floor(s % 3600 / 60))
 end
 
+-- Nom a montrer. Une tortue que la pionniere n'a pas (encore) nommee garde le
+-- sien, sans l'ancien suffixe « -12 » (numero d'ordinateur).
+local function nomDe(id)
+  local t = registre[id] or {}
+  return noms.ids[id] or ((t.label or t.role or "?"):gsub("%-%d+$", ""))
+end
+
+local function parNom(liste)
+  table.sort(liste, function(a, b)
+    local na, nb = nomDe(a), nomDe(b)
+    if na ~= nb then return na < nb end
+    return a < b
+  end)
+  return liste
+end
+
+local function listeNoms(liste)
+  local t = {}
+  for i, id in ipairs(parNom(liste)) do t[i] = nomDe(id) end
+  return table.concat(t, ", ")
+end
+
 local function afficher()
   term.clear()
   term.setCursorPos(1, 1)
   local larg = term.getSize()
-  print(("Ordinateur central #%d"):format(os.getComputerID()))
+  print("Ordinateur central" .. (noms.numero and (" : central" .. noms.numero) or ""))
   print(("En marche depuis %s"):format(duree(maintenant() - depart)))
   if modem then
     print("Modem : " .. modem .. " (rednet ouvert)")
@@ -136,7 +166,7 @@ local function afficher()
   print(string.rep("-", larg))
   local ids = {}
   for id in pairs(registre) do ids[#ids + 1] = id end
-  table.sort(ids)
+  parNom(ids)
   if #ids == 0 then
     print("Aucune tortue enregistree.")
   else
@@ -151,7 +181,7 @@ local function afficher()
       local muette = age > SILENCE_MAX * 1000
       local pos = t.x and ("[%d,%d,%d]"):format(t.x, t.y or 0, t.z or 0) or ""
       local carb = t.carburant and (" carb " .. tostring(t.carburant)) or ""
-      print(("#%d %s %s %s%s"):format(id, t.label or t.role or "?", t.mode or "", pos, carb):sub(1, larg))
+      print(("%s %s %s%s"):format(nomDe(id), t.mode or "", pos, carb):sub(1, larg))
       -- l'ordre en attente s'ajoute juste apres l'anciennete : il ne cache
       -- ni « MUETTE » ni le dernier message (coupe en fin de ligne)
       local ordre = ""
@@ -175,8 +205,8 @@ local function afficher()
   term.write(("> " .. saisie):sub(-larg))
 end
 
--- Tortues visees par une commande : numero, « tout », ou un bout du nom ou
--- du role (« mineuse »). Renvoie la liste des numeros.
+-- Tortues visees par une commande : « tout », un nom (« bucheronne1 »), ou un
+-- bout du nom ou du role (« mineuse »). Renvoie la liste des numeros d'ordinateur.
 local function cibles(texte)
   local liste = {}
   if texte == "tout" then
@@ -184,12 +214,16 @@ local function cibles(texte)
   elseif tonumber(texte) then
     liste[1] = tonumber(texte)
   else
-    for id, t in pairs(registre) do
-      if (t.label and t.label:find(texte, 1, true)) or t.role == texte then liste[#liste + 1] = id end
+    for id in pairs(registre) do
+      if nomDe(id) == texte then liste[#liste + 1] = id end
+    end
+    if #liste == 0 then
+      for id, t in pairs(registre) do
+        if nomDe(id):find(texte, 1, true) or t.role == texte then liste[#liste + 1] = id end
+      end
     end
   end
-  table.sort(liste)
-  return liste
+  return parNom(liste)
 end
 
 local function commande(ligne)
@@ -202,7 +236,12 @@ local function commande(ligne)
     return
   end
   local liste = cibles(cible)
-  if #liste == 0 then retour = "Aucune tortue : " .. cible return end
+  if #liste == 0 then 
+    local toutes = {}
+    for id in pairs(registre) do toutes[#toutes + 1] = id end
+    retour = ("Pas de %s ici : %s"):format(cible, listeNoms(toutes))
+    return
+  end
   for _, id in ipairs(liste) do
     if cmd == "maj" then
       ordres[id] = { ordre = "maj", branche = branche, prochain = 0 }
@@ -211,7 +250,7 @@ local function commande(ligne)
     end
   end
   ecrireOrdres()
-  retour = (cmd == "maj" and "MAJ demandee : " or "Annule : ") .. table.concat(liste, ",")
+  retour = (cmd == "maj" and "MAJ demandee : " or "Annule : ") .. listeNoms(liste)
 end
 
 -- Une pionniere dit a quelle base elle est, avec ses filles.
@@ -235,9 +274,32 @@ local function trier(id, msg)
   ecrireOrdres()
 end
 
+-- Le central porte son nom aussi (central2).
+local function seNommer()
+  if noms.numero and os.setComputerLabel then os.setComputerLabel("central" .. noms.numero) end
+end
+
+-- Les noms que donne la pionniere de cette base.
+local function noterNoms(msg)
+  if msg.base ~= os.getComputerID() or type(msg.noms) ~= "table" or type(msg.numero) ~= "number" then return end
+  local neufs = { numero = msg.numero, ids = {} }
+  for nom, n in pairs(msg.noms) do
+    if type(n) == "number" then neufs.ids[n] = tostring(nom) end
+  end
+  local pareil = neufs.numero == noms.numero
+  for n, nom in pairs(neufs.ids) do pareil = pareil and noms.ids[n] == nom end
+  for n in pairs(noms.ids) do pareil = pareil and neufs.ids[n] ~= nil end
+  if pareil then return end
+  noms = neufs
+  local f = fs.open(FICHIER_NOMS, "w")
+  f.write(textutils.serialize(noms))
+  f.close()
+  seNommer()
+end
+
 local function traiter(id, msg)
   if type(msg) ~= "table" then return end
-  if msg.type == "etat" then trier(id, msg) end
+  if msg.type == "etat" then trier(id, msg); noterNoms(msg) end
   if ailleurs[id] and (msg.type == "etat" or msg.type == "majResultat") then return end
   if msg.type == "etat" then
     local t = registre[id] or {}
@@ -253,6 +315,8 @@ local function traiter(id, msg)
       o.prochain = maintenant() + DELAI_RENVOI * 1000
       ecrireOrdres()
       rednet.send(id, { type = "ordre", pour = id, ordre = o.ordre, branche = o.branche }, PROTOCOLE)
+    elseif noms.ids[id] and msg.label ~= noms.ids[id] then
+      rednet.send(id, { type = "ordre", pour = id, ordre = "nom", nom = noms.ids[id] }, PROTOCOLE)
     end
   elseif msg.type == "majResultat" then
     local t = registre[id] or {}
@@ -282,6 +346,9 @@ end
 registre = lireRegistre()
 ordres = lireOrdres()
 ailleurs = lireTable(FICHIER_AILLEURS)
+noms = lireTable(FICHIER_NOMS)
+noms.ids = type(noms.ids) == "table" and noms.ids or {}
+seNommer()
 chercherModem()
 afficher()
 local minuterie = os.startTimer(RAFRAICHIR)

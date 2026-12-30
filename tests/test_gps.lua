@@ -130,7 +130,10 @@ do
       etat = { x = 0, y = 0, z = 0, dir = 0, type = "base", mode = "base", base = true, surface = { colonie = colonie } }
       print(("colonie=%%s voulu=%%s regle=%%s or=%%d"):format(tostring(colonie), tostring(K.gpsVoulu()), tostring(K.gpsRegle()), K.orVoulu()))
     end
-    local b, f = K.famille()
+    local b, f, n = K.famille()
+    print(K.nom("central") .. " " .. tostring(n and n.bucheronne2) .. " " .. os.getComputerLabel())
+    os.setComputerLabel("pionniere3"); print("ensuite " .. K.nom("mineuse"))
+    etat.surface.colonie = false; print("principale " .. K.nom("mineuse"))
     table.sort(f)
     print("base " .. tostring(b) .. " filles " .. table.concat(f, ","))
     return
@@ -145,6 +148,8 @@ do
   verifier(tout:find("colonie=false voulu=true regle=false or=%d%d"), "base ordinaire : GPS voulu\n" .. tout)
   verifier(tout:find("colonie=true voulu=false regle=true or=0", 1, true), "colonie : ni GPS ni or a chercher pour lui")
   verifier(tout:find("base 11 filles 12,13", 1, true), "base et filles")
+  verifier(tout:find("central2 12 pionniere2", 1, true) and tout:find("ensuite mineuse3", 1, true)
+    and tout:find("principale mineuse1", 1, true), "noms : numero de la base, 1 pour la principale")
 end
 
 print("4b. numero du central note -1 par une ancienne version : relu au passage suivant")
