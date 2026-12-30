@@ -4030,7 +4030,19 @@ end
 -- Sorte de laine dont il y a au moins n dans ce stock ({ nom = nombre }),
 -- la blanche d'abord. `blanche` : elle seule convient (le coffre deja la vient
 -- du kit, il est blanc).
+-- Une colonie a sa propre couleur : deux bases aux coffres de meme couleur
+-- partageraient leur contenu (minerais, charbon et demandes des mineuses).
+-- La base principale garde le blanc. Teintures faites sur place seulement :
+-- Lapis Lazuli (mine, garde au depot), Bone Meal (Composter).
+K.LAINES = { "white", "blue", "light_blue" }     -- par numero de base (K.numeroBase)
+function K.couleurLaine() return K.LAINES[K.numeroBase()] end
+
 function K.laineSuffisante(stock, n, blanche)
+  local couleur = K.couleurLaine()
+  if couleur ~= "white" then
+    local nom = "minecraft:" .. tostring(couleur) .. "_wool"
+    return (stock[nom] or 0) >= n and nom or nil
+  end
   if (stock["minecraft:white_wool"] or 0) >= n then return "minecraft:white_wool" end
   if blanche then return nil end
   for nom, k in pairs(stock) do
@@ -4333,6 +4345,31 @@ function K.filer(n, stock)
   return true
 end
 
+-- Teint n Wool blanches du depot a la couleur de la base (1 teinture chacune).
+function K.teindre(n)
+  local stock, couleur = contenuDepot(), K.couleurLaine()
+  local L, OS = "minecraft:lapis_lazuli", K.OS
+  local teinture = "minecraft:" .. couleur .. "_dye"
+  local function manque(nom, k) return (stock[nom] or 0) < k end
+  local ok, err = true, nil
+  if manque(teinture, n) then
+    if couleur == "blue" then
+      if manque(L, n) then return false, ("laine prete ; Lapis Lazuli %d / %d"):format(stock[L] or 0, n) end
+      ok, err = K.faire({ [1] = L }, n, "Blue Dye")
+    else                                           -- light_blue : 1 bleue + 1 blanche en donnent 2
+      local bleu, blanc = "minecraft:blue_dye", "minecraft:white_dye"
+      if manque(bleu, 1) and manque(L, 1) then return false, "laine prete ; Lapis Lazuli 0 / 1" end
+      if manque(blanc, 1) and manque(OS, 1) then return false, "laine prete ; Bone Meal 0 / 1" end
+      if manque(bleu, 1) then ok, err = K.faire({ [1] = L }, 1, "Blue Dye") end
+      if ok and manque(blanc, 1) then ok, err = K.faire({ [1] = OS }, 1, "White Dye") end
+      if ok then ok, err = K.faire({ [1] = bleu, [2] = blanc }, 1, "Light Blue Dye") end
+    end
+  end
+  if ok then ok, err = K.faire({ [1] = "minecraft:white_wool", [2] = teinture }, n, "Wool teinte") end
+  deposer()
+  return ok, err
+end
+
 -- Obsidienne : la tortue verse son seau d'eau sur la lave du fond
 --
 -- En galerie, une source de lave juste sous la tortue (case T) suffit. Elle
@@ -4426,6 +4463,17 @@ function K.coffresEnder(essai)
     for nom, k in pairs(stock) do if K.estCoffreEnder(nom) then coffres = coffres + k end end
   end
   local n = 2 - coffres
+  -- colonie : le jeu ne dit pas la couleur d'un coffre. Pas fait ici depuis que
+  -- chaque base a la sienne : il est sans doute blanc, comme ceux de la base principale.
+  if coffres > 0 and K.numeroBase() > 1 and etat.couleurCoffres ~= K.couleurLaine() then
+    local raison = ("%d coffre(s) au depot d'une couleur inconnue, peut-etre celle d'une autre base : enleve-les"):format(coffres)
+    if raison ~= etat.raisonCoffres then
+      etat.raisonCoffres = raison
+      sauver()
+      journal("Ender Chests : " .. raison)
+    end
+    return false
+  end
   if n <= 0 then
     etat.raisonCoffres, etat.obsidienneVoulue = nil, nil
     return true
@@ -4442,6 +4490,8 @@ function K.coffresEnder(essai)
   etat.obsidienneVoulue = obsidienne > 0 and obsidienne or nil
   GARDER[K.SEAU_EAU] = obsidienne > 0 and 1 or nil
   if not atelierActif() then return attendre("il faut l'atelier") end
+  local couleur = K.couleurLaine()
+  if not couleur then return attendre("pas de couleur prevue pour la base " .. K.numeroBase() .. " (K.LAINES)") end
   local blanche = coffres > 0
   local laine = K.laineSuffisante(stock, n, blanche)
   -- le seau d'eau pour l'obsidienne (K.obsidienne) ; un 2e seau, si le fer le
@@ -4460,7 +4510,11 @@ function K.coffresEnder(essai)
     end
   end
   if not laine then
-    local ok, raison = K.filer(n - (stock["minecraft:white_wool"] or 0), stock)
+    local ok, raison = true, nil
+    local reste, blanches = n, stock["minecraft:white_wool"] or 0
+    if couleur ~= "white" then reste = n - (stock["minecraft:" .. couleur .. "_wool"] or 0) end
+    if blanches < reste then ok, raison = K.filer(reste - blanches, stock) end
+    if ok and couleur ~= "white" then ok, raison = K.teindre(reste) end
     stock = contenuDepot()
     laine = K.laineSuffisante(stock, n, blanche)
     if not laine then return attendre(ok and "laine introuvable au depot" or raison) end
@@ -4501,6 +4555,8 @@ function K.coffresEnder(essai)
     if not ok then return attendre(err) end
   end
   local B, O = K.BLAZE_ROD, K.OBSIDIENNE
+  etat.couleurCoffres = couleur
+  sauver()
   local ok, err = K.faire({ [1] = B, [2] = laine, [3] = B, [5] = O, [6] = K.COFFRE, [7] = O,
     [9] = B, [10] = perle, [11] = B }, n, "Ender Chest")
   if not ok then return attendre(err) end
