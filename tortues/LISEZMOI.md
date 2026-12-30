@@ -555,7 +555,7 @@ Le Crook prend la place du modem le temps de la récolte (mod `regne-recettes` 1
 
 ## Lave et Obsidian à la base : Porcelain Crucible (`K.creuset`)
 
-Mods nécessaires : **Ex Deorum** et **regne-recettes** (`mods/regne-recettes-1.3.0.jar`). Ce petit mod maison ajoute deux recettes (8 Dirt autour d'un Water Bucket donnent 8 Clay Ball et rendent le Bucket ; un Chunk Loader sans Enchanting Table) et permet à une tortue de porter des Shears.
+Mods nécessaires : **Ex Deorum** et **regne-recettes** (`mods/regne-recettes-1.4.0.jar`). Ce petit mod maison ajoute deux recettes (8 Dirt autour d'un Water Bucket donnent 8 Clay Ball et rendent le Bucket ; un Chunk Loader sans Enchanting Table) et permet à une tortue de porter des Shears, un Crook ou un Scoop.
 
 **Fabrication, une seule fois** : 8 Dirt et 1 Water Bucket pour l'argile, environ 150 pousses ou feuilles au Composter pour 7 Bone Meal, puis 7 Porcelain Clay Ball, un Unfired Porcelain Crucible et un four. Elle va remplir le Bucket à la rivière, à 24 blocs au plus. Il faut aussi environ 5 bûches, 3 fers si elle n'a pas de Bucket, et 1 charbon.
 
@@ -684,6 +684,36 @@ Les positions sont données depuis le point de départ, dans les axes du monde :
 **Recherche** : le premier terrain convenable. La colonie apportera son eau, son sable et ses pousses, il n'y a donc ni rivière, ni plage, ni arbres à chercher. Elle vole à la distance demandée puis suit une spirale, un scan tous les 32 blocs. Un scan avec plus d'un quart d'eau, moins de moitié de terre ou d'herbe, ou de la neige ou de la glace, suffit pour passer son chemin ; sinon elle examine 40 × 40 blocs (9 scans). **Un site est refusé** s'il y a de l'eau sur la base, la ferme ou le bois, un relief de plus de 2 blocs sur la base ou 3 sur le bois, plus de 12 colonnes de tronc sur la base, plus de 150 blocs à terrasser, ou moins de 60 % de terre ou d'herbe.
 
 **Terrassement** : sur la base seulement (12 × 11 blocs), elle retire les bosses et les troncs et bouche les trous avec la terre récupérée (150 blocs au plus). Le bois et la ferme restent tels quels. Au central, sa position est comptée depuis son départ (X est, Z sud) ; au terminal, `outils/journaux.sh`, choix 6.
+
+## Chercheuse (`chercheuse.lua`) : essai des abeilles
+
+Première brique de la colonie de recherche. Elle installe sa station, récolte des ruches au Scoop et croise les espèces de Forestry génération après génération. **Aucun croisement n'est écrit dans le programme** : elle lit le nom de chaque enfant et tient un carnet. Essayée au simulateur seulement.
+
+**Mods** : Forestry Community Edition 3.1.0, Patchouli 1.21.1-93 et `mods/regne-recettes-1.4.0.jar` (le Scoop devient un outil de tortue).
+
+**Terrain** : Plains ou Forest, loin de la base, un carré d'herbe plat de 9 × 9 blocs, ciel libre, sans coffre ni construction. La tortue se pose au milieu. Il faut des chunks chargés : un Chunk Loader dans l'inventaire, elle le pose.
+
+**Dans l'inventaire de la tortue** (Mining Turtle, Diamond Pickaxe équipée, l'autre côté libre) : 1 Apiary, 1 Scoop neuf, 3 Forest Hive, 3 Meadows Hive, 2 Chest, 4 Item Frame, 4 Oak Sign, 8 Cobblestone, 8 Dandelion (ou Poppy), 16 Coal, 1 Chunk Loader (facultatif).
+
+```
+wget run https://raw.githubusercontent.com/ftibo33/regne-des-robots/main/tortues/maj.lua chercheuse
+chercheuse
+```
+
+| Commande | Effet |
+|---|---|
+| `chercheuse reprendre` | reprend après un arrêt (automatique au redémarrage) |
+| `chercheuse carnet` | espèces connues et couples essayés |
+| `chercheuse maison` | tortue reposée à sa place, face à l'Apiary |
+| `chercheuse abandon` | oublie l'essai ; le fichier `carnet` reste |
+
+**Station**, vue de la tortue : Apiary devant, coffre des abeilles à gauche, coffre du reste à droite, 8 fleurs derrière l'Apiary, et dans son dos la vitrine (4 Item Frames, un panneau sous chacun). Ensuite elle ne fait que tourner sur place, sauf pour remplir la vitrine.
+
+**Croisement** : elle marie la fille à un drone d'une autre espèce, en préférant le couple le moins essayé, un seul drone à la fois (un drone de trop ne ressortirait pas de l'Apiary). Au plus 6 cases de drones par espèce au coffre ; le surplus est jeté. Une princesse porte deux espèces et n'en montre qu'une : elle déduit les gènes cachés de la lignée, d'où des « parents probables » parfois doubles, « (Forest ou Meadows) x Common ».
+
+**Fin** : elle s'arrête quand 2 espèces nouvelles sont en vitrine. Une génération prend au mieux un jour de jeu, donc 20 minutes. Si la reine n'a pas fini après 3 jours, elle l'écrit au journal (pluie, fleurs, ciel ou climat). Si la lignée s'éteint, elle s'arrête et demande un Hive. Journal : `outils/journaux.sh`, choix 7.
+
+Test : `lua tests/test_chercheuse.lua`.
 
 ## Colonie (`pionniere colonie`)
 

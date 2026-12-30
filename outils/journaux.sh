@@ -102,7 +102,7 @@ jalons() {
 
 ROLES=(pionniere bucheronne fermiere mineuse)
 while true; do
-  printf '\n=== %s ===\n1. Pionnière\n2. Bûcheronne\n3. Fermière\n4. Mineuse\n5. Jalons (toutes les tortues)\n6. Éclaireuse\nq. Quitter\n%s\n' "$(basename "$MONDE")" "$AIDE"
+  printf '\n=== %s ===\n1. Pionnière\n2. Bûcheronne\n3. Fermière\n4. Mineuse\n5. Jalons (toutes les tortues)\n6. Éclaireuse\n7. Chercheuse\nq. Quitter\n%s\n' "$(basename "$MONDE")" "$AIDE"
   read -rp "> " choix || exit 0
   LIGNES="" MOTIF=""
   if ! lire_choix "$choix"; then echo "$AIDE"; continue; fi
@@ -114,7 +114,9 @@ while true; do
       if [[ -n $j ]]; then echo; filtrer <<< "$j"; else echo "Pas encore de jalon dans ce monde."; fi ;;
     6)
       montrer_journal eclaireuse ;;
+    7)
+      montrer_journal chercheuse ;;
     q|Q) exit 0 ;;
-    *) echo "Tape 1, 2, 3, 4, 5, 6 ou q." ;;
+    *) echo "Tape 1, 2, 3, 4, 5, 6, 7 ou q." ;;
   esac
 done

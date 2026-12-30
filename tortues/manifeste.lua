@@ -36,6 +36,10 @@
     eclaireuse = {
       { source = "tortues/eclaireuse.lua", dest = "eclaireuse.lua" },
     },
+    -- colonie de recherche : croise les abeilles de Forestry (essai au labo)
+    chercheuse = {
+      { source = "tortues/chercheuse.lua", dest = "chercheuse.lua" },
+    },
     central = {
       { source = "tortues/central.lua", dest = "central.lua" },
     },
