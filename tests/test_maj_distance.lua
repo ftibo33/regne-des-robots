@@ -85,6 +85,53 @@ do
 end
 
 -- ---------------------------------------------------------------------
+print("1a. deux bases : le nom d'hote pris n'arrete rien, chaque central garde ses tortues")
+do
+  local S = sim.nouveau({})
+  local noms, envoyes = {}, {}
+  local modem = { isWireless = function() return true end }
+  local evenements = {
+    { "peripheral", "top" },
+    { "rednet_message", 20, { type = "etat", role = "bucheronne", label = "bucheronne-20" }, "regne" },   -- pas encore reclamee
+    { "rednet_message", 30, { type = "etat", role = "eclaireuse", label = "eclaireuse" }, "regne" },
+    { "rednet_message", 10, { type = "etat", role = "pionniere", label = "a moi", base = 7, filles = { 12 } }, "regne" },
+    { "rednet_message", 12, { type = "etat", role = "bucheronne", label = "bucheronne-12" }, "regne" },
+    { "rednet_message", 19, { type = "etat", role = "pionniere", label = "autre", base = 9, filles = { 20 } }, "regne" },
+    { "rednet_message", 20, { type = "etat", role = "bucheronne", label = "bucheronne-20" }, "regne" },
+  }
+  for c in ("maj tout"):gmatch(".") do evenements[#evenements + 1] = { "char", c } end
+  evenements[#evenements + 1] = { "key", 28 }
+  for _, id in ipairs({ 20, 19, 12, 10 }) do
+    evenements[#evenements + 1] = { "rednet_message", id, { type = "etat", role = "x" }, "regne" }
+  end
+  local function lancerCentral(evs)
+    local i = 0
+    local env = setmetatable({
+      fs = S.fs, textutils = S.textutils, print = function() end,
+      keys = { enter = 28, numPadEnter = 156, backspace = 14 },
+      term = { clear = function() end, setCursorPos = function() end, getSize = function() return 51, 19 end, write = function() end },
+      peripheral = { find = function(_, f) if f(nil, modem) then return modem end end, getName = function() return "top" end },
+      rednet = { open = function() end, unhost = function() end,
+        host = function(_, n) noms[#noms + 1] = n; error("Hostname in use", 0) end,
+        send = function(id, m) envoyes[#envoyes + 1] = id end },
+      os = { epoch = function() return 1e6 + i * 1000 end, getComputerID = function() return 7 end, startTimer = function() return 1 end,
+        pullEvent = function() i = i + 1; if i > #evs then error("FIN", 0) end; return table.unpack(evs[i]) end },
+    }, { __index = _G })
+    local ok, err = pcall(assert(load(lireFichier("tortues/central.lua"), "@central.lua", "t", env)))
+    verifier(not ok and err == "FIN", "le central tourne toujours (" .. tostring(err) .. ")")
+  end
+  lancerCentral(evenements)
+  verifier(noms[1] == "central-7", "nom d'hote propre a ce central : " .. tostring(noms[1]))
+  local r = S.textutils.unserialize(lireFichier(S.dossier .. "/registre"))
+  verifier(r[10] and r[12] and r[30], "ses tortues et l'eclaireuse sont au registre")
+  verifier(not r[19] and not r[20], "celles de l'autre base n'y sont pas")
+  table.sort(envoyes)
+  verifier(table.concat(envoyes, ",") == "10,12", "maj tout : seulement les siennes (" .. table.concat(envoyes, ",") .. ")")
+  lancerCentral({ { "rednet_message", 20, { type = "etat", role = "bucheronne" }, "regne" } })
+  r = S.textutils.unserialize(lireFichier(S.dossier .. "/registre"))
+  verifier(not r[20], "retenu apres un redemarrage du central")
+end
+
 print("1b. central : une tortue muette avec un ordre en attente reste marquee MUETTE")
 do
   local S = sim.nouveau({})

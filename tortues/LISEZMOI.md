@@ -309,6 +309,8 @@ Chaque tortue qui porte un **modem sans fil** envoie son état au central : au d
 
 **L'écran du central** montre le nombre de tortues, les muettes (rien reçu depuis 5 minutes), et pour chacune : nom, activité, position, carburant, puis depuis quand on a de ses nouvelles et son dernier message.
 
+**Plusieurs bases.** Les modems Ender portent partout : chaque central entend les tortues de toutes les bases. La pionnière joint à son état le numéro de son central (`base`, fichier `base_central`) et ceux des tortues qu'elle a fabriquées (`filles`, fichier `usine`). Un central ne garde que les siennes ; les autres vont dans son fichier `ailleurs`, et `maj tout` ne les touche pas. Une tortue que personne ne réclame (éclaireuse) reste visible sur tous les centraux. Chaque central s'annonce sous le nom `central-<numéro>` : rednet refuse deux fois le même nom (« Hostname in use »).
+
 ### Tester le registre en jeu
 
 1. Fusionne la PR, puis `maj` dans la tortue **et sur l'ordinateur central**, et redémarre le central (Ctrl+R).
@@ -442,6 +444,8 @@ Atelier : `NB_FOURS` (4), `CUIRE` (ce qui est cuit), `CUIRE_BUCHES` et `BUCHES_A
 - **Atelier** : le cuivre est jeté (inutile aux tortues) par la pionnière comme par la fermière. Pour le garder un jour : retire-le de `JETER` (pionnière) et de `INUTILES` (fermière). La tortue fait le plein jusqu'à 2000 (`CIBLE_CARBURANT`) dans le coffre du haut, mais laisse toujours 32 charbons aux fours (`RESERVE_FOURS`) quand son trajet n'en demande pas plus. Les fours en cours de cuisson continuent sans elle et elle récupère les produits au passage suivant.
 
 ## Constellation GPS (`pionniere gps`)
+
+Une seule constellation pour toutes les bases (`K.gpsVoulu`) : une colonie n'en pose pas, sinon `gps.locate` mélangerait deux jeux d'hôtes aux repères différents.
 
 Voir « Constellation GPS » dans `docs/installation.md` : 4 ordinateurs hôtes avec modems Ender, fabriqués et posés par la pionnière à un passage à la base (un hôte par passage), dans le repère de la base. Code : section « Constellation GPS » de `pionniere.lua` (`K.gps`, `K.poserHoteGps`, positions dans `K.GPS_HOTES`), `radio.localiser()` dans `radio.lua` pour se localiser, programme de l'hôte écrit par le `startup.lua` de la disquette (fichier `gps_hote`). État dans le fichier `base_gps`. Tests : `lua5.4 tests/test_gps.lua`.
 

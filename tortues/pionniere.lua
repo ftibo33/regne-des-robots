@@ -304,6 +304,32 @@ local function remettreModem()
 end
 
 -- Etat envoye au central (au plus toutes les 30 s, sauf force).
+-- Deux bases sur la meme radio (les modems Ender portent partout) : la pionniere
+-- dit au central quelle est sa base (numero de l'ordinateur qu'elle a pose) et
+-- quelles tortues elle a fabriquees. Chaque central ne garde que les siennes.
+function K.famille()
+  local f = K.familleLue
+  if not f or os.clock() - f.t > 60 or os.clock() < f.t then
+    f = { t = os.clock() }
+    local function lire(nom)
+      if not fs.exists(nom) then return {} end
+      local h = fs.open(nom, "r")
+      local t = textutils.unserialize(h.readAll())
+      h.close()
+      return type(t) == "table" and t or {}
+    end
+    local id = lire(K.FICHIER_CENTRAL).id
+    if type(id) == "number" and id >= 0 then
+      f.base, f.filles = id, {}
+      for _, n in pairs(lire(K.FICHIER_USINE).roles or {}) do
+        if type(n) == "number" and n >= 0 then f.filles[#f.filles + 1] = n end
+      end
+    end
+    K.familleLue = f
+  end
+  return f.base, f.filles
+end
+
 local function signaler(message, force)
   if not etat then return end
   local mode = etat.mode or etat.type
@@ -319,8 +345,9 @@ local function signaler(message, force)
     if etat.echange then mode = mode .. " coffre:" .. tostring(etat.echange) end
     if etat.transit then mode = mode .. " transit" end
   end
+  local base, filles = K.famille()
   radio.etat({ role = etat.role or "pionniere", x = etat.x, y = etat.y, z = etat.z, dir = etat.dir,
-    mode = mode, message = message }, force)
+    mode = mode, message = message, base = base, filles = filles }, force)
 end
 
 -- Journal sur disque (fichier « journal », a lire avec `pionniere journal`).
@@ -4421,7 +4448,7 @@ function K.coffresEnder(essai)
   -- Blaze Rods : sans prendre la poudre des yeux des hotes GPS
   local rods = 4 * n - (stock[K.BLAZE_ROD] or 0)
   if rods > 0 then
-    local poudre = 3 * rods + (K.GPS and not K.gpsFini() and 4 or 0)
+    local poudre = 3 * rods + (K.gpsRegle() and 0 or 4)
     if (stock[K.POUDRE] or 0) < poudre then
       return attendre(("laine prete ; poudre de blaze %d / %d"):format(stock[K.POUDRE] or 0, poudre))
     end
@@ -4485,6 +4512,10 @@ end
 -- passage suivant, et tout le reste continue comme avant.
 -- ---------------------------------------------------------------------
 K.GPS = true                  -- false : pas de constellation GPS
+-- Une seule constellation pour toutes les bases : les modems Ender portent partout,
+-- et gps.locate melangerait deux jeux d'hotes aux reperes differents. Une colonie
+-- n'en pose donc pas.
+function K.gpsVoulu() return K.GPS and not K.colonie() end
 K.GPS_HOTES = { { -5, 4, -6 }, { 5, 4, -6 }, { 0, 4, 5 }, { 0, 10, -1 } }
 K.FICHIER_GPS = "base_gps"
 K.GPS_CARBURANT = 300         -- carburant minimal pour partir poser un hote
@@ -4509,6 +4540,27 @@ local function ecrireGps(g)
 end
 
 function K.gpsFini() return lireGps().fini == true end
+-- Numero du central note « -1 » (lu trop tot par une ancienne version) : elle repasse
+-- une fois au-dessus pour le lire, sinon K.famille ne peut rien annoncer.
+function K.relireCentral()
+  local c = lireCentral()
+  if not c.ordi or K.centralRelu or type(c.id) == "number" and c.id >= 0 then return end
+  if not carburantIllimite() and turtle.getFuelLevel() < 100 then return end
+  K.centralRelu = true
+  sortieAtelier()
+  local ok, err = allerAtelier(1)
+  if ok then ok, err = allerAxe("z", K.Z_ORDI) end
+  if ok then ok, err = allerAxe("x", 0) end
+  if ok then
+    c.id = K.numeroDessous()
+    ecrireCentral(c)
+    K.familleLue = nil
+    journal("Ordinateur central : numero relu (#" .. tostring(c.id) .. ")")
+  end
+  finSortie(ok, err)
+end
+
+function K.gpsRegle() return not K.gpsVoulu() or K.gpsFini() end
 
 -- Ecrit (ou, avec texte = nil, efface) un fichier sur la disquette du
 -- lecteur, en dessous de la tortue.
@@ -4720,7 +4772,7 @@ end
 -- Un passage a la base : un hote a la fois, au plus tous les 4.
 function K.gps()
   etat.gpsAttendre = nil
-  if not K.GPS or not etat.base and etat.type ~= "gps" then return end
+  if not K.gpsVoulu() or not etat.base and etat.type ~= "gps" then return end
   local c = lireCentral()
   if not (c.ordi and c.lecteur and c.disquette and c.modem) then return end
   if CENTRAL_ENDER and not c.ender then return end   -- l'or va d'abord au central
@@ -4761,6 +4813,7 @@ end
 -- A la base (0, 0, 0) : la tortue doit se lire en (0, 0, 0). Au plus
 -- quelques essais, jamais bloquant ; sans modem sur elle, rien a faire.
 function K.gpsVerifier()
+  if K.colonie() then return end                       -- les hotes sont ceux d'une autre base
   local g = lireGps()
   if g.fini and not g.verifie and not g.reessai then g.reessai = true; g.essais = 0; ecrireGps(g) end
   if not g.fini or g.verifie or (g.essais or 0) >= 5 then return end   -- pas d'hotes : rien a lire
@@ -5890,7 +5943,7 @@ K.COLONIE_SOLAIRES = 2          -- 0 : pas de Solar Generator dans le kit de col
 function K.colonieSolaireVoulu()
   local m = etat.machines
   return K.COLONIE and K.SOLAIRE and K.COLONIE_SOLAIRES > 0 and etat.gardienne and etat.scannerFait
-    and K.machinesFaites() and m.u2 and m.u2.solaire and not K.solaireVoulu() and K.gpsFini()
+    and K.machinesFaites() and m.u2 and m.u2.solaire and not K.solaireVoulu() and K.gpsRegle()
     and true or false
 end
 
@@ -8215,7 +8268,7 @@ end
 K.ETAPES = {
   { "machines", function() return not K.MACHINES or (K.machinesFaites() and K.chambreFaite() and not K.solaireVoulu()) end },
   { "Drawers", function() return not K.STOCK or etat.surface.drawers == "fini" end },
-  { "GPS", function() return not K.GPS or K.gpsFini() end },
+  { "GPS", function() return K.gpsRegle() end },
   { "Geo Scanner", function() return not K.GEO_FABRIQUER or etat.scannerFait == true end },
 }
 
@@ -9196,6 +9249,7 @@ local function passageBase()
   if not K.attendreTour("GPS") then K.modemEnder() end
   K.scannerGeo()
   K.kitColonie()
+  K.relireCentral()
   if not K.attendreTour("GPS") then K.gps() end
   K.gpsVerifier()
   K.cannes()
@@ -10336,7 +10390,7 @@ end
 -- Lingots d'or qu'il faut encore pour finir le GPS : 8 par modem Ender
 -- (hotes pas encore poses, plus celui du central s'il manque). 0 : rien.
 function K.orVoulu()
-  if not K.GPS then return 0 end
+  if not K.gpsVoulu() then return 0 end
   local g = lireGps()
   if g.fini then return 0 end
   local restants = 0
