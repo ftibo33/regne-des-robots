@@ -454,6 +454,47 @@ do
   verifier(not (S.fabrique and S.fabrique["mekanism:metallurgic_infuser"]), "8b pas de second Infuser")
 end
 
+print("8c. colonie : le meme kit pendant `pionniere base`, la mineuse pas encore nee")
+do
+  local kit = { { "mekanismgenerators:solar_generator", 2 }, { "mekanism:basic_universal_cable", 2 } }
+  for _, it in ipairs(MATIERES) do kit[#kit + 1] = it end
+  local S = base(kit)
+  S.passageCoffres = true
+  S.carbu.inv[2] = { name = "minecraft:charcoal", count = 40 }
+  for i = 3, 8 do S.carbu.inv[i] = { name = "minecraft:coal", count = 64 } end
+  for _, n in ipairs({ "central.lua", "maj.lua", "radio.lua", "fermiere.lua", "bucheronne.lua", "mineuse.lua" }) do
+    os.execute(("cp tortues/%s %s/%s"):format(n, S.dossier, n))
+  end
+  local function ecrire(nom, t) local f = io.open(S.dossier .. "/" .. nom, "w"); f:write(S.textutils.serialize(t)); f:close() end
+  local s = 12
+  for _, it in ipairs({ { "minecraft:cobblestone", 64 }, { "minecraft:sand", 64 }, { "computercraft:computer_normal", 1 },
+      { "computercraft:disk_drive", 1 }, { "computercraft:disk", 1 }, { "computercraft:wireless_modem_normal", 2 } }) do
+    S.depot.inv[s] = { name = it[1], count = it[2] }; s = s + 1
+  end
+  local surface = { colonie = true, fini = true, arbres = true, cannes = true, sansPoubelle = true, patience = { machines = 12 },
+    broyeur = { broyeur = true, cable = true, solaire = true } }
+  ecrire("depart", surface)
+  ecrire("usine", { nees = 2, roles = { bucheronne = 12, fermiere = 13 } })
+  ecrire("etat_pionniere", { x = 0, y = 0, z = 0, dir = 0, type = "base", mode = "base", base = true, surface = surface,
+    cuivreManque = true })
+  S.etiquette = "pionniere2"
+  S.reglages = { RAYON_SABLE = 6, PURGES = false, PAROIS = false }
+  local err
+  for t = 1, 40 do
+    S.limiteActions = S.actions + 3000
+    local ok, e = sim.lancer(S, PROG, "reprendre")
+    err = e
+    if os.getenv("DBG") then print(t, ok, e, S.t.x, S.t.y, S.t.z) end
+    if nomEn(S, -6, 0, 4) then break end
+  end
+  if os.getenv("DBG") then os.execute("tail -60 " .. S.dossier .. "/journal; cat " .. S.dossier .. "/jalons") end
+  verifier(nomEn(S, -7, -1, 0) == "mekanism:metallurgic_infuser" and nomEn(S, -6, 0, 0) == "mekanismgenerators:solar_generator",
+    "8c Infuser et son Solar Generator poses avant la mineuse " .. tostring(err))
+  verifier(nomEn(S, -7, -1, 4) == "mekanism:enrichment_chamber" and nomEn(S, -6, 0, 4) == "mekanismgenerators:solar_generator",
+    "8c Enrichment Chamber sur le second")
+  verifier((S.fabrique or {})["mekanismgenerators:solar_generator"] == nil and not S.casse, "8c aucun panneau fabrique, rien de casse")
+end
+
 print("9. Copper Generator : Infuser sans lave, charbon compte, puis relais au solaire")
 do
   local function monde(cuivre)
