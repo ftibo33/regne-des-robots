@@ -285,7 +285,7 @@ Une fois le kit, les coffres et les programmes en place (sections 5 à 7), **tap
 | 3. Cerveau et bois | Floppy Disk, ordinateur central et son Wireless Modem, Bucket, bûcheronne, fermière |
 | 4. Énergie | Copper Generator et Metallurgic Infuser, Enrichment Chamber et son Solar Generator, puis un Solar Generator pour l'Infuser |
 | 5. Autonomie | Storage Controller et Drawers, GPS, Geo Scanner, Porcelain Crucible, String de l'arbre à vers, 2 Ender Chests, mineuse nomade |
-| 6. Kit de colonie | Bucket, Storage Controller, Solar Generators, Linking Tool de rechange |
+| 6. Kit de colonie | Bucket, Storage Controller, 3 Solar Generators et leurs câbles, Crusher, Linking Tool de rechange |
 
 Une étape qui n'aboutit pas ne bloque pas la partie : après 12 passages à la base, elle commence la suivante et réessaie la première à chaque passage. Le fichier `jalons` (choix 5 de `outils/journaux.sh`) date chaque grande étape.
 

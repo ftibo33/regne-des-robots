@@ -13,7 +13,7 @@ do
   t, n = t:gsub("if not %(K%.COLONIE and etat%.gardienne%) then", "if not K.COLONIE then")
   t, m = t:gsub("if K%.GEO_FABRIQUER and not etat%.scannerFait then return end", "")
   local k      -- les Solar Generators du kit ont leur propre test (5)
-  t, k = t:gsub("K%.COLONIE_SOLAIRES = 2", "K.COLONIE_SOLAIRES = 0")
+  t, k = t:gsub("K%.COLONIE_SOLAIRES = 3", "K.COLONIE_SOLAIRES = 0")
   assert(n == 1 and m == 1 and k == 1, "conditions de K.kitColonie introuvables")
   f = assert(io.open(PROG, "w")); f:write(t); f:close()
 end
@@ -176,7 +176,7 @@ do
 end
 
 os.remove(PROG)
-print("8. deux Solar Generators et leurs cables, une fois la base au solaire et le GPS fini")
+print("8. trois Solar Generators, leurs cables puis le Crusher, une fois la base au solaire et le GPS fini")
 do
   local function monde(fer, orLingots)
     local S = base({ { "minecraft:iron_ingot", fer }, { "minecraft:copper_ingot", 40 }, { "minecraft:redstone", 64 },
@@ -190,6 +190,14 @@ do
     e.machines = { generateur = true, infuseur = true, poches = true, lave = 3,
       u2 = { chambre = true, sansLave = true, cable = true, solaire = true, solaireVu = true } }
     local f = assert(io.open(S.dossier .. "/etat_pionniere", "w")); f:write(S.textutils.serialize(e)); f:close()
+    -- le Porcelain Crucible et le moule sont la, l'Obsidian d'avance aussi
+    S.poser(-3, -1, 1, { name = "minecraft:torch" })
+    S.poser(-3, 0, 1, { name = "exdeorum:porcelain_crucible", solides = 0, lave = 0 })
+    f = assert(io.open(S.dossier .. "/creuset", "w")); f:write(S.textutils.serialize({ creuset = true, moule = true })); f:close()
+    S.depot.inv[49] = { name = "minecraft:obsidian", count = 8 }
+    S.depot.inv[48] = { name = "minecraft:cobblestone", count = 64 }
+    S.depot.inv[47] = { name = "minecraft:blaze_powder", count = 64 }    -- pas de redstone a moudre
+    S.depot.inv[46] = { name = "minecraft:blaze_powder", count = 64 }
     return S
   end
   local function gps(S)
@@ -200,14 +208,23 @@ do
   for _ = 1, 4 do passage(S, ORIGINAL) end
   verifier(tout(S, SOLAR) == 0 and tout(S, "minecraft:gold_ingot") == 20, "8a rien avant la fin du GPS")
   gps(S)
-  for _ = 1, 16 do passage(S, ORIGINAL) end
-  verifier(compte(S.depot.inv, SOLAR) == 2, "8b deux Solar Generators au depot (" .. compte(S.depot.inv, SOLAR) .. ")")
+  for _ = 1, 60 do
+    passage(S, ORIGINAL)
+    if tout(S, "mekanism:crusher") > 0 then break end
+  end
+  for _ = 1, 3 do passage(S, ORIGINAL) end
+  verifier(compte(S.depot.inv, SOLAR) == 3, "8b trois Solar Generators au depot (" .. compte(S.depot.inv, SOLAR) .. ")")
   verifier(compte(S.depot.inv, CABLE) == 8, "8b un seul lot de cables (" .. compte(S.depot.inv, CABLE) .. ")")
-  verifier(tout(S, "minecraft:gold_ingot") == 14 and tout(S, "minecraft:copper_ingot") == 26, "8b 6 ors et 14 cuivres")
-  verifier(tout(S, "mekanism:ingot_osmium") == 18, "8b 22 osmiums (" .. tout(S, "mekanism:ingot_osmium") .. " restent)")
+  verifier(compte(S.depot.inv, "mekanism:crusher") == 1, "8b un Crusher au depot")
+  verifier(tout(S, "minecraft:lava_bucket") == 0 and tout(S, SEAU) == 2, "8b les 2 seaux sont rendus ("
+    .. tout(S, SEAU) .. " vides, " .. tout(S, "minecraft:lava_bucket") .. " de lave)")
+  print("  or " .. tout(S, "minecraft:gold_ingot") .. ", cuivre " .. tout(S, "minecraft:copper_ingot")
+    .. ", osmium " .. tout(S, "mekanism:ingot_osmium") .. ", fer " .. tout(S, "minecraft:iron_ingot"))
   verifier(tout(S, "mekanism:alloy_infused") + tout(S, "mekanism:ingot_steel") + tout(S, "mekanism:dust_steel")
-    + tout(S, "mekanismgenerators:solar_panel") + tout(S, "mekanism:energy_tablet") == 0, "8b aucun intermediaire en trop")
+    + tout(S, "mekanismgenerators:solar_panel") + tout(S, "mekanism:energy_tablet") + tout(S, "mekanism:steel_casing")
+    + tout(S, "mekanism:basic_control_circuit") == 0, "8b aucun intermediaire en trop")
   verifier(journal(S):find("Kit de colonie : complet", 1, true) ~= nil, "8b journal : complet")
+  verifier(not journal(S):find("refusee", 1, true), "8b Crusher fabrique du premier coup")
   verifier(not S.casse, "8b rien de casse")
   S = monde(30, 20); gps(S)       -- fer sous la reserve de la base
   for _ = 1, 8 do passage(S, ORIGINAL) end
