@@ -71,8 +71,10 @@ local function jalon(texte, detail)
 end
 
 local function ecrire(nom, t)
+  -- avant d'ouvrir le fichier : serialize refuse une table presente deux fois
+  local texte = textutils.serialize(t)
   local f = fs.open(nom .. ".tmp", "w")
-  f.write(textutils.serialize(t))
+  f.write(texte)
   f.close()
   if fs.exists(nom) then fs.delete(nom) end
   fs.move(nom .. ".tmp", nom)
@@ -712,7 +714,10 @@ local function accoupler(dedans)
 
   local f = etat.fille
   if c.mere.reserve or not f or f.espece ~= c.mere.espece then f = { genes = { c.mere.espece } } end
-  etat.couple = { mere = c.mere.espece, pere = c.drone.espece, jour = os.day(), genes = f.genes, origine = f.origine }
+  -- copie : la meme table dans etat.fille et etat.couple arreterait sauver()
+  local genes = {}
+  for i, g in ipairs(f.genes) do genes[i] = g end
+  etat.couple = { mere = c.mere.espece, pere = c.drone.espece, jour = os.day(), genes = genes, origine = f.origine }
   sauver()
   tourner(0)
   if slotMere then
