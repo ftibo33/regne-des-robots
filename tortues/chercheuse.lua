@@ -865,18 +865,27 @@ ETAPES = {
   { "Vitrine", function() colonne(1) end },
   { "Item Trash Can", function() exiger(poser(estPoubelle, "bas")) end },
   { "Analyzer", function()
-    tourner(2)
-    local vu, b = turtle.inspect()
-    if not (vu and b.name == K.ANALYZER) then
+    -- L'avant du Block Reader est a l'oppose du regard de la tortue. Dans le
+    -- vide, elle s'appuie sur elle-meme et regarde donc a l'envers : pose d'en
+    -- dessus, sans rien dessous, il regarde vers le bas. L'Analyzer vient apres.
+    local function monter()
       pas("avant")
       tourner(3)
       exiger(poser(K.COFFRE, "avant"))
-      -- pose d'en dessous, le Block Reader regarde vers le bas : l'Analyzer
-      exiger(poser(K.LECTEUR, "haut"))
+      tourner(2)
+      local vu, b = turtle.inspectUp()
+      if vu and b.name == K.LECTEUR then turtle.digUp(cotePioche()) end   -- sens inconnu
+      exiger(slot(K.LECTEUR), "il me manque un Block Reader")
+      pas("haut")
+      pas("haut")
+      exiger(poser(K.LECTEUR, "bas"))
       rentrer()
       tourner(2)
       exiger(poser(K.ANALYZER, "avant"))
     end
+    tourner(2)
+    local vu, b = turtle.inspect()
+    if not (vu and b.name == K.ANALYZER) then monter() end
     aller(1, 2, -1)
     vu, b = turtle.inspectDown()
     if not (vu and b.name == K.SOLAIRE) then
@@ -885,7 +894,15 @@ ETAPES = {
       aller(1, 2, -1)
       exiger(poser(K.SOLAIRE, "bas"))
     end
-    exiger(lireAnalyzer(), "le Block Reader ne voit pas l'Analyzer")
+    if not lireAnalyzer() then               -- Block Reader a l'envers : on le retourne, une fois
+      journal("Le Block Reader est a l'envers : je le repose")
+      rentrer()
+      tourner(2)
+      turtle.dig(cotePioche())
+      exiger(slot(K.ANALYZER), "je n'ai pas pu reprendre l'Analyzer")
+      monter()
+      exiger(lireAnalyzer(), "le Block Reader ne voit pas l'Analyzer")
+    end
     jalon("Analyzer et Block Reader en place")
   end },
   { "Second Apiary", function()

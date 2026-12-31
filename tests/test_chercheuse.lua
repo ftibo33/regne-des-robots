@@ -377,5 +377,37 @@ if section("11. materiel de vitrine epuise : la recherche continue") then
   controler(S, 6, "")
 end
 
+if section("12. Block Reader pose a l'envers par la PR 130 : elle le retourne") then
+  for coupure = 0, 12 do
+    math.randomseed(40 + coupure)
+    local S = stationV1(0.15)
+    donner(S, SUITE)
+    -- station telle qu'elle s'est arretee en jeu : Analyzer, cable et solaire poses
+    local e = table_(S, "etat_chercheuse")
+    e.etape, e.phase, e.science, e.y, e.cap = 7, "cours", true, 1, 2
+    e.lues, e.dit, e.textes, e.hauts, e.combs = {}, {}, {}, {}, 0
+    ecrire(S, "etat_chercheuse", e)
+    S.t.y, S.t.dir = 1, 2
+    S.poser(0, -1, 0, { name = "trashcans:item_trash_can" })
+    S.poser(0, 0, -1, { name = "forestry:analyzer", inv = {}, taille = 12, miel = 0, pos = { 0, 0, -1 } })
+    S.analyzer = S.bloc(0, 0, -1)
+    S.poser(0, 1, -1, { name = "advancedperipherals:block_reader", vise = { 0, 2, -1 } })
+    S.poser(1, 0, -1, { name = "mekanism:basic_universal_cable" })
+    S.poser(1, 1, -1, { name = "mekanismgenerators:solar_generator" })
+    for s = 1, 16 do
+      local it = S.t.inv[s]
+      if it and (it.name:find("analyzer") or it.name:find("reader") or it.name:find("mekanism") or it.name:find("trash")) then S.t.inv[s] = nil end
+    end
+    if coupure > 0 then
+      S.limiteActions = S.actions + 25 * coupure
+      lancer(S)
+    end
+    jusqua(S, 5, coupure > 0 and "reprendre" or nil)
+    local v = S.bloc(0, 1, -1)
+    verifier(v and v.vise and v.vise[2] == 0 and (S.analyses or 0) > 5, "coupure " .. coupure .. " : Block Reader vers le bas, " .. (S.analyses or 0) .. " analyses")
+    if coupure % 6 == 0 then controler(S, 5, "") end
+  end
+end
+
 print(echecs == 0 and "TOUT EST BON" or (echecs .. " ECHEC(S)"))
 os.exit(echecs == 0 and 0 or 1)
