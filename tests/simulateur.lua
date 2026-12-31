@@ -667,8 +667,16 @@ function M.nouveau(opts)
       local nb = { name = it.name, texte = texte }
       if it.name == "forestry:apiary" then nb.inv = {}; nb.taille = 9; S.apiary = S.apiary or nb; S.apiaries = S.apiaries or {}; table.insert(S.apiaries, nb) end
       if it.name == "forestry:analyzer" then nb.inv = {}; nb.taille = 12; nb.miel, nb.pos = 0, { x, y, z }; S.analyzer = nb end
-      -- Advanced Peripherals : la face avant regarde celui qui pose
-      if it.name == "advancedperipherals:block_reader" then nb.vise = { T.x, T.y, T.z } end
+      -- Advanced Peripherals : l'avant est a l'oppose du regard du faux joueur.
+      -- CC:Tweaked (TurtlePlaceCommand.deploy) le place face au bloc d'appui :
+      -- celui d'apres, sinon le sol de la case, sinon la tortue elle-meme
+      if it.name == "advancedperipherals:block_reader" then
+        local dx, dy, dz = x - T.x, y - T.y, z - T.z            -- regard vers le bloc d'apres
+        if not S.bloc(x + dx, y + dy, z + dz) then
+          if dy == 0 and S.bloc(x, y - 1, z) then dx, dy, dz = 0, -1, 0 else dx, dy, dz = -dx, -dy, -dz end
+        end
+        nb.vise = { x - dx, y - dy, z - dz }
+      end
       if it.name == "mekanism:metallurgic_infuser" then nb.mek = { mode = "NONE", quantite = 0 } end
       if it.name == "mekanism:enrichment_chamber" then nb.mek = { mode = "NONE", quantite = 0, chambre = true } end
       if it.name == "mekanism:crusher" then nb.mek = { mode = "NONE", quantite = 0, broyeur = { x, y, z } } end
