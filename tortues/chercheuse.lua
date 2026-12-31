@@ -665,6 +665,21 @@ local function genesFille(e, couple)
   return l
 end
 
+-- « introduite » : une abeille du coffre qui n'est nee ni ici ni d'une ruche.
+-- Elle n'est pas une decouverte, et son climat peut ne pas convenir : une reine
+-- bloquee ne sort plus de l'Apiary. Ces especes sont exposees, jamais mariees ;
+-- de meme celles dont une reine n'a pas pu travailler (bloquee).
+local function apte(e)
+  local f = carnet.especes[e]
+  return not f or not f.bloquee and f.origine ~= "introduite"
+end
+
+local function introduire(e)
+  nouvelleFiche(e, "introduite")
+  ecrire(K.CARNET, carnet)
+  journal(e .. " est au coffre sans etre nee ici : introduite, exposee mais pas croisee")
+end
+
 -- Une espece vue chez les enfants, ou lue dans les genes de la fille.
 local function noterEspece(e, chezUnFils, couple)
   local f = carnet.especes[e]
@@ -672,6 +687,7 @@ local function noterEspece(e, chezUnFils, couple)
     if not f then nouvelleFiche(e, "ruche") end
     return
   end
+  if not f and (e == couple.pere or couple.sur and dans(couple.genes, e)) then return introduire(e) end
   local origine, seule = parents(couple.genes, couple.pere)
   -- certain : les deux genes de la mere sont lus, aucun n'est deja cette espece,
   -- et une seule paire a pu la donner
@@ -706,6 +722,7 @@ local function enregistrer()
     local c = carnet.couples[cle] or { generations = 0, enfants = {}, premier = aujourdhui(),
       lieu = etat.lieu }
     carnet.couples[cle] = c
+    if carnet.especes[couple.mere] then carnet.especes[couple.mere].bloquee = nil end   -- sa reine a fini
     c.generations, c.dernier = c.generations + 1, aujourdhui()
     for e, n in pairs(enfants) do c.enfants[e] = (c.enfants[e] or 0) + n end
     for _, g in ipairs(couple.genes) do
@@ -959,7 +976,7 @@ local function exposer()
   for _, a in ipairs(l) do if a.nom == K.DRONE then stock[a.espece] = (stock[a.espece] or 0) + a.n end end
   for _, a in ipairs(l) do
     local e, fiche = a.espece, carnet.especes[a.espece]
-    if a.nom == K.DRONE and fiche and not dedans[e] and stock[e] >= (fiche.origine == "ruche" and 3 or 2) then
+    if a.nom == K.DRONE and fiche and not dedans[e] and stock[e] >= (fiche.origine == "ruche" and 3 or apte(e) and 2 or 1) then
       local i = #etat.vitrine + 1
       if i > #K.CADRES then
         prevenir("vitrine", "Vitrine pleine : " .. #K.CADRES .. " especes. La recherche continue")
@@ -1056,6 +1073,18 @@ end
 local accoupler
 function accoupler(dedans, sansReserve)
   local l, _, p = banque()
+  for _, a in ipairs(l) do if not carnet.especes[a.espece] then introduire(a.espece) end end
+  for _, a in ipairs(abeilles()) do
+    if a.nom == K.PRINCESSE and not apte(a.espece) then
+      journal("Princesse " .. a.espece .. " mise de cote : ce climat pourrait la bloquer")
+      turtle.select(a.slot)
+      turtle.drop()
+      turtle.select(1)
+      etat.fille = nil
+      l, _, p = banque()
+    end
+  end
+  for i = #l, 1, -1 do if not apte(l[i].espece) then table.remove(l, i) end end
   local meres, drones = {}, {}
   for _, a in ipairs(l) do
     if a.nom == K.DRONE then drones[#drones + 1] = a
@@ -1136,7 +1165,8 @@ local function produire()
   local l, _, p = banque()
   local n, reserves = {}, {}
   for _, a in ipairs(l) do
-    if a.nom == K.DRONE then n[a.espece] = (n[a.espece] or 0) + a.n else reserves[#reserves + 1] = a end
+    if a.nom == K.DRONE then n[a.espece] = (n[a.espece] or 0) + a.n
+    elseif apte(a.espece) then reserves[#reserves + 1] = a end
   end
   local e, neuve = etat.prod and etat.prod.espece, nil
   if not e then
@@ -1162,7 +1192,7 @@ local function produire()
     local mere = vu.princesse
     if not mere then
       for _, a in ipairs(abeilles()) do
-        if a.nom == K.PRINCESSE then
+        if a.nom == K.PRINCESSE and apte(a.espece) then
           turtle.select(a.slot)
           if turtle.drop(1) then mere = a.espece end
           break
@@ -1261,7 +1291,9 @@ local function chercher()
       if os.day() - etat.couple.jour > K.JOURS_REINE and not etat.couple.alerte then
         etat.couple.alerte = true
         sauver()
-        journal(("%s x %s : toujours rien apres %d jours. Pluie, fleurs, ciel couvert ou climat ?")
+        local f = carnet.especes[etat.couple.mere]
+        if f and f.origine ~= "ruche" then f.bloquee = true; ecrire(K.CARNET, carnet) end
+        journal(("%s x %s : toujours rien apres %d jours. Pluie, fleurs, ciel couvert ou climat ? Si l'Apiary affiche une erreur de climat, retire la reine")
           :format(etat.couple.mere, etat.couple.pere, K.JOURS_REINE))
       end
       sleep(K.ATTENTE)
@@ -1399,6 +1431,11 @@ local function principal()
   if not carnet.essais then
     carnet.essais = {}
     for cle, c in pairs(carnet.couples) do carnet.essais[cle] = c.generations end
+  end
+  -- fiches ecrites avant cette regle : une espece ne peut pas etre son propre parent
+  for e, f in pairs(carnet.especes) do
+    local a, b = f.origine:match("^(.-) x (.+)$")
+    if a and (b == e or a == e) then f.origine, f.sur = "introduite", nil end
   end
   local cmd = args[1]
   if cmd == "carnet" then return args[2] and fiche(args[2]) or not args[2] and bilan() or nil end
