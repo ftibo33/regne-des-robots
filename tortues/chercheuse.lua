@@ -894,15 +894,10 @@ ETAPES = {
       aller(1, 2, -1)
       exiger(poser(K.SOLAIRE, "bas"))
     end
-    if not lireAnalyzer() then               -- Block Reader a l'envers : on le retourne, une fois
-      journal("Le Block Reader est a l'envers : je le repose")
-      rentrer()
-      tourner(2)
-      turtle.dig(cotePioche())
-      exiger(slot(K.ANALYZER), "je n'ai pas pu reprendre l'Analyzer")
-      monter()
-      exiger(lireAnalyzer(), "le Block Reader ne voit pas l'Analyzer")
-    end
+    -- elle ne le demonte pas elle-meme : a la pioche, l'Analyzer (mineable/axe,
+    -- outil correct exige) est detruit sans rien rendre
+    exiger(lireAnalyzer(), "le Block Reader ne voit pas l'Analyzer. Casse-les (Analyzer a la hache), "
+      .. "remets-les dans mon inventaire, puis chercheuse reprendre")
     jalon("Analyzer et Block Reader en place")
   end },
   { "Second Apiary", function()

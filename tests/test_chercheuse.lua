@@ -377,7 +377,7 @@ if section("11. materiel de vitrine epuise : la recherche continue") then
   controler(S, 6, "")
 end
 
-if section("12. Block Reader pose a l'envers par la PR 130 : elle le retourne") then
+if section("12. Block Reader pose a l'envers par la PR 130, puis Analyzer detruit : Frank les remplace") then
   for coupure = 0, 12 do
     math.randomseed(40 + coupure)
     local S = stationV1(0.15)
@@ -398,11 +398,16 @@ if section("12. Block Reader pose a l'envers par la PR 130 : elle le retourne") 
       local it = S.t.inv[s]
       if it and (it.name:find("analyzer") or it.name:find("reader") or it.name:find("mekanism") or it.name:find("trash")) then S.t.inv[s] = nil end
     end
+    lancer(S)
+    verifier(sorties(S):find("ne voit pas", 1, true) ~= nil and S.bloc(0, 0, -1) ~= nil and (S.casse or 0) == 0, "elle s'arrete sans rien casser")
+    -- Frank casse les deux et les remet dans l'inventaire
+    S.poser(0, 0, -1, nil); S.poser(0, 1, -1, nil); S.analyzer = nil
+    S.ajouter("forestry:analyzer", 1); S.ajouter("advancedperipherals:block_reader", 1)
     if coupure > 0 then
       S.limiteActions = S.actions + 25 * coupure
       lancer(S)
     end
-    jusqua(S, 5, coupure > 0 and "reprendre" or nil)
+    jusqua(S, 5, "reprendre")
     local v = S.bloc(0, 1, -1)
     verifier(v and v.vise and v.vise[2] == 0 and (S.analyses or 0) > 5, "coupure " .. coupure .. " : Block Reader vers le bas, " .. (S.analyses or 0) .. " analyses")
     if coupure % 6 == 0 then controler(S, 5, "") end
