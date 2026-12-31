@@ -685,15 +685,24 @@ Les positions sont données depuis le point de départ, dans les axes du monde :
 
 **Terrassement** : sur la base seulement (12 × 11 blocs), elle retire les bosses et les troncs et bouche les trous avec la terre récupérée (150 blocs au plus). Le bois et la ferme restent tels quels. Au central, sa position est comptée depuis son départ (X est, Z sud) ; au terminal, `outils/journaux.sh`, choix 6.
 
-## Chercheuse (`chercheuse.lua`) : essai des abeilles
+## Chercheuse (`chercheuse.lua`) : la station des abeilles
 
-Première brique de la colonie de recherche. Elle installe sa station, récolte des ruches au Scoop et croise les espèces de Forestry génération après génération. **Aucun croisement n'est écrit dans le programme** : elle lit le nom de chaque enfant et tient un carnet. Essayée au simulateur seulement.
+Première brique de la colonie de recherche. Elle installe sa station, récolte des ruches au Scoop et croise les espèces de Forestry génération après génération, sans fin. **Aucun croisement n'est écrit dans le programme** : elle lit les gènes de chaque princesse et tient un carnet.
 
-**Mods** : Forestry Community Edition 3.1.0, Patchouli 1.21.1-93 et `mods/regne-recettes-1.4.0.jar` (le Scoop devient un outil de tortue).
+- Premier essai réussi en jeu le 31 décembre 2026 : Common et Cultivated trouvées en 19 générations.
+- Deuxième essai (Analyzer, fiches de traits, vitrine qui s'allonge, second Apiary) : simulateur seulement.
 
-**Terrain** : Plains ou Forest, loin de la base, un carré d'herbe plat de 9 × 9 blocs, ciel libre, sans coffre ni construction. La tortue se pose au milieu. Il faut des chunks chargés : un Chunk Loader dans l'inventaire, elle le pose.
+**Mods** : Forestry Community Edition 3.1.0, Patchouli 1.21.1-93, Advanced Peripherals, Mekanism et Mekanism Generators, Trash Cans, et `mods/regne-recettes-1.4.0.jar` (le Scoop devient un outil de tortue).
 
-**Dans l'inventaire de la tortue** (Mining Turtle, Diamond Pickaxe équipée, l'autre côté libre) : 1 Apiary, 1 Scoop neuf, 3 Forest Hive, 3 Meadows Hive, 2 Chest, 4 Item Frame, 4 Oak Sign, 8 Cobblestone, 8 Dandelion (ou Poppy), 16 Coal, 1 Chunk Loader (facultatif).
+### Station du premier essai déjà en place
+
+Tout reste où il est : tortue, abeilles, coffres, vitrine, `carnet`. Mettre dans l'inventaire de la tortue : 1 Analyzer, 1 Block Reader, 1 Solar Generator, 1 Basic Universal Cable, 1 Apiary, 1 Chest, 1 Item Trash Can, 16 Honey Can, 12 Item Frame, 32 Oak Sign, 64 Cobblestone, 64 Coal. Puis `maj` et `chercheuse`.
+
+### Station neuve
+
+**Terrain** : Plains ou Forest, loin de la base, un carré d'herbe plat de 9 × 9 blocs, ciel libre, sans construction. La tortue se pose au milieu. Il faut des chunks chargés : un Chunk Loader dans l'inventaire, elle le pose.
+
+**Inventaire** (Mining Turtle, Diamond Pickaxe d'un côté, Scoop neuf déjà équipé de l'autre, sinon il manque une case) : la liste ci-dessus avec 2 Apiary et 3 Chest, plus 3 Forest Hive, 3 Meadows Hive, 8 Dandelion (ou Poppy), 1 Chunk Loader (facultatif).
 
 ```
 wget run https://raw.githubusercontent.com/ftibo33/regne-des-robots/main/tortues/maj.lua chercheuse
@@ -704,16 +713,35 @@ chercheuse
 |---|---|
 | `chercheuse reprendre` | reprend après un arrêt (automatique au redémarrage) |
 | `chercheuse carnet` | espèces connues et couples essayés |
+| `chercheuse carnet Common` | fiche complète d'une espèce |
 | `chercheuse maison` | tortue reposée à sa place, face à l'Apiary |
-| `chercheuse abandon` | oublie l'essai ; le fichier `carnet` reste |
+| `chercheuse abandon` | oublie la station ; le fichier `carnet` reste |
 
-**Station**, vue de la tortue : Apiary devant, coffre des abeilles à gauche, coffre du reste à droite, 8 fleurs derrière l'Apiary, et dans son dos la vitrine (4 Item Frames, un panneau sous chacun). Ensuite elle ne fait que tourner sur place, sauf pour remplir la vitrine.
+**Station**, vue de la tortue (x à droite, y en haut, z devant) :
 
-**Croisement** : elle marie la fille à un drone d'une autre espèce, en préférant le couple le moins essayé, un seul drone à la fois (un drone de trop ne ressortirait pas de l'Apiary). Au plus 6 cases de drones par espèce au coffre ; le surplus est jeté. Une princesse porte deux espèces et n'en montre qu'une : elle déduit les gènes cachés de la lignée, d'où des « parents probables » parfois doubles, « (Forest ou Meadows) x Common ».
+| Case | Bloc |
+|---|---|
+| (0, 0, 1) | Apiary de recherche, fleurs derrière |
+| (-1, 0, 0) et (-1, 0, -1) | coffre double des abeilles |
+| (1, 0, 0) | coffre du reste (Honey Combs) |
+| (0, -1, 0) | Item Trash Can |
+| (0, 0, -1), (0, 1, -1) | Analyzer, Block Reader au-dessus |
+| (1, 0, -1), (1, 1, -1) | Basic Universal Cable, Solar Generator au-dessus |
+| (2, 0, 1) | second Apiary, pour les Honey Combs |
+| (3, 0, 1) | Chunk Loader |
+| z = -3 et -4 | vitrine, de x = -2 à 1, puis 2, -3, 3, -4... jusqu'à 16 espèces |
 
-**Fin** : elle s'arrête quand 2 espèces nouvelles sont en vitrine. Une génération prend au mieux un jour de jeu, donc 20 minutes. Si la reine n'a pas fini après 3 jours, elle l'écrit au journal (pluie, fleurs, ciel ou climat). Si la lignée s'éteint, elle s'arrête et demande un Hive. Journal : `outils/journaux.sh`, choix 7.
+**Gènes** : règle du labo, seules les abeilles passées par l'Analyzer livrent leurs gènes. Chaque fille y passe (100 mB de miel et 20 320 FE), et un seul drone par espèce, pour la fiche de traits. Une Honey Can vaut 10 analyses. Sans miel, elle le dit et continue en déduisant.
 
-Test : `lua tests/test_chercheuse.lua`.
+**Parents** : une fille porte deux espèces. Si une seule paire a pu donner la nouvelle venue, les parents sont certains ; sinon le carnet garde « (A ou B) x C », le panneau porte un « ? », et elle essaie plus souvent les couples qui lèvent le doute. Le panneau est alors refait.
+
+**Vitrine** : une colonne par espèce, avec un drone dans l'Item Frame, son nom, ses parents et la date dessous, ses traits au-dessus. Elle dégage elle-même feuilles, troncs et terre derrière le mur. S'il manque un Item Frame, du Cobblestone ou un Oak Sign, elle l'écrit au journal et la recherche continue.
+
+**Second Apiary** : une princesse de réserve et les drones en trop de son espèce y font des Honey Combs, une visite par génération. Les drones au-delà de quelques cases par espèce vont à l'Item Trash Can.
+
+Une génération prend au mieux un jour de jeu, donc 20 minutes. Si la reine n'a pas fini après 3 jours, elle l'écrit au journal (pluie, fleurs, ciel ou climat). Si la lignée s'éteint, elle s'arrête et demande un Hive. Journal : `outils/journaux.sh`, choix 7.
+
+Test : `lua tests/test_chercheuse.lua` (ou avec des numéros de section : `lua tests/test_chercheuse.lua 3 4`).
 
 ## Colonie (`pionniere colonie`)
 

@@ -54,8 +54,24 @@ M.CUISSON = CUISSON
 local TITRE = { drone = "Drone", princess = "Princess", queen = "Queen" }
 local function vuDe(it, detail)
   local base, espece = it.name:match("^(.-)#([^|]+)")
-  return { name = base or it.name, count = it.count, damage = detail and it.damage or nil,
+  return { name = base or it.name, count = it.count, damage = detail and it.damage or nil, nbt = base and it.name or nil,
     displayName = detail and espece and (espece .. " " .. TITRE[base:match("(%l+)_bee")]) or nil }
+end
+
+-- Abeille en NBT, comme Forestry l'ecrit : « ~ » a la fin du nom = analysee.
+-- Princesse : #active|cachee ; drone (haploide) : #espece|numero du genome.
+local function abeilleNBT(it, case)
+  local base, a, b = it.name:match("^(.-)#(%a+)|(%w+)")
+  local function id(e) return "forestry:" .. e:lower() end
+  local function paire(x, y) return { active = { value = x, dominant = 1 }, inactive = { value = y or x, dominant = 0 } } end
+  local g = { ["forestry:bee_species"] = paire(id(a), base:find("princess") and id(b) or id(a)),
+    ["forestry:lifespan"] = paire(a == "Cultivated" and 10 or 30), ["forestry:speed"] = paire(a == "Cultivated" and 1.2000000476837158 or 0.6000000238418579),
+    ["forestry:fertility"] = paire(2), ["forestry:temperature_tolerance"] = paire("NONE"),
+    ["forestry:humidity_tolerance"] = paire(a == "Forest" and "BOTH_1" or "DOWN_1"), ["forestry:flower_type"] = paire("forestry:flower_type_vanilla"),
+    ["forestry:activity"] = paire("forestry:activity_diurnal"), ["forestry:bee_effect"] = paire("forestry:bee_effect_none"),
+    ["forestry:tolerates_rain"] = paire(0), ["forestry:cave_dwelling"] = paire(0), ["forestry:pollination"] = paire(5) }
+  return { Slot = case, id = base, count = it.count, components = { ["forestry:analyzed"] = it.name:find("~", 1, true) and 1 or 0,
+    ["forestry:genome"] = { karyotype = "forestry:bee_species", genome = g } } }
 end
 
 local function cle(x, y, z) return x .. "," .. y .. "," .. z end
@@ -139,6 +155,38 @@ function M.nouveau(opts)
   function S.avancerTemps(dt)
     S.temps = S.temps + dt
     if S.surTemps then S.surTemps(dt) end
+    -- Analyzer : 100 mB de miel et 31 s par pile, s'il a du courant (cable
+    -- voisin sous un Solar Generator) ; une pile deja analysee passe pour rien
+    local A = S.analyzer
+    if A then
+      local can = A.inv[2]
+      if can and A.miel <= 9000 then
+        A.miel, can.count = A.miel + 1000, can.count - 1
+        if can.count == 0 then A.inv[2] = nil end
+      end
+      if not A.inv[1] then
+        for s = 3, 8 do if A.inv[s] then A.inv[1], A.inv[s], A.prog = A.inv[s], nil, 0; break end end
+      end
+      local it, courant = A.inv[1], false
+      for i = 0, 3 do
+        local x, y, z = A.pos[1] + DX[i], A.pos[2], A.pos[3] + DZ[i]
+        local c, sol = S.bloc(x, y, z), S.bloc(x, y + 1, z)
+        courant = courant or c and sol and c.name == "mekanism:basic_universal_cable" and sol.name == "mekanismgenerators:solar_generator"
+      end
+      if it then
+        local faite = it.name:find("~", 1, true)
+        if faite or courant and A.miel >= 100 and not S.nuit then A.prog = A.prog + dt end
+        if A.prog >= (faite and 1 or 31) then
+          for s = 9, 12 do
+            if not A.inv[s] then
+              if not faite then it.name = it.name .. "~"; A.miel = A.miel - 100; S.analyses = (S.analyses or 0) + 1 end
+              A.inv[s], A.inv[1] = it, nil
+              break
+            end
+          end
+        end
+      end
+    end
     -- Porcelain Crucible (Ex Deorum) : 1 mB toutes les 10 ticks au-dessus d'une Torch
     for k, b in pairs(S.blocs) do
       if b and b.solides then
@@ -296,6 +344,16 @@ function M.nouveau(opts)
       end
       return n - reste
     end
+    if b.name == "forestry:analyzer" then   -- case 2 : Honey Can ; 3 a 8 : abeilles
+      local d, f = 3, 8
+      if nom == "forestry:can" then d, f = 2, 2 elseif not nom:find("_bee#") then return 0 end
+      for s = d, f do
+        local it = b.inv[s]
+        if not it then b.inv[s] = { name = nom, count = n }; return n end
+        if it.name == nom and it.count + n <= pile(nom) then it.count = it.count + n; return n end
+      end
+      return 0
+    end
     if b.name == "forestry:apiary" then     -- princesse en 1, drones en 2, rien ailleurs
       local s = nom:find("princess_bee") and 1 or nom:find("drone_bee") and 2
       local it = s and b.inv[s]
@@ -340,7 +398,7 @@ function M.nouveau(opts)
     end
     if b.inv then
       local nom, pris = nil, 0
-      for s = b.name == "forestry:apiary" and 3 or 1, b.taille do
+      for s = b.name == "forestry:apiary" and 3 or b.name == "forestry:analyzer" and 9 or 1, b.taille do
         local it = b.inv[s]
         if it and (nom == nil or it.name == nom) then
           nom = it.name
@@ -607,7 +665,10 @@ function M.nouveau(opts)
         return true
       end
       local nb = { name = it.name, texte = texte }
-      if it.name == "forestry:apiary" then nb.inv = {}; nb.taille = 9; S.apiary = nb end
+      if it.name == "forestry:apiary" then nb.inv = {}; nb.taille = 9; S.apiary = S.apiary or nb; S.apiaries = S.apiaries or {}; table.insert(S.apiaries, nb) end
+      if it.name == "forestry:analyzer" then nb.inv = {}; nb.taille = 12; nb.miel, nb.pos = 0, { x, y, z }; S.analyzer = nb end
+      -- Advanced Peripherals : la face avant regarde celui qui pose
+      if it.name == "advancedperipherals:block_reader" then nb.vise = { T.x, T.y, T.z } end
       if it.name == "mekanism:metallurgic_infuser" then nb.mek = { mode = "NONE", quantite = 0 } end
       if it.name == "mekanism:enrichment_chamber" then nb.mek = { mode = "NONE", quantite = 0, chambre = true } end
       if it.name == "mekanism:crusher" then nb.mek = { mode = "NONE", quantite = 0, broyeur = { x, y, z } } end
@@ -1127,6 +1188,21 @@ function M.nouveau(opts)
     if equipe == "computercraft:wireless_modem_normal" or equipe == "computercraft:wireless_modem_advanced" then
       return { types = { "modem" }, isWireless = function() return true end }
     end
+    local lecteur = blocCote(cote)
+    if lecteur and lecteur.name == "advancedperipherals:block_reader" then
+      return { types = { "block_reader" }, getBlockData = function()
+        tic(0.05)
+        local b = S.bloc(lecteur.vise[1], lecteur.vise[2], lecteur.vise[3])
+        if not (b and b.name == "forestry:analyzer") then return nil end
+        local d = { Items = {}, Energy = 20000, tanks = {} }
+        if b.miel > 0 then d.tanks[1] = { tank = 0, Fluid = { id = "forestry:honey", amount = b.miel } } end
+        for s = 1, 12 do
+          local it = b.inv[s]
+          if it then d.Items[#d.Items + 1] = s == 2 and { Slot = 1, id = it.name, count = it.count } or abeilleNBT(it, s - 1) end
+        end
+        return d
+      end }
+    end
     if equipe == "advancedperipherals:geo_scanner" then
       -- Geo Scanner : blocs non vides du cube, positions RELATIVES dans les axes
       -- du MONDE. S.geoF0 : vers ou regarde « devant » (dir 0) de la tortue
@@ -1387,7 +1463,10 @@ function M.lancer(S, fichier, ...)
         S.avancerTemps(delai or 0)
         return nil
       end },
-    sleep = function(t) S.avancerTemps(t or 0) end,
+    sleep = function(t)
+      if S.arretee then error("REDEMARRAGE_SIMULE", 0) end
+      S.avancerTemps(t or 0)
+    end,
     print = function(...)
       local p = {}
       for i = 1, select("#", ...) do p[#p + 1] = tostring(select(i, ...)) end
