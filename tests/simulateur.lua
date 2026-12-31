@@ -508,6 +508,11 @@ function M.nouveau(opts)
       if b.inv and b.name ~= "enderstorage:ender_chest" then
         for _, it in pairs(b.inv) do ajouter(it.name, it.count) end
       end
+      -- Forestry : la hache est exigee ; a la pioche, detruit sans rien rendre
+      if b.name == "forestry:analyzer" or b.name == "forestry:apiary" then
+        S.casse = (S.casse or 0) + 1
+        return true
+      end
       if b.donne then ajouter(b.donne[1], b.donne[2])       -- minerai qui donne plusieurs objets
       elseif not b.rien then ajouter(nom, 1) end
       if b.name == "minecraft:composter" and b.state.level == 8 then ajouter("minecraft:bone_meal", 1) end

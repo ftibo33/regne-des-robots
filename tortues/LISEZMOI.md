@@ -735,6 +735,8 @@ chercheuse
 
 **Parents** : une fille porte deux espèces. Si une seule paire a pu donner la nouvelle venue, les parents sont certains ; sinon le carnet garde « (A ou B) x C », le panneau porte un « ? », et elle essaie plus souvent les couples qui lèvent le doute. Le panneau est alors refait.
 
+**Espèces introduites** : une abeille du coffre qui n'est née ni ici ni d'une ruche est notée « introduite ». Elle est exposée, mais jamais croisée : si le climat ne lui convient pas, sa reine bloquerait l'Apiary, dont la tortue ne peut pas la sortir. De même, une princesse d'une espèce restée bloquée plus de 3 jours est mise de côté.
+
 **Vitrine** : une colonne par espèce, avec un drone dans l'Item Frame, son nom, ses parents et la date dessous, ses traits au-dessus. Elle dégage elle-même feuilles, troncs et terre derrière le mur. S'il manque un Item Frame, du Cobblestone ou un Oak Sign, elle l'écrit au journal et la recherche continue.
 
 **Second Apiary** : une princesse de réserve et les drones en trop de son espèce y font des Honey Combs, une visite par génération. Les drones au-delà de quelques cases par espèce vont à l'Item Trash Can.

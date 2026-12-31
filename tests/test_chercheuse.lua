@@ -20,7 +20,7 @@ end
 -- celle de son pere. MUTATIONS n'est connu que du test, jamais du programme.
 local MUTATIONS = { ["Forest+Meadows"] = { "Common" }, ["Common+Forest"] = { "Cultivated" }, ["Common+Meadows"] = { "Cultivated" },
   ["Common+Cultivated"] = { "Noble", "Diligent" }, ["Cultivated+Diligent"] = { "Unweary" }, ["Cultivated+Noble"] = { "Majestic" } }
-local RANG = { Forest = 1, Meadows = 2, Common = 3, Cultivated = 4, Noble = 5, Diligent = 6, Unweary = 7, Majestic = 8 }
+local RANG = { Forest = 1, Meadows = 2, Common = 3, Cultivated = 4, Noble = 5, Diligent = 6, Unweary = 7, Majestic = 8, Miry = 0 }
 local VIE = 600
 
 local function abeilles(S, chance)
@@ -34,6 +34,7 @@ local function abeilles(S, chance)
       if inv[2].count == 0 then inv[2] = nil end
       a.reine = { m = { inv[1].name:match("#(%a+)|(%a+)") }, pere = pere, fin = S.temps + VIE }
       inv[1] = { name = "forestry:queen_bee#" .. a.reine.m[1], count = 1 }
+      if a.reine.m[1] == "Miry" then S.reineMiry = true end
       if principal then S.mariages = (S.mariages or 0) + 1 else S.mariages2 = (S.mariages2 or 0) + 1 end
     elseif a.reine and S.temps >= a.reine.fin and not S.sterile then
       local r = a.reine
@@ -377,7 +378,7 @@ if section("11. materiel de vitrine epuise : la recherche continue") then
   controler(S, 6, "")
 end
 
-if section("12. Block Reader pose a l'envers par la PR 130 : elle le retourne") then
+if section("12. Block Reader pose a l'envers par la PR 130, puis Analyzer detruit : Frank les remplace") then
   for coupure = 0, 12 do
     math.randomseed(40 + coupure)
     local S = stationV1(0.15)
@@ -398,14 +399,41 @@ if section("12. Block Reader pose a l'envers par la PR 130 : elle le retourne") 
       local it = S.t.inv[s]
       if it and (it.name:find("analyzer") or it.name:find("reader") or it.name:find("mekanism") or it.name:find("trash")) then S.t.inv[s] = nil end
     end
+    lancer(S)
+    verifier(sorties(S):find("ne voit pas", 1, true) ~= nil and S.bloc(0, 0, -1) ~= nil and (S.casse or 0) == 0, "elle s'arrete sans rien casser")
+    -- Frank casse les deux et les remet dans l'inventaire
+    S.poser(0, 0, -1, nil); S.poser(0, 1, -1, nil); S.analyzer = nil
+    S.ajouter("forestry:analyzer", 1); S.ajouter("advancedperipherals:block_reader", 1)
     if coupure > 0 then
       S.limiteActions = S.actions + 25 * coupure
       lancer(S)
     end
-    jusqua(S, 5, coupure > 0 and "reprendre" or nil)
+    jusqua(S, 5, "reprendre")
     local v = S.bloc(0, 1, -1)
     verifier(v and v.vise and v.vise[2] == 0 and (S.analyses or 0) > 5, "coupure " .. coupure .. " : Block Reader vers le bas, " .. (S.analyses or 0) .. " analyses")
     if coupure % 6 == 0 then controler(S, 5, "") end
+  end
+end
+
+if section("13. un drone Miry laisse au coffre n'est pas une decouverte") then
+  for g = 1, 6 do
+    math.randomseed(70 + g)
+    local S = stationV1(0.15)
+    donner(S, SUITE)
+    local inv = S.bloc(-1, 0, 0).inv
+    inv[12] = { name = "forestry:drone_bee#Miry|1", count = 1 }
+    if g > 3 then           -- en jeu : fiche fausse deja ecrite, gene Miry deja dans la lignee
+      local c = table_(S, "carnet")
+      c.especes.Miry = { origine = "Forest x Miry", date = "31/12/2026", generation = 20, lieu = "labo" }
+      ecrire(S, "carnet", c)
+      inv[13] = { name = "forestry:princess_bee#Forest|Miry", count = 1 }
+      inv[1].name = "forestry:princess_bee#Forest|Miry"
+    end
+    jusqua(S, 6)
+    local c = table_(S, "carnet")
+    verifier(c.especes.Miry and c.especes.Miry.origine == "introduite" and not lire(S, "journal"):find("NOUVELLE ESPECE : Miry", 1, true), "partie " .. g .. " : Miry introduite")
+    verifier(not S.reineMiry, "aucune reine Miry")
+    controler(S, 6, "")
   end
 end
 
